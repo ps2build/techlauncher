@@ -116,7 +116,8 @@ namespace Gs
         // Draws the part of `map` that starts at `source` (in texels) over `target`. The GS stretches the part to the
         // size of `target` and reads it with a bilinear filter in each video mode. The edges of `source` are the edges
         // of `target`. The GS multiplies the colour of the map with `color`, and blends the result with the pixels. The
-        // alpha value of the pixel is the alpha value of the map times `color.A`, over 128.
+        // alpha value of the pixel is the alpha value of the map times `color.A`, over 128. A pixel with the alpha value 0
+        // is not written.
         void DrawAlphaMap(const AlphaMap& map, Rect source, Rect target, Color color);
 
         // The GS adds a noise to the colour before it rounds the colour to 5 bits for each channel. This call turns

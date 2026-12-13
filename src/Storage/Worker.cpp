@@ -14,6 +14,7 @@
 #include "Storage/FileOps.h"
 #include "Storage/HexRead.h"
 #include "Storage/IconRead.h"
+#include "Storage/InputScriptLoad.h"
 #include "Storage/LaunchCheck.h"
 #include "Storage/Monitor.h"
 #include "Storage/RomVersion.h"
@@ -74,6 +75,7 @@ namespace Storage
 
                 ServiceLaunchCheck();
                 ServiceConfig();
+                ServiceInputScript();
                 ServiceAppDiscovery();
                 ServiceListingRequest();
                 ServiceFileOperation();

@@ -7,6 +7,8 @@ namespace Platform
     enum class Button : u16
     {
         SELECT = 0x0001,
+        L3 = 0x0002,
+        R3 = 0x0004,
         START = 0x0008,
         UP = 0x0010,
         RIGHT = 0x0020,

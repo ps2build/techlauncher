@@ -10,6 +10,7 @@
 #include "Platform/Vblank.h"
 #include "Storage/AppCacheStore.h"
 #include "Storage/Config.h"
+#include "Storage/InputScriptLoad.h"
 #include "Storage/Monitor.h"
 #include "Storage/Path.h"
 #include "Storage/Worker.h"
@@ -94,6 +95,7 @@ int main(const int argc, char** const argv)
     Ui::LoadBackdrop();
     Storage::StartConfig(program);
     Storage::StartAppCache(program);
+    Storage::StartInputScript(program);
     Core::Log("Launcher: Started");
 
     Ui::ShellState shell;

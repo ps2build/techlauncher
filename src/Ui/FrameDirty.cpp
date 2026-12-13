@@ -18,11 +18,6 @@ namespace Ui
 {
     namespace
     {
-        bool IsAlwaysDrawn(const Section section)
-        {
-            return section == Section::HOME || section == Section::APPS;
-        }
-
         bool IsDeviceBusy()
         {
             for (usize i = 0; i < Storage::DEVICE_COUNT; i++)
@@ -107,7 +102,7 @@ namespace Ui
         const bool hasInput = pad.Held != 0 || pad.Held != _lastHeld || pad.Repeated != 0;
         const u64 signature = SignatureOf(shell);
 
-        const bool isDirty = IsAlwaysDrawn(shell.Current) || hasInput || IsMotionRunning(shell) || !_hasSignature ||
+        const bool isDirty = hasInput || IsMotionRunning(shell) || !_hasSignature ||
                              signature != _lastSignature;
 
         _lastHeld = pad.Held;

@@ -8,6 +8,7 @@
 #include "Storage/Path.h"
 #include "Storage/ReplaceFlow.h"
 #include "Storage/SettingsMerge.h"
+#include "Storage/TextFile.h"
 #include "Storage/TransferRules.h"
 #include "Platform/Deadline.h"
 #include "Ui/AppsFilter.h"
@@ -877,6 +878,16 @@ namespace
         CHECK(Ui::MissingText("host:/titled/BOOT.ELF").View() == "titled is missing from Host");
         CHECK(Ui::MissingText("host:/a/two.elf").View() == "two is missing from Host");
     }
+    void TestMissingFileError()
+    {
+        CHECK(Storage::IsMissingFileError("mc0:/APPS/icon.sys", 4));
+        CHECK(Storage::IsMissingFileError("mc1:/a", 2));
+        CHECK(!Storage::IsMissingFileError("mc0:/a", 5));
+        CHECK(Storage::IsMissingFileError("host:/input.script", 5));
+        CHECK(!Storage::IsMissingFileError("host:/input.script", 4));
+        CHECK(Storage::IsMissingFileError("mass:/a", 4));
+        CHECK(!Storage::IsMissingFileError("mass:/a", 5));
+    }
 }
 
 int main()
@@ -916,6 +927,7 @@ int main()
     TestSkipText();
     TestHelpRows();
     TestMissingText();
+    TestMissingFileError();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

@@ -1,5 +1,7 @@
 #include "Storage/TextFile.h"
 
+#include "Storage/Path.h"
+
 #include <cerrno>
 #include <cstdio>
 
@@ -11,6 +13,11 @@ namespace Storage
         constexpr i32 FATFS_NO_FILE = 4;
 
         constexpr std::string_view MASS_DEVICE = "mass";
+
+        // The memory card driver returns sceMcResNoEntry (-4) as `errno`. The host driver returns EIO for any open that
+        // fails.
+        constexpr i32 MEMORY_CARD_NO_ENTRY = 4;
+        constexpr i32 HOST_OPEN_FAILED = 5;
 
         // Returns false if the file API cannot give the size. The read position is the start of the file after it.
         bool MeasureFile(FILE* const file, usize& size)
@@ -56,6 +63,12 @@ namespace Storage
     bool IsMissingFileError(const std::string_view path, const i32 error)
     {
         if (error == ENOENT) return true;
+
+        DeviceId device = DeviceId::HOST;
+        const bool isKnown = FindDevice(path, device);
+
+        if (isKnown && device == DeviceId::HOST) return error == HOST_OPEN_FAILED;
+        if (isKnown && Describe(device).CardPort >= 0) return error == MEMORY_CARD_NO_ENTRY;
 
         return error == FATFS_NO_FILE && path.substr(0, MASS_DEVICE.size()) == MASS_DEVICE;
     }

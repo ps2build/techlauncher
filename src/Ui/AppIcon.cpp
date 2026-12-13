@@ -72,11 +72,9 @@ namespace Ui
 
     namespace
     {
-        bool HasRoomFor(const Gs::DrawList& list, const u32 vertices, const u32 budget)
+        bool HasWritesFor(const Gs::DrawList& list, const u32 vertices)
         {
-            const bool hasWrites = list.WritesLeft() >= vertices * WRITES_PER_VERTEX + WRITES_FOR_SCREEN;
-
-            return spentVertices + vertices <= budget && hasWrites;
+            return list.WritesLeft() >= vertices * WRITES_PER_VERTEX + WRITES_FOR_SCREEN;
         }
 
         // Draws a copy of the mesh mirrored in the floor.
@@ -103,7 +101,7 @@ namespace Ui
             const u32 budget = isFocused ? FRAME_VERTEX_BUDGET + FOCUS_VERTEX_HEADROOM : FRAME_VERTEX_BUDGET;
 
             if (vertices > LARGE_ICON_VERTICES && !isFocused) return false;
-            if (!HasRoomFor(list, vertices, budget)) return false;
+            if (spentVertices + vertices > budget || !HasWritesFor(list, vertices)) return false;
 
             const float frame = isAnimationOn ? clockFrames : 0.0f;
             const IconPlacement placement = {shape, pose, frame, opacity};
@@ -111,11 +109,7 @@ namespace Ui
 
             if (IsAnimated(icon.View)) Motion::NoteMoving();
 
-            if (floor && HasRoomFor(list, 2 * vertices, budget))
-            {
-                spentVertices += vertices;
-                DrawMeshReflection(list, icon.Texture, shape, pose, *floor);
-            }
+            if (floor && HasWritesFor(list, 2 * vertices)) DrawMeshReflection(list, icon.Texture, shape, pose, *floor);
 
             spentVertices += vertices;
             list.DrawTriangles(icon.Texture, {mesh.Vertices.get(), mesh.TriangleCount * 3});

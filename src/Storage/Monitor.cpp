@@ -158,11 +158,12 @@ namespace Storage
             const Platform::ScopedLock scope(snapshotLock);
             if (isComplete) snapshot = fresh;
 
-            return snapshot.slots[static_cast<usize>(id)];
+            return snapshot.slots[static_cast<usize>(Describe(id).MonitorSlot)];
         }
 
         DeviceState ReadState(const DeviceId id)
         {
+            if (!IsMonitored(id) && Describe(id).Kind != DeviceKind::HOST) return DeviceState::ABSENT;
             if (!IsMonitored(id)) return isHostRegistered && !isHostUnavailable ? DeviceState::READY : DeviceState::ABSENT;
 
             const u8 state = ReadSlot(id).state;
@@ -239,7 +240,7 @@ namespace Storage
         {
             monitor_request request = {};
             request.command = MONITOR_COMMAND_REFRESH_SIZE;
-            request.device = static_cast<u32>(id);
+            request.device = static_cast<u32>(Describe(id).MonitorSlot);
             request.size_token = token;
 
             static monitor_batch reply;
@@ -495,7 +496,7 @@ namespace Storage
 
         request.command = MONITOR_COMMAND_LIST;
 
-        request.device = static_cast<u32>(id);
+        request.device = static_cast<u32>(Describe(id).MonitorSlot);
 
         request.generation = generation;
 
@@ -525,7 +526,7 @@ namespace Storage
 
         request.command = MONITOR_COMMAND_CLOSE;
 
-        request.device = static_cast<u32>(id);
+        request.device = static_cast<u32>(Describe(id).MonitorSlot);
 
 
 

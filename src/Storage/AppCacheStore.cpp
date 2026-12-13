@@ -275,7 +275,8 @@ namespace Storage
 
         const bool hasPaths = !file.IsEmpty() && !file.IsCut() && !temporaryFile.IsCut();
 
-        isUsed = hasPaths && FindDevice(file.View(), fileDevice) && IsMonitored(fileDevice);
+        isUsed = hasPaths && FindDevice(file.View(), fileDevice) && IsMonitored(fileDevice) &&
+                 Describe(fileDevice).IsWritable;
         if (!isUsed) Core::Log("Cache: The boot device cannot be written, the cache stays in memory");
     }
 

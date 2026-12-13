@@ -49,6 +49,12 @@ namespace Storage
         return FindDevice(path, id) && Describe(id).CardPort >= 0;
     }
 
+    bool IsWritablePath(const std::string_view path)
+    {
+        DeviceId id = DeviceId::USB;
+        return !FindDevice(path, id) || Describe(id).IsWritable;
+    }
+
     bool HasDevicePrefix(const std::string_view path)
     {
         const usize colon = path.find(':');

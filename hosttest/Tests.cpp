@@ -7,6 +7,8 @@
 #include "Storage/HexWindow.h"
 #include "Storage/ItemList.h"
 #include "Storage/OperationPlan.h"
+#include "Protocol.h"
+#include "Storage/Device.h"
 #include "Storage/Path.h"
 #include "Storage/ReplaceFlow.h"
 #include "Storage/SettingsMerge.h"
@@ -609,6 +611,39 @@ namespace
         CHECK(Storage::IsMemoryCardPath("mc1:/"));
         CHECK(!Storage::IsMemoryCardPath("mass:/APPS"));
         CHECK(!Storage::IsMemoryCardPath("host:/x"));
+    }
+
+    void TestDeviceTable()
+    {
+        Storage::DeviceId id = Storage::DeviceId::USB;
+        bool isSlotUsed[MONITOR_DEVICE_COUNT] = {};
+
+        for (usize i = 0; i < Storage::DEVICE_COUNT; i++)
+        {
+            const Storage::DeviceInfo& info = Storage::Describe(static_cast<Storage::DeviceId>(i));
+            if (info.MonitorSlot < 0) continue;
+
+            CHECK(static_cast<u32>(info.MonitorSlot) < MONITOR_DEVICE_COUNT);
+            CHECK(!isSlotUsed[info.MonitorSlot]);
+            isSlotUsed[info.MonitorSlot] = true;
+        }
+
+        CHECK(Storage::IsMonitored(Storage::DeviceId::MEMORY_CARD_2));
+        CHECK(!Storage::IsMonitored(Storage::DeviceId::HOST));
+        CHECK(!Storage::IsMonitored(Storage::DeviceId::DISC));
+        CHECK(Storage::Describe(Storage::DeviceId::DISC).IsOptional);
+        CHECK(Storage::Describe(Storage::DeviceId::MMCE_1).IsOptional);
+
+        CHECK(Storage::FindDevice("mmce0:/APPS", id) && id == Storage::DeviceId::MMCE_1);
+        CHECK(Storage::FindDevice("mmce1:/", id) && id == Storage::DeviceId::MMCE_2);
+        CHECK(Storage::FindDevice("mc0:/APPS", id) && id == Storage::DeviceId::MEMORY_CARD_1);
+        CHECK(Storage::FindDevice("cdfs:/SYSTEM.CNF", id) && id == Storage::DeviceId::DISC);
+        CHECK(!Storage::IsMemoryCardPath("mmce0:/APPS"));
+
+        CHECK(!Storage::IsWritablePath("cdfs:/DATA"));
+        CHECK(Storage::IsWritablePath("mmce0:/APPS"));
+        CHECK(Storage::IsWritablePath("mass:/"));
+        CHECK(Storage::IsWritablePath("unknown:/a"));
     }
 
     void TestHostPath()
@@ -1218,6 +1253,7 @@ int main()
     TestFolderResume();
     TestMemoryCardPath();
     TestHostPath();
+    TestDeviceTable();
     TestTooWide();
     TestCopyPlanMatch();
     TestHexWindow();

@@ -470,9 +470,25 @@ namespace Storage
             return true;
         }
 
+        bool CanChangeDevices()
+        {
+            const bool changesSource = job.Kind == OperationKind::REMOVE || RemovesSource(job.Kind);
+
+            if (HasDestination(job.Kind) && !IsWritablePath(job.Destination.View())) return false;
+
+            return !changesSource || IsWritablePath(job.Items.Folder.View());
+        }
+
         // Measures one item. After the last item, checks the room and starts the run.
         void AdvancePlan()
         {
+            if (planIndex == 0 && !CanChangeDevices())
+            {
+                failReason = "Read only";
+                EndJob(Outcome::FAILED);
+                return;
+            }
+
             if (planIndex < job.Items.Count)
             {
                 const Outcome outcome = PlanItem(planIndex);

@@ -28,6 +28,9 @@ namespace Ui
         std::span<const Hint> Hints;
         BadgeHint Badges;
         bool HasStart = true;
+
+        // Drawn after `Badges`.
+        std::span<const BadgeHint> MoreBadges = {};
     };
 
     // Draws the hints. If `activity` is not empty, it draws a turning square and the text at the right end. `frame` is

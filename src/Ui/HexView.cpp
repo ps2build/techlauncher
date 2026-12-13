@@ -18,7 +18,9 @@ namespace Ui
             {"O", "Back"},
         };
 
+        constexpr std::string_view MOVE_BUTTONS[] = {"Up", "Down"};
         constexpr std::string_view PAGE_BUTTONS[] = {"L2", "R2"};
+        constexpr BadgeHint PAGE_HINT[] = {{PAGE_BUTTONS, "Page"}};
 
         constexpr i32 LEFT = Layout::MAIN_LEFT;
         constexpr i32 RIGHT = Layout::SAFE_RIGHT;
@@ -169,6 +171,6 @@ namespace Ui
 
     Strip HexViewStrip()
     {
-        return {HINTS, {PAGE_BUTTONS, "Page"}, false};
+        return {HINTS, {MOVE_BUTTONS, "Move"}, false, PAGE_HINT};
     }
 } // namespace Ui

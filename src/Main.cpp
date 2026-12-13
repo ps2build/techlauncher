@@ -19,9 +19,11 @@
 #include "Ui/FrameDirty.h"
 #include "Ui/Shell.h"
 
+#include <memory>
+
 namespace
 {
-    Gs::DrawList drawList;
+    std::unique_ptr<Gs::DrawList> drawList;
 
     // The IOP has the controller modules only. The worker loads the memory card and USB modules after the first frame.
     void StartPlatform()
@@ -37,24 +39,25 @@ namespace
 
     void StartVideo()
     {
+        drawList = std::make_unique<Gs::DrawList>();
         Gs::StartVif1();
-        Gs::StartDisplay(drawList);
+        Gs::StartDisplay(*drawList);
         Platform::MarkBoot(Platform::Milestone::GS_READY);
     }
 
     // Returns only if the program did not start.
     void LaunchChosenProgram(Ui::ShellState& shell, Ui::FrameDirty& dirty)
     {
-        Launch::StartProgram(shell.Launch.CStr(), drawList);
+        Launch::StartProgram(shell.Launch.CStr(), *drawList);
         Ui::ResumeShell(shell);
         dirty.Invalidate();
     }
 
     void DrawFrame(const Ui::ShellState& shell, const Ui::Fonts& fonts, const u32 bufferIndex)
     {
-        drawList.Begin(bufferIndex);
-        Ui::DrawShell(drawList, shell, fonts);
-        drawList.Submit();
+        drawList->Begin(bufferIndex);
+        Ui::DrawShell(*drawList, shell, fonts);
+        drawList->Submit();
     }
 
     // Show the buffer only after the VIF1 and the GIF have taken the whole chain.

@@ -3,6 +3,7 @@
 #include "Gs/DrawList.h"
 #include "Gs/Vif1Channel.h"
 #include "Launch/Launch.h"
+#include "Motion/Clock.h"
 #include "Platform/BootTimer.h"
 #include "Platform/Iop.h"
 #include "Platform/Pad.h"
@@ -42,6 +43,7 @@ namespace
         drawList = std::make_unique<Gs::DrawList>();
         Gs::StartVif1();
         Gs::StartDisplay(*drawList);
+        Motion::SetFieldRate(Gs::FIELDS_PER_SECOND);
         Platform::MarkBoot(Platform::Milestone::GS_READY);
     }
 
@@ -109,6 +111,8 @@ int main(const int argc, char** const argv)
 
     for (;;)
     {
+        Motion::Tick(Platform::TakeElapsedFields());
+
         const Platform::PadState pad = Platform::ReadPad();
         Ui::UpdateShell(shell, pad);
         if (!shell.Launch.IsEmpty()) LaunchChosenProgram(shell, dirty);

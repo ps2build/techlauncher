@@ -11,6 +11,7 @@
 #include "Ui/Widgets.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace Ui
 {
@@ -55,12 +56,27 @@ namespace Ui
         constexpr i32 LEFT_ARROW_X = VALUE_RIGHT - VALUE_WIDTH - ARROW_GAP - STEPPER_ARROW_SIZE;
         constexpr i32 RIGHT_ARROW_X = VALUE_RIGHT + ARROW_GAP;
 
+        constexpr float NUDGE_PIXELS = 3.0f;
+
         constexpr i32 SWATCH_COUNT = static_cast<i32>(Storage::ColourSet::COUNT);
         constexpr i32 SWATCHES_WIDTH = SWATCH_COUNT * SWATCH_SIZE + (SWATCH_COUNT - 1) * SWATCH_GAP;
 
         std::span<const SettingRow> RowsOf(const SettingsState& state)
         {
             return SettingGroups()[static_cast<usize>(state.Group)].Rows;
+        }
+
+        Gs::Rect RailRectOf(const i32 group)
+        {
+            const i32 top = Layout::CONTENT_TOP + RAIL_HEADER_HEIGHT + RAIL_ROW_GAP;
+
+            return {Layout::SAFE_LEFT, top + group * (RAIL_ROW_HEIGHT + RAIL_ROW_GAP), Layout::RAIL_WIDTH,
+                    RAIL_ROW_HEIGHT};
+        }
+
+        Gs::Rect RowRectOf(const i32 row)
+        {
+            return {LEFT, ROWS_TOP + row * (ROW_HEIGHT + ROW_GAP), RIGHT - LEFT, ROW_HEIGHT};
         }
 
         void UpdateRail(SettingsState& state, const Platform::PadState pad)
@@ -70,12 +86,17 @@ namespace Ui
 
             if (pad.DidRepeat(Platform::Button::UP)) state.Group = (state.Group + groupCount - 1) % groupCount;
             if (pad.DidRepeat(Platform::Button::DOWN)) state.Group = (state.Group + 1) % groupCount;
-            if (state.Group != previousGroup) state.Row = 0;
+            if (state.Group != previousGroup)
+            {
+                state.Row = 0;
+                state.RowPane.IsPlaced = false;
+            }
 
             const bool entersRows = pad.WasPressed(Platform::Button::RIGHT) || pad.WasPressed(Platform::Button::CROSS);
             if (!entersRows || RowsOf(state).empty()) return;
 
             state.Row = 0;
+            state.RowPane.IsPlaced = false;
             state.IsInRows = true;
         }
 
@@ -102,9 +123,42 @@ namespace Ui
             state.IsAskingPowerOff = true;
         }
 
-        void ChangeValue(const SettingRow& row, const i32 direction)
+        void ChangeValue(SettingsState& state, const SettingRow& row, const i32 direction)
         {
             Storage::ChangeSettings(Stepped(Storage::CurrentSettings(), row.Id, direction));
+
+            Motion::Settle(state.ValueHidden, Motion::Values<1>{1.0f});
+            Motion::Start(state.ValueHidden, Motion::Token::VALUE_CHANGE, Motion::Values<1>{0.0f});
+            Motion::BeginSwing(state.Nudge, Motion::Token::ARROW_NUDGE);
+            state.NudgeSide = direction;
+        }
+
+        // The distance in pixels that the arrow on `side` is out of its place: 0 to 3 to 0 over the nudge.
+        i32 NudgeOffsetOf(const SettingsState& state, const i32 side)
+        {
+            if (state.NudgeSide != side) return 0;
+
+            const float out = Motion::SwingOf(state.Nudge, Motion::Token::ARROW_NUDGE);
+
+            return static_cast<i32>(std::lround(NUDGE_PIXELS * out)) * side;
+        }
+
+        // The ring jumps with the rows. It glides only while the swatch row has the focus.
+        void MoveSwatchRing(SettingsState& state)
+        {
+            const std::span<const SettingRow> rows = RowsOf(state);
+            const bool isOnSwatches =
+                state.IsInRows && !rows.empty() && rows[static_cast<usize>(state.Row)].Kind == ValueKind::SWATCHES;
+            const Motion::Values<1> chosen = {
+                static_cast<float>(std::max(0, ChosenSwatchOf(Storage::CurrentSettings(), SettingId::COLOUR_SET)))};
+
+            if (isOnSwatches)
+            {
+                Motion::Start(state.RingIndex, Motion::Token::FOCUS_GLIDE, chosen);
+                return;
+            }
+
+            Motion::Settle(state.RingIndex, chosen);
         }
 
         void UpdateRows(SettingsState& state, const Platform::PadState pad, ConfirmDialog& confirm)
@@ -121,8 +175,8 @@ namespace Ui
 
             if (HasValueToChange(row))
             {
-                if (pad.WasPressed(Platform::Button::LEFT)) ChangeValue(row, -1);
-                if (pad.WasPressed(Platform::Button::RIGHT)) ChangeValue(row, 1);
+                if (pad.WasPressed(Platform::Button::LEFT)) ChangeValue(state, row, -1);
+                if (pad.WasPressed(Platform::Button::RIGHT)) ChangeValue(state, row, 1);
                 if (pad.WasPressed(Platform::Button::TRIANGLE))
                 {
                     Storage::ChangeSettings(Reset(Storage::CurrentSettings(), row.Id));
@@ -138,7 +192,7 @@ namespace Ui
             const Gs::Rect rect = {Layout::SAFE_LEFT, y, Layout::RAIL_WIDTH, RAIL_ROW_HEIGHT};
             const Gs::LoadedFont& font = look == RowLook::GLASS ? fonts.Body : fonts.BodyStrong;
 
-            DrawRowPane(list, rect, look);
+            if (look == RowLook::GLASS) DrawRowPane(list, rect, look);
             DrawTextMiddle(list, font, rect.X + RAIL_PADDING, y + RAIL_ROW_HEIGHT / 2, name, Palette::TEXT);
         }
 
@@ -150,6 +204,7 @@ namespace Ui
 
             DrawTextMiddle(list, fonts.Small, Layout::SAFE_LEFT, Layout::CONTENT_TOP + RAIL_HEADER_HEIGHT / 2,
                            RAIL_HEADER, Palette::DIM);
+            DrawRowPane(list, PaneOf(state.RailPane), currentLook);
 
             for (usize i = 0; i < groups.size(); i++)
             {
@@ -159,20 +214,23 @@ namespace Ui
             }
         }
 
-        void DrawSwatchRow(Gs::DrawList& list, const i32 centreY, const i32 chosen)
+        void DrawSwatchRow(Gs::DrawList& list, const i32 centreY, const SettingsState& state)
         {
-            i32 x = VALUE_CENTRE - SWATCHES_WIDTH / 2;
+            const i32 left = VALUE_CENTRE - SWATCHES_WIDTH / 2;
+            i32 x = left;
 
             for (i32 i = 0; i < SWATCH_COUNT; i++)
             {
-                const Gs::Color color = SwatchOf(static_cast<Storage::ColourSet>(i));
-
-                x += DrawSwatch(list, x, centreY, color, i == chosen) + SWATCH_GAP;
+                x += DrawSwatch(list, x, centreY, SwatchOf(static_cast<Storage::ColourSet>(i))) + SWATCH_GAP;
             }
+
+            const float ringIndex = Motion::ValueOf(state.RingIndex)[0];
+
+            DrawSwatchRing(list, left + static_cast<i32>(std::lround(ringIndex * (SWATCH_SIZE + SWATCH_GAP))), centreY);
         }
 
         void DrawValue(Gs::DrawList& list, const SettingRow& row, const i32 centreY, const RowLook look,
-                       const Fonts& fonts)
+                       const SettingsState& state, const Fonts& fonts)
         {
             const Storage::Settings& settings = Storage::CurrentSettings();
             const bool isFocused = look == RowLook::FOCUSED;
@@ -187,30 +245,31 @@ namespace Ui
 
             if (row.Kind == ValueKind::SWATCHES)
             {
-                DrawSwatchRow(list, centreY, ChosenSwatchOf(settings, row.Id));
+                DrawSwatchRow(list, centreY, state);
             }
             else
             {
                 DrawTextFittedCentred(list, isFocused ? fonts.BodyStrong : fonts.Body, VALUE_CENTRE, centreY,
                                       VALUE_WIDTH, ValueTextOf(settings, row.Id),
-                                      isFocused ? Palette::TEXT : Palette::DIM);
+                                      isFocused ? Faded(Palette::TEXT, 1.0f - Motion::ValueOf(state.ValueHidden)[0])
+                                                : Palette::DIM);
             }
 
             if (!isFocused) return;
 
-            DrawStepperArrow(list, LEFT_ARROW_X, centreY, ArrowSide::LEFT, Palette::FOCUS);
-            DrawStepperArrow(list, RIGHT_ARROW_X, centreY, ArrowSide::RIGHT, Palette::FOCUS);
+            DrawStepperArrow(list, LEFT_ARROW_X + NudgeOffsetOf(state, -1), centreY, ArrowSide::LEFT, Palette::FOCUS);
+            DrawStepperArrow(list, RIGHT_ARROW_X + NudgeOffsetOf(state, 1), centreY, ArrowSide::RIGHT, Palette::FOCUS);
         }
 
-        void DrawRow(Gs::DrawList& list, const i32 y, const SettingRow& row, const RowLook look, const Fonts& fonts)
+        void DrawRow(Gs::DrawList& list, const i32 y, const SettingRow& row, const RowLook look,
+                     const SettingsState& state, const Fonts& fonts)
         {
             const i32 centreY = y + ROW_HEIGHT / 2;
             const Gs::LoadedFont& font = look == RowLook::PLAIN ? fonts.Body : fonts.BodyStrong;
 
-            DrawRowPane(list, {LEFT, y, RIGHT - LEFT, ROW_HEIGHT}, look);
             DrawTextMiddle(list, font, LEFT + ROW_PADDING, centreY, row.Label,
                            IsDisabled(row) ? Palette::DIM : Palette::TEXT);
-            DrawValue(list, row, centreY, look, fonts);
+            DrawValue(list, row, centreY, look, state, fonts);
         }
 
         void DrawRows(Gs::DrawList& list, const SettingsState& state, const Fonts& fonts)
@@ -221,11 +280,13 @@ namespace Ui
             DrawTextMiddle(list, fonts.Title, LEFT, TITLE_CENTRE, SettingGroups()[static_cast<usize>(state.Group)].Name,
                            Palette::TEXT);
 
+            DrawRowPane(list, PaneOf(state.RowPane), currentLook);
+
             for (usize i = 0; i < rows.size(); i++)
             {
                 const RowLook look = static_cast<i32>(i) == state.Row ? currentLook : RowLook::PLAIN;
 
-                DrawRow(list, ROWS_TOP + static_cast<i32>(i) * (ROW_HEIGHT + ROW_GAP), rows[i], look, fonts);
+                DrawRow(list, ROWS_TOP + static_cast<i32>(i) * (ROW_HEIGHT + ROW_GAP), rows[i], look, state, fonts);
             }
         }
     }
@@ -237,10 +298,15 @@ namespace Ui
         if (state.IsInRows)
         {
             UpdateRows(state, pad, confirm);
-            return;
+        }
+        else
+        {
+            UpdateRail(state, pad);
         }
 
-        UpdateRail(state, pad);
+        MoveFocusPane(state.RailPane, RailRectOf(state.Group));
+        MoveFocusPane(state.RowPane, RowRectOf(state.Row));
+        MoveSwatchRing(state);
     }
 
     bool AnswerSettingsConfirm(SettingsState& state, const ConfirmChoice choice)

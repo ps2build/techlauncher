@@ -1,6 +1,7 @@
 #include "Ui/Appearance.h"
 
 #include "Core/Log.h"
+#include "Motion/Mode.h"
 #include "Storage/Settings.h"
 #include "Ui/Backdrop.h"
 #include "Ui/Palette.h"
@@ -29,14 +30,10 @@ namespace Ui
 
         if (wanted.Motion != applied.Motion)
         {
+            Motion::SetMode(wanted.Motion == Storage::MotionMode::REDUCED ? Motion::Mode::REDUCED : Motion::Mode::FULL);
             Core::Log("Appearance: Motion %u", static_cast<unsigned>(wanted.Motion));
         }
 
         applied = wanted;
-    }
-
-    bool IsMotionReduced()
-    {
-        return applied.Motion == Storage::MotionMode::REDUCED;
     }
 }

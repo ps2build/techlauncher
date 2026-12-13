@@ -24,13 +24,15 @@ namespace Ui
         }
     }
 
-    i32 DrawSwatch(Gs::DrawList& list, const i32 x, const i32 centreY, const Gs::Color color, const bool isSelected)
+    i32 DrawSwatch(Gs::DrawList& list, const i32 x, const i32 centreY, const Gs::Color color)
     {
-        const Gs::Rect square = {x, centreY - SWATCH_SIZE / 2, SWATCH_SIZE, SWATCH_SIZE};
-
-        list.FillRect(square, color);
-        if (isSelected) DrawRing(list, square);
+        list.FillRect({x, centreY - SWATCH_SIZE / 2, SWATCH_SIZE, SWATCH_SIZE}, color);
 
         return SWATCH_SIZE;
+    }
+
+    void DrawSwatchRing(Gs::DrawList& list, const i32 x, const i32 centreY)
+    {
+        DrawRing(list, {x, centreY - SWATCH_SIZE / 2, SWATCH_SIZE, SWATCH_SIZE});
     }
 }

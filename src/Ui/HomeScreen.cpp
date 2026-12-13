@@ -1,5 +1,6 @@
 #include "Ui/HomeScreen.h"
 
+#include "Motion/Timeline.h"
 #include "Storage/Pins.h"
 #include "Ui/EmptyState.h"
 #include "Ui/Layout.h"
@@ -43,7 +44,7 @@ namespace Ui
                 Release(state.Reorder);
                 state.Carousel = PinCarousel();
                 state.SeenPinVersion = Storage::PinVersion();
-                state.ActiveFrames = 0;
+                Motion::Restart(state.Active);
             }
 
             const i32 count = static_cast<i32>(Storage::PinCount());
@@ -62,11 +63,10 @@ namespace Ui
 
             if (state.Focus == focusBefore)
             {
-                state.ActiveFrames++;
                 return;
             }
 
-            state.ActiveFrames = 0;
+            Motion::Restart(state.Active);
             FocusCarousel(state.Carousel, state.Focus);
         }
 
@@ -116,7 +116,7 @@ namespace Ui
 
     void RestartHomeMarquee(HomeState& state)
     {
-        state.ActiveFrames = 0;
+        Motion::Restart(state.Active);
     }
 
     void UpdateHome(HomeState& state, const Platform::PadState pad, Storage::Path& launch, Storage::Pin& options)
@@ -124,8 +124,8 @@ namespace Ui
         SyncHome(state);
         if (Storage::PinCount() == 0) return;
 
-        AdvanceCarousel(state.Carousel);
         MoveFocus(state, pad);
+        TurnCarousel(state.Carousel, state.Focus);
 
         if (UpdateHeldPin(state, pad)) return;
 
@@ -134,7 +134,7 @@ namespace Ui
         if (pad.WasPressed(Platform::Button::TRIANGLE)) options = Storage::PinAt(static_cast<usize>(state.Focus));
     }
 
-    void DrawHome(Gs::DrawList& list, const HomeState& state, const u32 frame, const Fonts& fonts)
+    void DrawHome(Gs::DrawList& list, const HomeState& state, const Fonts& fonts)
     {
         if (!HasHomeScene())
         {
@@ -142,8 +142,8 @@ namespace Ui
             return;
         }
 
-        DrawCarousel(list, state.Carousel, state.Focus, state.Reorder, frame);
-        DrawPinCaption(list, state.Carousel, state.Focus, state.Reorder, state.ActiveFrames, frame, fonts);
+        DrawCarousel(list, state.Carousel, state.Focus, state.Reorder);
+        DrawPinCaption(list, state.Carousel, state.Focus, state.Reorder, Motion::SecondsOf(state.Active), fonts);
     }
 
     bool HasHomeScene()

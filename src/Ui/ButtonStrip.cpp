@@ -18,14 +18,14 @@ namespace Ui
         constexpr i32 ACTIVITY_GAP = 8;
         constexpr usize MAX_ITEMS = 16;
 
-        void DrawActivity(Gs::DrawList& list, const std::string_view text, const u32 frame, const Fonts& fonts)
+        void DrawActivity(Gs::DrawList& list, const std::string_view text, const Fonts& fonts)
         {
             if (text.empty()) return;
 
             const i32 textWidth =
                 DrawTextRight(list, fonts.Detail, Layout::SAFE_RIGHT, Layout::STRIP_CENTRE, text, Palette::DIM);
 
-            DrawSpinner(list, Layout::SAFE_RIGHT - textWidth - ACTIVITY_GAP - SPINNER_SIZE, Layout::STRIP_CENTRE, frame,
+            DrawSpinner(list, Layout::SAFE_RIGHT - textWidth - ACTIVITY_GAP - SPINNER_SIZE, Layout::STRIP_CENTRE,
                         Palette::DIM);
         }
 
@@ -120,7 +120,7 @@ namespace Ui
         }
     }
 
-    void DrawButtonStrip(Gs::DrawList& list, const Strip& strip, const std::string_view activity, const u32 frame,
+    void DrawButtonStrip(Gs::DrawList& list, const Strip& strip, const std::string_view activity,
                          const i32 reservedRight, const Fonts& fonts)
     {
         const i32 reserved = reservedRight > 0 ? reservedRight + HINT_GAP : 0;
@@ -131,6 +131,6 @@ namespace Ui
         const usize count = CountFittingItems({widths, total}, HINT_GAP, available);
 
         DrawItems(list, strip, count, fonts);
-        DrawActivity(list, activity, frame, fonts);
+        DrawActivity(list, activity, fonts);
     }
 }

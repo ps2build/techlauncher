@@ -33,9 +33,9 @@ namespace Ui
         std::span<const BadgeHint> MoreBadges = {};
     };
 
-    // Draws the hints. If `activity` is not empty, it draws a turning square and the text at the right end. `frame` is
-    // the frame counter of the program. `reservedRight` is the width at the right end that another element uses. The
-    // hints that do not fit before it are not drawn, the last hints first.
-    void DrawButtonStrip(Gs::DrawList& list, const Strip& strip, std::string_view activity, u32 frame, i32 reservedRight,
+    // Draws the hints. If `activity` is not empty, it draws a turning square and the text at the right end.
+    // `reservedRight` is the width at the right end that another element uses. The hints that do not fit before it are
+    // not drawn, the last hints first.
+    void DrawButtonStrip(Gs::DrawList& list, const Strip& strip, std::string_view activity, i32 reservedRight,
                          const Fonts& fonts);
 }

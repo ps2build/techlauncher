@@ -56,6 +56,9 @@ namespace Storage
         // `Orientation` times twice the signed area of the triangle on the screen (y down) is positive.
         i32 Orientation;
 
+        // The distance of the lowest vertex of all shapes below the centre, from 0 to 1. The y axis points down.
+        float Bottom;
+
         u32 PositionsAt;
         u32 NormalsAt;
         u32 UvsAt;

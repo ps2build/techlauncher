@@ -13,6 +13,10 @@ namespace Ui
     // The unit sphere of an icon has this many half edges of the cube that the icon replaces as its radius.
     inline constexpr float ICON_RADIUS_PER_HALF_EDGE = 1.3f;
 
+    // The lowest point of an icon is this many half edges below the centre of the cube, near the far corner of the
+    // base of the cube.
+    inline constexpr float ICON_REST_PER_HALF_EDGE = 0.7f;
+
     // The number of animation frames in one second of the animation clock. The frame counter of the program runs at this
     // rate.
     inline constexpr float ICON_CLOCK_RATE = 60.0f;

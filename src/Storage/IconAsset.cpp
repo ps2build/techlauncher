@@ -59,6 +59,7 @@ namespace Storage
         {
             float Centre[3] = {};
             float Radius = 0.0f;
+            float Bottom = 0.0f;
         };
 
         // The sphere around the centre of the box of all vertices of all shapes, in file units on the view axes.
@@ -100,6 +101,7 @@ namespace Storage
                 }
             }
 
+            bounds.Bottom = high[1] - bounds.Centre[1];
             return bounds;
         }
 
@@ -252,6 +254,7 @@ namespace Storage
             }
 
             header.Orientation = OrientationOf(model, header);
+            header.Bottom = std::clamp(bounds.Bottom * inverseRadius, 0.0f, 1.0f);
 
             header.PositionsAt = static_cast<u32>(layout.PositionsAt);
             header.NormalsAt = static_cast<u32>(layout.NormalsAt);
@@ -363,6 +366,7 @@ namespace Storage
         if (header->ShapeCount == 0 || header->ShapeCount > ICN_MAX_SHAPES) return {};
         if (header->TrackCount > ICN_MAX_FRAMES || header->KeyCount > ICN_MAX_KEYS) return {};
         if (header->Orientation < -1 || header->Orientation > 1) return {};
+        if (!(header->Bottom >= 0.0f && header->Bottom <= 1.0f)) return {};
 
         const bool isInside = IsInside(header->PositionsAt, vertices * header->ShapeCount, sizeof(IconVec), size) &&
                               IsInside(header->NormalsAt, vertices, sizeof(IconVec), size) &&

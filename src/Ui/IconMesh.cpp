@@ -112,7 +112,8 @@ namespace Ui
             const float fine = static_cast<float>(Gs::SUBPIXELS);
 
             transform.Centre[0] = static_cast<float>(placement.Pose.Centre.X);
-            transform.Centre[1] = static_cast<float>(placement.Pose.Centre.Y);
+            const float rest = placement.Shape.HalfEdge * ICON_REST_PER_HALF_EDGE - header.Bottom * radius;
+            transform.Centre[1] = static_cast<float>(placement.Pose.Centre.Y) + rest * placement.Pose.Scale * fine;
             transform.Scale = placement.Pose.Scale * fine;
             return transform;
         }

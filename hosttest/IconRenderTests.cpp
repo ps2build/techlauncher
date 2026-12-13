@@ -266,9 +266,9 @@ namespace
         CHECK(mesh.TriangleCount == 1 && mesh.Source[0] == 0);
 
         const Gs::MeshVertex* const v = mesh.Vertices.get();
-        CHECK(v[0].Position.X == 7386 && v[0].Position.Y == 4026);
-        CHECK(v[1].Position.X == 7974 && v[1].Position.Y == 4026);
-        CHECK(v[2].Position.X == 7680 && v[2].Position.Y == 4614);
+        CHECK(v[0].Position.X == 7386 && v[0].Position.Y == 3956);
+        CHECK(v[1].Position.X == 7974 && v[1].Position.Y == 3956);
+        CHECK(v[2].Position.X == 7680 && v[2].Position.Y == 4544);
         CHECK(scratch.Z[0] == 0.0f && scratch.Z[1] == 0.0f && scratch.Z[2] == 0.0f);
     }
 
@@ -542,8 +542,8 @@ namespace
         CHECK_NEAR(mesh.Vertices[0].Position.X, 7449, 1);
         CHECK_NEAR(mesh.Vertices[1].Position.X, 7911, 1);
         CHECK_NEAR(mesh.Vertices[2].Position.X, 7680, 1);
-        CHECK_NEAR(mesh.Vertices[0].Position.Y, 4089, 1);
-        CHECK_NEAR(mesh.Vertices[2].Position.Y, 4551, 1);
+        CHECK_NEAR(mesh.Vertices[0].Position.Y, 4082, 1);
+        CHECK_NEAR(mesh.Vertices[2].Position.Y, 4544, 1);
 
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 8.0f), scratch, mesh));
         CHECK_NEAR(mesh.Vertices[0].Position.X, 7426, 1);

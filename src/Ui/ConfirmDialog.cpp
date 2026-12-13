@@ -3,6 +3,7 @@
 #include "Gs/Display.h"
 #include "Gs/Font.h"
 #include "Ui/Layout.h"
+#include "Ui/PanelRise.h"
 #include "Ui/Palette.h"
 #include "Ui/RoundedRect.h"
 #include "Ui/Widgets.h"
@@ -18,6 +19,7 @@ namespace Ui
             {"O", "Cancel"},
         };
 
+        constexpr i32 PANEL_RISE = 8;
         constexpr i32 BORDER = 1;
         constexpr i32 PANEL_WIDTH = 440;
         constexpr i32 PADDING_X = 20;
@@ -151,6 +153,7 @@ namespace Ui
         dialog.DeclineLabel.Assign(declineLabel);
         dialog.Focus = 1;
         dialog.IsOpen = true;
+        StartRise(dialog.Rise);
     }
 
     ConfirmChoice UpdateConfirm(ConfirmDialog& dialog, const Platform::PadState pad)
@@ -177,7 +180,8 @@ namespace Ui
     {
         if (!dialog.IsOpen) return;
 
-        const Gs::Rect panel = PanelRect(dialog, fonts);
+        Gs::Rect panel = PanelRect(dialog, fonts);
+        panel.Y += RiseOffset(dialog.Rise, PANEL_RISE);
 
         DrawPanelShadow(list, panel);
         DrawMetalPanel(list, panel);

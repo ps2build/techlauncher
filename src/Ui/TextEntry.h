@@ -3,6 +3,7 @@
 #include "Core/EditBuffer.h"
 #include "Core/FixedString.h"
 #include "Gs/DrawList.h"
+#include "Motion/Tween.h"
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/Fonts.h"
@@ -30,6 +31,8 @@ namespace Ui
     struct TextEntry
     {
         bool IsOpen = false;
+
+        Motion::Tween<1> Rise;
         Core::FixedString<24> Title;
         Core::EditBuffer<MAX_ENTRY_TEXT> Text;
         KeyPage Page = KeyPage::LOWER;

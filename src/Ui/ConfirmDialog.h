@@ -2,6 +2,7 @@
 
 #include "Core/FixedString.h"
 #include "Gs/DrawList.h"
+#include "Motion/Tween.h"
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/Fonts.h"
@@ -27,6 +28,8 @@ namespace Ui
     struct ConfirmDialog
     {
         bool IsOpen = false;
+
+        Motion::Tween<1> Rise;
         Core::FixedString<48> Title;
         Core::FixedString<512> Text;
         Core::FixedString<24> AcceptLabel;

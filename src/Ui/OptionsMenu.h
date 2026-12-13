@@ -3,6 +3,7 @@
 #include "Core/FixedString.h"
 #include "Gs/DrawList.h"
 #include "Motion/Timeline.h"
+#include "Motion/Tween.h"
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/Fonts.h"
@@ -56,6 +57,8 @@ namespace Ui
 
         // The time that the focused row has been the active item. The name marquee uses it.
         Motion::Timeline Active;
+
+        Motion::Tween<1> Rise;
     };
 
     // Opens the menu with the first row in focus. Does nothing if `rows` is empty. Extra rows are left out.

@@ -3,6 +3,7 @@
 #include "Gs/Display.h"
 #include "Gs/Font.h"
 #include "Ui/Layout.h"
+#include "Ui/PanelRise.h"
 #include "Ui/Palette.h"
 #include "Ui/Widgets.h"
 
@@ -40,6 +41,7 @@ namespace Ui
 
         static_assert(static_cast<i32>(Function::COUNT) == FUNCTION_COUNT);
 
+        constexpr i32 PANEL_RISE = 8;
         constexpr i32 BORDER = 1;
         constexpr i32 PANEL_WIDTH = 440;
         constexpr i32 PADDING_X = 20;
@@ -275,6 +277,7 @@ namespace Ui
         entry.Row = 1;
         entry.Column = 0;
         entry.IsOpen = true;
+        StartRise(entry.Rise);
     }
 
     EntryResult UpdateEntry(TextEntry& entry, const Platform::PadState pad)
@@ -311,7 +314,8 @@ namespace Ui
     {
         if (!entry.IsOpen) return;
 
-        const Gs::Rect panel = PanelRect();
+        Gs::Rect panel = PanelRect();
+        panel.Y += RiseOffset(entry.Rise, PANEL_RISE);
 
         DrawPanelShadow(list, panel);
         DrawMetalPanel(list, panel);

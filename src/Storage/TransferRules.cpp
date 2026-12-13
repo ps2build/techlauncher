@@ -100,6 +100,16 @@ namespace Storage
         return Verdict::OK;
     }
 
+    u64 CardRoomNeeded(const u64 bytes, const TreeStats& stats)
+    {
+        constexpr u64 CLUSTER_BYTES = 1024;
+        constexpr u64 ENTRY_BYTES = 512;
+
+        const u64 clusterSlack = static_cast<u64>(stats.Files) * (CLUSTER_BYTES - 1);
+        const u64 entries = static_cast<u64>(stats.Files) + static_cast<u64>(stats.Folders) * 3;
+        return bytes + clusterSlack + entries * ENTRY_BYTES + CLUSTER_BYTES;
+    }
+
     bool IsCopyComplete(const TreeStats& planned, const u32 copiedFiles, const u64 copiedBytes)
     {
         return planned.Files == copiedFiles && planned.Bytes == copiedBytes;

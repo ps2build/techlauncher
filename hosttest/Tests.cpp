@@ -85,6 +85,16 @@ namespace
         CHECK(Storage::ReplaceRoomNeeded(1000, 100) == 1900);
         CHECK(Storage::ReplaceRoomNeeded(1000000, 100000) == 1900000);
         CHECK(Storage::ReplaceRoomNeeded(0, 50) == 0);
+
+        Storage::TreeStats oneFile;
+        oneFile.Bytes = 1;
+        oneFile.Files = 1;
+        CHECK(Storage::CardRoomNeeded(1, oneFile) == 1 + 1023 + 512 + 1024);
+
+        Storage::TreeStats folder;
+        folder.Files = 2;
+        folder.Folders = 1;
+        CHECK(Storage::CardRoomNeeded(2048, folder) == 2048 + 2 * 1023 + 5 * 512 + 1024);
         CHECK(Storage::HasRoom(Storage::ReplaceRoomNeeded(1000000, 100000), true, 1900000));
         CHECK(!Storage::HasRoom(Storage::ReplaceRoomNeeded(1000000, 100000), true, 1500000));
     }

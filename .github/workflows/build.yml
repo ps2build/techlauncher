@@ -8,11 +8,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: ps2build/setup-sdk@main
         with:
-          ps2dev: /opt/ps2build-sdk
           components: toolchain,sdk-core,sdk-world,tools,ninja,llvm-toolchain
 
       - name: Build
@@ -21,7 +20,7 @@ jobs:
       - name: Show artifact sizes
         run: ls -l build/bin/launcher.elf build/bin/launcher-packed.elf
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: launcher
           path: |

@@ -51,8 +51,11 @@ namespace Ui
         {
             if (IsWorkerReady()) return false;
 
+            const i32 limit = FramesOf(WORKER_WAIT_SECONDS);
+            if (state.BootFrames >= limit) return false;
+
             state.BootFrames++;
-            if (state.BootFrames < FramesOf(WORKER_WAIT_SECONDS)) return true;
+            if (state.BootFrames < limit) return true;
 
             Core::Log("Shell: The worker did not start in time");
             return false;
@@ -381,9 +384,10 @@ namespace Ui
         }
     }
 
-    void StartShell(ShellState& state)
+    void StartShell(ShellState& state, const bool isWorkerUsed)
     {
         state.Fade = StartVeil();
+        if (!isWorkerUsed) state.BootFrames = FramesOf(WORKER_WAIT_SECONDS);
     }
 
     void ResumeShell(ShellState& state)

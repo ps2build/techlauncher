@@ -158,7 +158,7 @@ int main(const int argc, char** const argv)
     Core::Log("Launcher: Started");
 
     Ui::ShellState shell;
-    Ui::StartShell(shell);
+    Ui::StartShell(shell, !options.KeepIop);
     Ui::FrameDirty dirty;
     Gs::VideoFollower video(options.HasMode);
     u32 backBuffer = 1;

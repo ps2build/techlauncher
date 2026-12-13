@@ -18,8 +18,9 @@ namespace Storage
     // True if the IOP monitor runs and serves the device. A device that the monitor does not watch uses the C library.
     [[nodiscard]] bool IsServedByMonitor(DeviceId id);
 
-    // The worker thread calls this function about once each second. It logs the state changes and reads the free space
-    // of the memory cards.
+    // The worker thread calls this function about once each second. It logs the state changes. About every 10 s it asks
+    // the IOP monitor to read the free space of the memory cards and waits for the answer. The worker does no memory
+    // card operation during the wait.
     void ServiceMonitor();
 
     // The frame thread calls this function before the worker starts. The device "host:" is registered if `program` is a
@@ -37,8 +38,8 @@ namespace Storage
     // True if the rail shows the device: an optional device only while it is readable.
     [[nodiscard]] bool IsListed(DeviceId id);
 
-    // The free space of a readable memory card. Returns false if the monitor did not read it. The monitor reads the
-    // space when the card becomes ready and again every few seconds.
+    // The free space of a readable memory card. Returns false if the monitor did not read it. The card poll thread
+    // of the IOP reads the space when the worker asks for it. Any thread can call this function.
     [[nodiscard]] bool FreeBytesOf(DeviceId id, u32& bytes);
 
     enum class BatchResult : u8

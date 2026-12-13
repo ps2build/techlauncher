@@ -113,7 +113,6 @@ namespace Platform
     void LoadMemoryCardModules()
     {
         LoadRomModule("rom0:MCMAN");
-        LoadRomModule("rom0:MCSERV");
     }
 
     void LoadUsbModules()

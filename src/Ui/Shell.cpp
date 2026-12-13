@@ -488,7 +488,7 @@ namespace Ui
         DrawLaunchNotice(list, state.Notice, fonts);
         DrawOperationReadout(list, state.Readout, operation, fonts);
         DrawOperationResult(list, state.Readout, ResultTextShown(state, operation).View(), fonts);
-        DrawOverlay(list);
+        DrawVignette(list);
         DrawVeil(list, state.Fade);
     }
 }

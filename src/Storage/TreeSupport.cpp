@@ -3,6 +3,7 @@
 #include "Core/Log.h"
 
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace Storage
 {
@@ -27,5 +28,15 @@ namespace Storage
     bool IsStopRequested(const Transfer& transfer)
     {
         return transfer.ShouldStop != nullptr && transfer.ShouldStop();
+    }
+
+    bool RemoveFileEntry(const char* const path)
+    {
+        if (unlink(path) != 0) return false;
+
+        struct stat details = {};
+        if (stat(path, &details) != 0 || !S_ISDIR(details.st_mode)) return true;
+
+        return rmdir(path) == 0;
     }
 }

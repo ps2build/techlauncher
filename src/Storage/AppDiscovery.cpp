@@ -2,6 +2,7 @@
 
 #include "Core/Log.h"
 #include "Platform/Deadline.h"
+#include "Storage/AppCacheSignature.h"
 #include "Storage/AppCacheStore.h"
 #include "Storage/AppCatalogue.h"
 #include "Storage/AppMerge.h"
@@ -57,8 +58,13 @@ namespace Storage
         CacheImage cache;
         u32 sequence = 0;
         bool isCacheTaken = false;
-        bool isCacheDirty = false;
-        bool hasCacheWritten = false;
+
+        // The signature of the cache that the file has: the cache that was read, or the cache that was written last.
+        // `hasSavedSignature` is false if the file has no usable cache, thus any cache needs a write. `isCacheTouched`
+        // is true after a walk ended, until the cache is compared with the file.
+        u32 savedSignature = 0;
+        bool hasSavedSignature = false;
+        bool isCacheTouched = false;
 
         bool isPublishDue = false;
         bool isPublishUrgent = false;
@@ -86,7 +92,11 @@ namespace Storage
             if (isCacheTaken) return;
 
             isCacheTaken = true;
-            if (TakeLoadedCache(cache)) isCacheDirty = IsAppCacheRecovered();
+            (void)TakeLoadedCache(cache);
+
+            hasSavedSignature = !IsAppCacheRecovered();
+            savedSignature = ContentSignatureOf(cache);
+            isCacheTouched = IsAppCacheRecovered();
 
             cache.Sequence++;
             sequence = cache.Sequence;
@@ -251,11 +261,9 @@ namespace Storage
             block.Identity = volume.Identity;
             block.Generation = volume.Generation;
             block.LastSeen = sequence;
+            isCacheTouched = true;
 
-            if (!isChanged) return;
-
-            block.Apps = volume.Cached;
-            isCacheDirty = true;
+            if (isChanged) block.Apps = volume.Cached;
         }
 
         void FinishWalk()
@@ -341,11 +349,22 @@ namespace Storage
 
         void WriteCacheWhenIdle()
         {
-            if (!isCacheDirty || hasCacheWritten || IsAnyWalkLeft()) return;
+            if (!isCacheTouched || IsAnyWalkLeft()) return;
             if (IsWorkerPauseRequested() || !CanWriteAppCache()) return;
 
-            hasCacheWritten = true;
-            isCacheDirty = false;
+            isCacheTouched = false;
+
+            const u32 signature = ContentSignatureOf(cache);
+            if (hasSavedSignature && signature == savedSignature)
+            {
+                Core::Log("Cache: Not written, the contents match the file (%08x)", static_cast<unsigned>(signature));
+                return;
+            }
+
+            Core::Log("Cache: The contents differ from the file (%08x, file %08x)", static_cast<unsigned>(signature),
+                      hasSavedSignature ? static_cast<unsigned>(savedSignature) : 0u);
+            savedSignature = signature;
+            hasSavedSignature = true;
             cache.Sequence = sequence;
             BeginAppCacheWrite(cache);
         }

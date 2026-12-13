@@ -23,6 +23,11 @@ namespace Storage
     // card operation during the wait.
     void ServiceMonitor();
 
+    // The worker thread calls this function in each tick, before any device work. If a free space request timed out on
+    // the EE, the function holds until the IOP has ended it. A launch ends the hold early, and the next tick holds
+    // again. The hold stops after 12 s. The call does nothing if no request is late.
+    void ServiceLateSize();
+
     // The frame thread calls this function before the worker starts. The device "host:" is registered if `program` is a
     // path on it. The device is not probed. A path on "host:" is never opened to test it, because the open can wait
     // without end if no host answers.

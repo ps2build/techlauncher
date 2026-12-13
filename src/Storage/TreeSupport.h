@@ -1,11 +1,10 @@
 #pragma once
 
 #include "Core/Types.h"
+#include "Storage/FolderAccess.h"
 #include "Storage/Path.h"
 
 #include <string_view>
-
-struct stat;
 
 namespace Storage
 {
@@ -44,7 +43,7 @@ namespace Storage
     [[nodiscard]] bool IsNavigationEntry(std::string_view name);
 
     // Logs a failure and returns false.
-    [[nodiscard]] bool ReadDetails(const Path& path, struct stat& details);
+    [[nodiscard]] bool ReadDetails(const Path& path, EntryInfo& info);
 
     void ReportTransfer(const Transfer& transfer, const Path& file);
 

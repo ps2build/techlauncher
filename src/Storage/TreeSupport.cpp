@@ -2,8 +2,6 @@
 
 #include "Core/Log.h"
 
-#include <dirent.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 namespace Storage
@@ -13,9 +11,9 @@ namespace Storage
         return name == "." || name == "..";
     }
 
-    bool ReadDetails(const Path& path, struct stat& details)
+    bool ReadDetails(const Path& path, EntryInfo& info)
     {
-        if (stat(path.CStr(), &details) == 0) return true;
+        if (ReadEntryInfo(path, info)) return true;
 
         Core::Log("Storage: Failed to read %s", path.CStr());
         return false;
@@ -36,10 +34,10 @@ namespace Storage
         if (unlink(path) != 0) return false;
 
         // The status call of the memory card driver reports a folder for a path that does not exist.
-        DIR* const folder = opendir(path);
-        if (folder == nullptr) return true;
+        FolderReader folder;
+        if (!folder.Open(Path(path))) return true;
 
-        closedir(folder);
+        folder.Close();
         return rmdir(path) == 0;
     }
 }

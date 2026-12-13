@@ -4,9 +4,6 @@
 #include "Core/Log.h"
 
 #include <algorithm>
-#include <cerrno>
-
-#include <dirent.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 
@@ -39,13 +36,13 @@ namespace Storage
         {
             if (shouldStop != nullptr && shouldStop()) return TreeResult::STOPPED;
 
-            struct stat details = {};
-            if (!ReadDetails(path, details)) return TreeResult::FAILED;
+            EntryInfo info;
+            if (!ReadDetails(path, info)) return TreeResult::FAILED;
 
-            if (!S_ISDIR(details.st_mode))
+            if (info.Kind != EntryKind::FOLDER)
             {
                 stats.Files++;
-                stats.Bytes += static_cast<u64>(details.st_size);
+                stats.Bytes += info.Size;
                 return TreeResult::DONE;
             }
 
@@ -57,37 +54,29 @@ namespace Storage
         template <typename OnEntry>
         TreeResult ForEachEntry(const Path& path, OnEntry onEntry)
         {
-            DIR* const directory = opendir(path.CStr());
-            if (directory == nullptr)
+            FolderReader folder;
+            if (!folder.Open(path))
             {
                 Core::Log("Storage: Failed to open %s", path.CStr());
                 return TreeResult::FAILED;
             }
 
-            TreeResult result = TreeResult::DONE;
             for (;;)
             {
-                errno = 0;
+                const FolderRead read = folder.Next();
+                if (read == FolderRead::END) return TreeResult::DONE;
 
-                const dirent* const item = readdir(directory);
-                if (item == nullptr)
+                if (read == FolderRead::FAILED)
                 {
-                    const int error = errno;
-                    if (error == 0) break;
-
-                    Core::Log("Storage: Failed to read folder %s, error %d", path.CStr(), error);
-                    result = TreeResult::FAILED;
-                    break;
+                    Core::Log("Storage: Failed to read folder %s", path.CStr());
+                    return TreeResult::FAILED;
                 }
 
-                if (IsNavigationEntry(item->d_name)) continue;
+                if (IsNavigationEntry(folder.Name())) continue;
 
-                result = onEntry(std::string_view(item->d_name));
-                if (result != TreeResult::DONE) break;
+                const TreeResult result = onEntry(std::string_view(folder.Name()));
+                if (result != TreeResult::DONE) return result;
             }
-
-            closedir(directory);
-            return result;
         }
 
         // Holds one folder handle for each level. Not for memory cards.
@@ -132,13 +121,13 @@ namespace Storage
                 AddName(name, childLength, stats);
 
                 const Path child = JoinPath(path.View(), name);
-                struct stat details = {};
-                if (!ReadDetails(child, details)) return TreeResult::FAILED;
+                EntryInfo info;
+                if (!ReadDetails(child, info)) return TreeResult::FAILED;
 
-                if (!S_ISDIR(details.st_mode))
+                if (info.Kind != EntryKind::FOLDER)
                 {
                     stats.Files++;
-                    stats.Bytes += static_cast<u64>(details.st_size);
+                    stats.Bytes += info.Size;
                     return TreeResult::DONE;
                 }
 
@@ -194,14 +183,14 @@ namespace Storage
     {
         if (IsMemoryCardPath(path.View()) && !IsDeviceRoot(path.View())) return IsListedInParent(path);
 
-        struct stat details = {};
-        return stat(path.CStr(), &details) == 0;
+        EntryInfo info;
+        return ReadEntryInfo(path, info);
     }
 
     bool IsFile(const Path& path)
     {
-        struct stat details = {};
-        return stat(path.CStr(), &details) == 0 && S_ISREG(details.st_mode);
+        EntryInfo info;
+        return ReadEntryInfo(path, info) && info.Kind == EntryKind::FILE;
     }
 
     bool MakeFolder(const Path& path)

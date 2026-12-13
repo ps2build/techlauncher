@@ -14,6 +14,10 @@ namespace Platform
         u8 Minute = 0;
     };
 
+    // The minutes to add to UTC to get the local time of the console. The time zone and the daylight saving setting of
+    // the console are applied. Any thread can call this function.
+    [[nodiscard]] i32 LocalUtcOffsetMinutes();
+
     // The worker thread calls this function before it reads the clock. It starts the CD/DVD library, which waits for the
     // drive. Call it after the IOP reset. Calling it again does nothing.
     void StartClock();

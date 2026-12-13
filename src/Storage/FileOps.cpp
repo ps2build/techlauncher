@@ -265,10 +265,10 @@ namespace Storage
 
         u64 SizeOfOldFile(const usize index)
         {
-            struct stat details = {};
+            EntryInfo info;
             const Path target = JoinPath(job.Destination.View(), TargetNameOf(index));
 
-            return ReadDetails(target, details) ? static_cast<u64>(details.st_size) : 0;
+            return ReadDetails(target, info) ? info.Size : 0;
         }
 
         u64 RoomNeededFor(const usize index, const TreeStats& stats)

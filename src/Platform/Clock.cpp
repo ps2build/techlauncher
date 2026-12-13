@@ -96,6 +96,13 @@ namespace Platform
         Publish(ReadLocalTime());
     }
 
+    i32 LocalUtcOffsetMinutes()
+    {
+        const i32 daylightMinutes = configIsDaylightSavingEnabled() != 0 ? 60 : 0;
+
+        return configGetTimezone() + daylightMinutes;
+    }
+
     TimeOfDay CurrentTime()
     {
         if (currentVersion == publishedVersion) return current;

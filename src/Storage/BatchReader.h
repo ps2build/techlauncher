@@ -15,6 +15,8 @@ namespace Storage
         u16 Year = 0;
         u8 Month = 0;
         u8 Day = 0;
+        u8 Hour = 0;
+        u8 Minute = 0;
         bool IsDirectory = false;
     };
 

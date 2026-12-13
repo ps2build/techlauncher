@@ -5,6 +5,7 @@
 #include "Core/Log.h"
 
 #include "Platform/Broker.h"
+#include "Platform/Deadline.h"
 
 #include "Platform/Iop.h"
 #include "Platform/Lock.h"
@@ -13,6 +14,7 @@
 
 #include "Storage/MonitorTable.h"
 #include "Storage/SizeWait.h"
+#include "Storage/Worker.h"
 
 #include "Storage/Path.h"
 
@@ -95,6 +97,16 @@ namespace Storage
 
         u32 sizeToken = 0;
 
+        // The free space request that timed out on the EE and that the worker did not wait for yet. The token 0 shows
+        // that there is none. Only the worker thread uses it.
+        struct LateSize
+        {
+            DeviceId Id = DeviceId::MEMORY_CARD_1;
+            u32 Token = 0;
+        };
+
+        LateSize lateSize;
+
 
 
         const char* NameOf(const DeviceState state)
@@ -159,31 +171,23 @@ namespace Storage
 
 
 
-        bool CallMonitor(Platform::Broker& broker, const monitor_request& request, monitor_batch& reply)
-
+        Platform::CallResult CallBroker(Platform::Broker& broker, const monitor_request& request, monitor_batch& reply)
         {
-
             Platform::BrokerCall call;
-
             call.Command = request.command;
-
             call.Request = &request;
-
             call.RequestSize = sizeof(request);
-
             call.Reply = &reply;
-
             call.ReplySize = sizeof(reply);
-
             call.TimeoutMilliseconds = CALL_TIMEOUT_MILLISECONDS;
 
-
-
-            return broker.Call(call) == Platform::CallResult::OK;
-
+            return broker.Call(call);
         }
 
-
+        bool CallMonitor(Platform::Broker& broker, const monitor_request& request, monitor_batch& reply)
+        {
+            return CallBroker(broker, request, reply) == Platform::CallResult::OK;
+        }
 
         bool BindTable()
 
@@ -231,7 +235,7 @@ namespace Storage
 
 
 
-        bool RequestSize(const DeviceId id, const u32 token)
+        Platform::CallResult RequestSize(const DeviceId id, const u32 token)
         {
             monitor_request request = {};
             request.command = MONITOR_COMMAND_REFRESH_SIZE;
@@ -239,7 +243,7 @@ namespace Storage
             request.size_token = token;
 
             static monitor_batch reply;
-            return CallMonitor(cardBroker, request, reply);
+            return CallBroker(cardBroker, request, reply);
         }
 
         // The IOP reads the free space in its card poll thread. The worker does no card operation until the IOP has
@@ -249,9 +253,12 @@ namespace Storage
             SizeWait wait;
             wait.Token = token;
 
-            for (u32 waited = 0;; waited += SIZE_POLL_MILLISECONDS)
+            Platform::Stopwatch clock;
+
+            for (;;)
             {
-                const SizeWaitResult result = StepSizeWait(wait, ReadSlot(id), waited);
+                const u32 waitedMs = static_cast<u32>(clock.ElapsedMilliseconds());
+                const SizeWaitResult result = StepSizeWait(wait, ReadSlot(id), waitedMs);
                 if (result == SizeWaitResult::DONE) return;
 
                 if (result != SizeWaitResult::WAITING)
@@ -264,31 +271,52 @@ namespace Storage
             }
         }
 
+        // A request that timed out on the EE can still reach the IOP. The worker does no card operation until the
+        // broker has the late reply, and then it waits for the request. A launch or the hold limit ends the hold early.
+        // Returns true if the hold is over.
+        bool HoldForLateReply()
+        {
+            Platform::Stopwatch clock;
+
+            while (cardBroker.IsQuarantined())
+            {
+                if (IsWorkerPauseRequested()) return false;
+
+                if (clock.ElapsedMilliseconds() >= SIZE_DONE_LIMIT_MS)
+                {
+                    Core::Log("Storage: The card broker did not return the late free space reply");
+                    lateSize.Token = 0;
+                    return false;
+                }
+
+                Platform::SleepMilliseconds(SIZE_POLL_MILLISECONDS);
+            }
+
+            return true;
+        }
+
         void RefreshSize(const DeviceId id)
         {
-
             const DeviceInfo& device = Describe(id);
-
             const usize index = static_cast<usize>(id);
-
             if (device.CardPort < 0 || !IsReadable(logged[index])) return;
 
-
-
             callsSinceSize[index]++;
-
             if (callsSinceSize[index] < SIZE_REFRESH_CALLS) return;
-
-
 
             callsSinceSize[index] = 0;
 
+            lateSize.Token = 0;
             sizeToken = NextSizeToken(sizeToken);
-            if (RequestSize(id, sizeToken)) WaitForSize(id, sizeToken);
 
+            const Platform::CallResult result = RequestSize(id, sizeToken);
+            if (result == Platform::CallResult::OK) WaitForSize(id, sizeToken);
+
+            if (result != Platform::CallResult::TIMED_OUT) return;
+
+            lateSize = {id, sizeToken};
+            ServiceLateSize();
         }
-
-
 
         BatchResult ResultOf(const bool isCalled, const monitor_batch& reply, const u32 generation)
 
@@ -376,27 +404,26 @@ namespace Storage
 
 
 
-    void ServiceMonitor()
-
+    void ServiceLateSize()
     {
+        if (lateSize.Token == 0 || !HoldForLateReply()) return;
 
+        WaitForSize(lateSize.Id, lateSize.Token);
+        lateSize.Token = 0;
+    }
+
+    void ServiceMonitor()
+    {
         for (usize i = 0; i < DEVICE_COUNT; i++)
-
         {
+            if (lateSize.Token != 0) return;
 
             const DeviceId id = static_cast<DeviceId>(i);
 
-
-
             LogChange(id, StateOf(id));
-
             RefreshSize(id);
-
         }
-
     }
-
-
 
     void NoteBootProgram(const char* const program)
 

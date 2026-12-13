@@ -6,8 +6,6 @@
 #include "Storage/Path.h"
 #include "Storage/TransferRules.h"
 
-#include <dirent.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 namespace Storage
@@ -43,24 +41,23 @@ namespace Storage
         // Returns false if the folder cannot be read. `isFound` is false if the folder is empty.
         bool FirstEntryOf(const Path& folder, EntryName& name, bool& isFound)
         {
-            DIR* const directory = opendir(folder.CStr());
-            if (directory == nullptr)
+            FolderReader reader;
+            if (!reader.Open(folder))
             {
                 Core::Log("Storage: Failed to open %s", folder.CStr());
                 return false;
             }
 
             isFound = false;
-            while (const dirent* const item = readdir(directory))
+            while (reader.Next() == FolderRead::ENTRY)
             {
-                if (IsNavigationEntry(item->d_name)) continue;
+                if (IsNavigationEntry(reader.Name())) continue;
 
-                name.Assign(item->d_name);
+                name.Assign(reader.Name());
                 isFound = true;
                 break;
             }
 
-            closedir(directory);
             return !name.IsCut();
         }
 
@@ -104,12 +101,12 @@ namespace Storage
                 return TreeResult::FAILED;
             }
 
-            struct stat details = {};
-            if (!ReadDetails(entry, details)) return TreeResult::FAILED;
+            EntryInfo info;
+            if (!ReadDetails(entry, info)) return TreeResult::FAILED;
 
-            if (S_ISDIR(details.st_mode)) return PushFolder(entry);
+            if (info.Kind == EntryKind::FOLDER) return PushFolder(entry);
 
-            return RemoveFile(entry, static_cast<u64>(details.st_size), transfer);
+            return RemoveFile(entry, info.Size, transfer);
         }
 
         TreeResult PopFolder()

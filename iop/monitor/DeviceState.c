@@ -75,12 +75,12 @@ int monitor_is_directory_mode(const int is_usb, const unsigned int mode)
 {
     if (is_usb) return (mode & MONITOR_MODE_USB_TYPE_MASK) == MONITOR_MODE_USB_DIRECTORY;
 
-    return (mode & MONITOR_MODE_CARD_TYPE_MASK) == MONITOR_MODE_CARD_DIRECTORY;
+    return (mode & MONITOR_MODE_CARD_DIRECTORY) != 0;
 }
 
-int monitor_is_refresh_open(const uint32_t elapsed_ms)
+int monitor_is_refresh_open(const uint64_t elapsed_ticks)
 {
-    return elapsed_ms < MONITOR_REFRESH_WINDOW_MS;
+    return elapsed_ticks < (uint64_t)MONITOR_REFRESH_WINDOW_MS * MONITOR_TICKS_PER_MS;
 }
 
 uint32_t monitor_free_kib(const int card_type, const int free_clusters)
@@ -95,21 +95,23 @@ uint32_t monitor_free_after_media(const uint8_t media, const uint32_t free_kib)
     return media == MONITOR_MEDIA_OPENABLE ? free_kib : MONITOR_FREE_UNKNOWN;
 }
 
-void monitor_size_accept(struct monitor_size* const size, const uint32_t token, const uint32_t now_ms)
+void monitor_size_accept(struct monitor_size* const size, const uint32_t token, const uint64_t now_ticks)
 {
     size->request_token = token;
-    size->request_ms = now_ms;
+    size->request_ticks_low = (uint32_t)now_ticks;
+    size->request_ticks_high = (uint32_t)(now_ticks >> 32);
     size->is_pending = 1;
 }
 
-int monitor_size_take(struct monitor_size* const size, const uint32_t now_ms)
+int monitor_size_take(struct monitor_size* const size, const uint64_t now_ticks)
 {
     if (!size->is_pending) return 0;
 
     size->is_pending = 0;
 
     const uint32_t token = size->request_token;
-    if (!monitor_is_refresh_open(now_ms - size->request_ms)) return 0;
+    const uint64_t request_ticks = ((uint64_t)size->request_ticks_high << 32) | size->request_ticks_low;
+    if (!monitor_is_refresh_open(now_ticks - request_ticks)) return 0;
 
     size->token = token;
     size->phase = MONITOR_SIZE_IDLE;

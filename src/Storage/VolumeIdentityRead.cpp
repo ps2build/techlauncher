@@ -1,9 +1,9 @@
 #include "Storage/VolumeIdentityRead.h"
 
 #include "Core/Log.h"
+#include "Storage/FolderAccess.h"
 #include "Storage/Path.h"
 
-#include <dirent.h>
 #include <sys/stat.h>
 
 namespace Storage
@@ -36,8 +36,8 @@ namespace Storage
         const DeviceInfo& info = Describe(device);
         const Path root(info.Root);
 
-        DIR* const directory = opendir(root.CStr());
-        if (directory == nullptr)
+        FolderReader reader;
+        if (!reader.Open(root))
         {
             Core::Log("Storage: Failed to read the identity of %s", info.Label);
             return false;
@@ -45,15 +45,15 @@ namespace Storage
 
         RootFingerprint fingerprint;
         u32 count = 0;
-        while (const dirent* const item = readdir(directory))
+        while (reader.Next() == FolderRead::ENTRY)
         {
-            if (IsNavigationEntry(item->d_name)) continue;
+            if (IsNavigationEntry(reader.Name())) continue;
             if (count++ == MAX_FINGERPRINT_ENTRIES) break;
 
-            AddEntry(fingerprint, root, item->d_name);
+            AddEntry(fingerprint, root, reader.Name());
         }
 
-        closedir(directory);
+        reader.Close();
 
         identity = VolumeIdentity();
         identity.Kind = info.CardPort >= 0 ? VolumeKind::MEMORY_CARD : VolumeKind::FAT;

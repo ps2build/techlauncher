@@ -2,6 +2,7 @@
 
 #include "Core/Log.h"
 #include "Storage/FileName.h"
+#include "Storage/FolderAccess.h"
 #include "Storage/IconSys.h"
 #include "Storage/TextFile.h"
 #include "Storage/WalkRules.h"
@@ -9,7 +10,6 @@
 #include <iterator>
 #include <span>
 
-#include <dirent.h>
 #include <sys/stat.h>
 
 namespace Storage
@@ -31,12 +31,6 @@ namespace Storage
         bool IsMemoryCard(const DeviceId device)
         {
             return device == DeviceId::MEMORY_CARD_1 || device == DeviceId::MEMORY_CARD_2;
-        }
-
-        bool IsFolderOnDevice(const Path& path)
-        {
-            struct stat details = {};
-            return stat(path.CStr(), &details) == 0 && S_ISDIR(details.st_mode);
         }
 
         // Returns the index in `PRIORITY_FOLDERS`, or `PRIORITY_COUNT`. A memory card has case-sensitive names. A FAT
@@ -99,8 +93,8 @@ namespace Storage
 
     void VolumeWalk::ReadFolder(const Path& folder, const u8 depth, AppList& found)
     {
-        DIR* const directory = opendir(folder.CStr());
-        if (directory == nullptr)
+        FolderReader reader;
+        if (!reader.Open(folder))
         {
             Core::Log("Storage: Failed to open %s", folder.CStr());
             return;
@@ -112,17 +106,17 @@ namespace Storage
         const usize firstApp = found.Count();
         usize added = 0;
 
-        while (const dirent* const item = readdir(directory))
+        while (reader.Next() == FolderRead::ENTRY)
         {
-            if (IsNavigationEntry(item->d_name)) continue;
+            if (IsNavigationEntry(reader.Name())) continue;
             if (_added + added >= MAX_APPS_PER_VOLUME) break;
 
             const usize before = found.Count();
-            ReadEntry(folder, depth, item->d_name, item->d_type, found);
+            ReadEntry(folder, depth, reader.Name(), reader.Kind(), found);
             added += found.Count() - before;
         }
 
-        closedir(directory);
+        reader.Close();
         _added += added;
 
         for (usize i = PRIORITY_COUNT; i > 0; i--)
@@ -133,19 +127,19 @@ namespace Storage
         if (added == 1) ApplyFolderTitle(folder, firstApp, found);
     }
 
-    void VolumeWalk::ReadEntry(const Path& folder, const u8 depth, const char* const name, const u8 type,
-                               AppList& found)
+    void VolumeWalk::ReadEntry(const Path& folder, const u8 depth, const char* const name,
+                               const EntryKind kind, AppList& found)
     {
         const Path path = JoinPath(folder.View(), name);
 
-        if (type != DT_DIR && IsProgram(name))
+        if (kind != EntryKind::FOLDER && IsProgram(name))
         {
             AddProgram(path, name, found);
             return;
         }
 
         if (IsSkippedFolder(name, depth)) return;
-        if (type != DT_DIR && (type != DT_UNKNOWN || !IsFolderOnDevice(path))) return;
+        if (kind != EntryKind::FOLDER) return;
 
         if (depth >= MAX_WALK_DEPTH)
         {

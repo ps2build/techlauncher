@@ -1,6 +1,8 @@
 #include "Core/SpscRing.h"
 #include "Storage/BatchReader.h"
 #include "Storage/Device.h"
+#include "Storage/EntryKind.h"
+#include "Storage/FileDate.h"
 #include "Storage/MonitorTable.h"
 #include "Storage/SizeWait.h"
 
@@ -204,6 +206,8 @@ namespace
         fields.year = 2026;
         fields.month = 12;
         fields.day = 12;
+        fields.hour = 23;
+        fields.minute = 41;
         CHECK(monitor_batch_add(&batch, &fields));
 
         fields.name = "BADATA-SYSTEM";
@@ -216,6 +220,7 @@ namespace
 
         CHECK(reader.Next(item));
         CHECK(item.Name == "icon.sys" && item.Size == 964 && item.Year == 2026 && item.Month == 12 && item.Day == 12);
+        CHECK(item.Hour == 23 && item.Minute == 41);
         CHECK(!item.IsDirectory);
 
         CHECK(reader.Next(item));
@@ -407,16 +412,26 @@ namespace
         return slot;
     }
 
+    u64 Ms(const u64 milliseconds)
+    {
+        return milliseconds * MONITOR_TICKS_PER_MS;
+    }
+
+    u64 Clock(const u32 high, const u32 low)
+    {
+        return (static_cast<u64>(high) << 32) | low;
+    }
+
     void TestSizeWindow()
     {
         monitor_size size = {};
 
-        CHECK(!monitor_size_take(&size, 0));
+        CHECK(!monitor_size_take(&size, Ms(0)));
 
-        monitor_size_accept(&size, 5, 1000);
-        CHECK(monitor_size_take(&size, 1000 + MONITOR_REFRESH_WINDOW_MS - 1));
+        monitor_size_accept(&size, 5, Ms(1000));
+        CHECK(monitor_size_take(&size, Ms(1000 + MONITOR_REFRESH_WINDOW_MS - 1)));
         CHECK(size.token == 5 && size.phase == MONITOR_SIZE_IDLE);
-        CHECK(!monitor_size_take(&size, 1000));
+        CHECK(!monitor_size_take(&size, Ms(1000)));
 
         monitor_size_start(&size);
         CHECK(size.phase == MONITOR_SIZE_STARTED);
@@ -424,18 +439,29 @@ namespace
         CHECK(size.phase == MONITOR_SIZE_DONE && size.token == 5);
 
         // A request that is not open is dropped. The slot keeps the answer to the earlier request.
-        monitor_size_accept(&size, 6, 5000);
-        CHECK(!monitor_size_take(&size, 5000 + MONITOR_REFRESH_WINDOW_MS));
+        monitor_size_accept(&size, 6, Ms(5000));
+        CHECK(!monitor_size_take(&size, Ms(5000 + MONITOR_REFRESH_WINDOW_MS)));
         CHECK(size.token == 5 && size.phase == MONITOR_SIZE_DONE);
-        CHECK(!monitor_size_take(&size, 5000));
+        CHECK(!monitor_size_take(&size, Ms(5000)));
 
-        // The clock of the IOP wraps.
-        monitor_size_accept(&size, 7, 0xFFFFFF00u);
-        CHECK(monitor_size_take(&size, 0x100u));
+        // The low word of the clock wraps after 116.5 s. The age stays right over the wrap.
+        monitor_size_accept(&size, 7, Clock(0, 0xFFFFFFFFu - Ms(100) + 1));
+        CHECK(monitor_size_take(&size, Clock(1, static_cast<u32>(Ms(200)) - 0)));
         CHECK(size.token == 7);
 
-        monitor_size_accept(&size, 8, 0xFFFFFF00u);
-        CHECK(!monitor_size_take(&size, 0xFFFFFF00u + MONITOR_REFRESH_WINDOW_MS));
+        monitor_size_accept(&size, 8, Clock(0, 0xFFFFFFFFu - Ms(100) + 1));
+        CHECK(!monitor_size_take(&size, Clock(1, static_cast<u32>(Ms(MONITOR_REFRESH_WINDOW_MS - 100)))));
+        CHECK(size.token == 7);
+
+        monitor_size_accept(&size, 9, Clock(0, 0xFFFFFFFFu - Ms(100) + 1));
+        CHECK(monitor_size_take(&size, Clock(1, static_cast<u32>(Ms(MONITOR_REFRESH_WINDOW_MS - 101)))));
+
+        // A request that is older than the wrap time of the low word is not open.
+        monitor_size_accept(&size, 10, Clock(0, 5000));
+        CHECK(!monitor_size_take(&size, Clock(1, 5000)));
+
+        monitor_size_accept(&size, 11, Clock(0, 5000));
+        CHECK(!monitor_size_take(&size, Clock(2, 5000 + static_cast<u32>(Ms(10)))));
     }
 
     void TestSizeWait()
@@ -490,8 +516,8 @@ namespace
     void TestLateAnswer()
     {
         monitor_size size = {};
-        monitor_size_accept(&size, 1, 0);
-        CHECK(monitor_size_take(&size, 10));
+        monitor_size_accept(&size, 1, Ms(0));
+        CHECK(monitor_size_take(&size, Ms(10)));
         monitor_size_start(&size);
 
         Storage::SizeWait first;
@@ -502,7 +528,7 @@ namespace
         // The query of request 1 is still active. The EE sends request 2 after its limit.
         Storage::SizeWait second;
         second.Token = 2;
-        monitor_size_accept(&size, 2, 20000);
+        monitor_size_accept(&size, 2, Ms(20000));
         CHECK(Storage::StepSizeWait(second, SlotOf(size), 0) == Storage::SizeWaitResult::WAITING);
 
         monitor_size_finish(&size);
@@ -510,7 +536,7 @@ namespace
         CHECK(Storage::StepSizeWait(second, SlotOf(size), 40) == Storage::SizeWaitResult::WAITING);
         CHECK(!second.IsStarted);
 
-        CHECK(monitor_size_take(&size, 20100));
+        CHECK(monitor_size_take(&size, Ms(20100)));
         CHECK(Storage::StepSizeWait(second, SlotOf(size), 50) == Storage::SizeWaitResult::WAITING);
         monitor_size_start(&size);
         CHECK(Storage::StepSizeWait(second, SlotOf(size), 60) == Storage::SizeWaitResult::WAITING);
@@ -522,9 +548,147 @@ namespace
     void TestRefreshWindow()
     {
         CHECK(monitor_is_refresh_open(0));
-        CHECK(monitor_is_refresh_open(MONITOR_REFRESH_WINDOW_MS - 1));
-        CHECK(!monitor_is_refresh_open(MONITOR_REFRESH_WINDOW_MS));
-        CHECK(!monitor_is_refresh_open(0xFFFFFFFFu));
+        CHECK(monitor_is_refresh_open(Ms(MONITOR_REFRESH_WINDOW_MS) - 1));
+        CHECK(!monitor_is_refresh_open(Ms(MONITOR_REFRESH_WINDOW_MS)));
+        CHECK(!monitor_is_refresh_open(0xFFFFFFFFFFFFFFFFull));
+    }
+
+    Storage::Stamp StampOf(const u16 year, const u8 month, const u8 day, const u8 hour, const u8 minute)
+    {
+        Storage::Stamp stamp;
+        stamp.Year = year;
+        stamp.Month = month;
+        stamp.Day = day;
+        stamp.Hour = hour;
+        stamp.Minute = minute;
+        return stamp;
+    }
+
+    bool IsStamp(const Storage::Stamp& stamp, const u16 year, const u8 month, const u8 day, const u8 hour, const u8 minute)
+    {
+        return stamp.Year == year && stamp.Month == month && stamp.Day == day && stamp.Hour == hour &&
+               stamp.Minute == minute;
+    }
+
+    void TestReadStamp()
+    {
+        // The PCSX2 host device gives the years after 1900. A time from 04:00:27 on 13 December 2026.
+        const u8 host[8] = {0, 27, 0, 4, 13, 12, 126, 0};
+        CHECK(IsStamp(Storage::ReadStamp(host), 2026, 12, 13, 4, 0));
+
+        const u8 absolute[8] = {0, 27, 30, 4, 13, 12, 0xEA, 0x07};
+        CHECK(IsStamp(Storage::ReadStamp(absolute), 2026, 12, 13, 4, 30));
+
+        const u8 empty[8] = {};
+        CHECK(Storage::ReadStamp(empty).Year == 0);
+
+        const u8 badMonth[8] = {0, 0, 0, 0, 13, 13, 126, 0};
+        CHECK(Storage::ReadStamp(badMonth).Year == 0);
+
+        const u8 badHour[8] = {0, 0, 0, 24, 13, 12, 126, 0};
+        CHECK(Storage::ReadStamp(badHour).Year == 0);
+    }
+
+    void TestAddMinutes()
+    {
+        const i32 JST_TO_CST = -15 * 60;
+
+        // The card shows a folder of the evening in the United States as the next day in Japan.
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 14, 12, 0), JST_TO_CST), 2026, 12, 13, 21, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 14, 0, 0), JST_TO_CST), 2026, 12, 13, 9, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 14, 14, 59), JST_TO_CST), 2026, 12, 13, 23, 59));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 14, 15, 0), JST_TO_CST), 2026, 12, 14, 0, 0));
+
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 13, 14, 19), 0), 2026, 12, 13, 14, 19));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 13, 14, 19), -9 * 60), 2026, 12, 13, 5, 19));
+
+        // Month, year and leap day borders.
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2027, 1, 1, 3, 0), -9 * 60), 2026, 12, 31, 18, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2024, 3, 1, 5, 0), -9 * 60), 2024, 2, 29, 20, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 3, 1, 5, 0), -9 * 60), 2026, 2, 28, 20, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 31, 23, 0), 9 * 60), 2027, 1, 1, 8, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2100, 2, 28, 23, 0), 60), 2100, 3, 1, 0, 0));
+
+        // The daylight saving hour and a zone that is not a whole number of hours (UTC+5:30).
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 7, 1, 0, 30), -9 * 60 + 330 + 60), 2026, 6, 30, 22, 0));
+
+        const Storage::Stamp none;
+        CHECK(Storage::AddMinutes(none, 600).Year == 0);
+    }
+
+    void TestStampLimits()
+    {
+        CHECK(Storage::IsValidStamp(StampOf(2024, 2, 29, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(2026, 2, 29, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(2100, 2, 29, 0, 0)));
+        CHECK(Storage::IsValidStamp(StampOf(2000, 2, 29, 0, 0)));
+        CHECK(Storage::IsValidStamp(StampOf(2026, 4, 30, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(2026, 4, 31, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(2026, 11, 31, 0, 0)));
+        CHECK(Storage::IsValidStamp(StampOf(2026, 12, 31, 23, 59)));
+
+        CHECK(Storage::IsValidStamp(StampOf(1900, 1, 1, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(1899, 12, 31, 0, 0)));
+        CHECK(Storage::IsValidStamp(StampOf(2999, 12, 31, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(3000, 1, 1, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(65000, 1, 1, 0, 0)));
+
+        const u8 hugeYear[8] = {0, 0, 0, 0, 1, 1, 0xFF, 0xFD};
+        CHECK(Storage::ReadStamp(hugeYear).Year == 0);
+
+        const u8 badDay[8] = {0, 0, 0, 0, 31, 4, 126, 0};
+        CHECK(Storage::ReadStamp(badDay).Year == 0);
+
+        const Storage::Stamp edge = StampOf(2999, 12, 31, 23, 59);
+        CHECK(IsStamp(Storage::AddMinutes(edge, -15 * 60), 2999, 12, 31, 8, 59));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(1900, 1, 1, 12, 0), 0), 1900, 1, 1, 12, 0));
+    }
+
+    void TestEntryKind()
+    {
+        using Storage::DriverStyle;
+        using Storage::EntryKind;
+
+        // The modes below are the raw modes that the emulator gave for each device.
+        CHECK(Storage::KindOfMode(DriverStyle::EXTENDED, 0x2007) == EntryKind::FILE);
+        CHECK(Storage::KindOfMode(DriverStyle::EXTENDED, 0x1007) == EntryKind::FOLDER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0016) == EntryKind::FILE);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0027) == EntryKind::FOLDER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0026) == EntryKind::FOLDER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x001F) == EntryKind::FILE);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x002F) == EntryKind::FOLDER);
+
+        // The bits of the other style do not give a type.
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x2007) == EntryKind::OTHER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x1007) == EntryKind::OTHER);
+        CHECK(Storage::KindOfMode(DriverStyle::EXTENDED, 0x0016) == EntryKind::OTHER);
+        CHECK(Storage::KindOfMode(DriverStyle::EXTENDED, 0x01B6 | 0x0020) == EntryKind::OTHER);
+
+        // The PS1 flag of a memory card entry is not a folder.
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x1000 | 0x0017) == EntryKind::FILE);
+
+        CHECK(Storage::KindOfMode(DriverStyle::EXTENDED, 0x4000 | 0x01FF) == EntryKind::OTHER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0008 | 0x0007) == EntryKind::OTHER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0) == EntryKind::OTHER);
+
+        CHECK(Storage::StyleOf(Storage::DeviceId::USB) == DriverStyle::EXTENDED);
+        CHECK(Storage::StyleOf(Storage::DeviceId::HOST) == DriverStyle::BASIC);
+        CHECK(Storage::StyleOf(Storage::DeviceId::MEMORY_CARD_1) == DriverStyle::BASIC);
+        CHECK(Storage::StyleOf(Storage::DeviceId::MEMORY_CARD_2) == DriverStyle::BASIC);
+
+        Platform::IopStat stat;
+        stat.Mode = 0x2007;
+        stat.Size = (5ull << 32) | 16;
+        const u8 modified[8] = {0, 0, 30, 4, 13, 12, 0xEA, 0x07};
+        for (usize i = 0; i < 8; i++) stat.Modified[i] = modified[i];
+
+        const Storage::EntryInfo info = Storage::InfoOf(DriverStyle::EXTENDED, stat);
+        CHECK(info.Kind == EntryKind::FILE);
+        CHECK(info.Size == ((5ull << 32) | 16));
+        CHECK(IsStamp(info.Modified, 2026, 12, 13, 4, 30));
+
+        stat.Modified[5] = 13;
+        CHECK(Storage::InfoOf(DriverStyle::EXTENDED, stat).Modified.Year == 0);
     }
 
     void TestDirectoryMode()
@@ -535,6 +699,8 @@ namespace
         CHECK(!monitor_is_directory_mode(1, 0x0020));
 
         CHECK(monitor_is_directory_mode(0, 0x0020 | 0x0007));
+        CHECK(monitor_is_directory_mode(0, 0x0020 | 0x000F));
+        CHECK(!monitor_is_directory_mode(0, 0x0010 | 0x000F));
         CHECK(!monitor_is_directory_mode(0, 0x0010 | 0x0007));
 
         // The attribute 0x1000 of a card entry is the PS1 flag, not a folder.
@@ -554,6 +720,10 @@ int main()
     TestBatchDamaged();
     TestCardStatus();
     TestDirectoryMode();
+    TestReadStamp();
+    TestAddMinutes();
+    TestStampLimits();
+    TestEntryKind();
     TestFreeSize();
     TestRefreshWindow();
     TestCardExports();

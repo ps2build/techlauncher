@@ -469,6 +469,26 @@ namespace
     }
 }
 
+void DisplayUnitsTests()
+{
+    for (const Gs::VideoMode& mode : Gs::VIDEO_MODES)
+    {
+        const Gs::PictureSteps none = Gs::DisplayUnitsOf(mode, {0, 0});
+        CHECK(none.X == 0 && none.Y == 0);
+
+        const Gs::PictureSteps one = Gs::DisplayUnitsOf(mode, {1, 1});
+        CHECK(one.X == mode.MagH);
+        CHECK(one.Y == 1);
+
+        const Gs::PictureSteps far = Gs::DisplayUnitsOf(mode, {-32, 32});
+        CHECK(far.X == -32 * mode.MagH);
+        CHECK(far.Y == 32);
+    }
+
+    CHECK(Gs::DisplayUnitsOf(Gs::ModeOf(Gs::VideoModeId::HD_720P), {5, 0}).X == 10);
+    CHECK(Gs::DisplayUnitsOf(Gs::ModeOf(Gs::VideoModeId::SD_480I), {5, 0}).X == 20);
+}
+
 int main()
 {
     TableTests();
@@ -482,6 +502,7 @@ int main()
     ArgumentTests();
     HeldButtonTests();
     SelectorTests();
+    DisplayUnitsTests();
 
     std::printf("video mode tests: %d failures\n", failures);
     return failures == 0 ? 0 : 1;

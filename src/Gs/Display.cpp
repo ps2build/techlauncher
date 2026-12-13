@@ -1,8 +1,10 @@
 #include "Gs/Display.h"
 
+#include "Core/Log.h"
 #include "Gs/DrawList.h"
 #include "Gs/Vif1Channel.h"
 
+#include <algorithm>
 #include <gs_privileged.h>
 #include <gs_psm.h>
 #include <kernel.h>
@@ -13,6 +15,7 @@ namespace Gs
     namespace
     {
         const VideoMode* activeMode = &ModeOf(DEFAULT_VIDEO_MODE);
+        PictureSteps picture = {0, 0};
 
         constexpr u64 CSR_RESET = 1 << 9;
         constexpr u64 MASK_ALL_INTERRUPTS = 0xFF00;
@@ -27,6 +30,8 @@ namespace Gs
             i32 Y = 0;
         };
 
+        BoardOffset activeBoard;
+
         // The console board gives an offset for the digital TV modes, if the kernel has the call (gsKit does the same).
         BoardOffset BoardOffsetOf(const VideoMode& mode)
         {
@@ -40,6 +45,25 @@ namespace Gs
             return offset;
         }
 
+        u64 DisplayValueOf(const VideoMode& mode, const BoardOffset& board)
+        {
+            const PictureSteps shift = DisplayUnitsOf(mode, picture);
+
+            // An odd first line of an interlaced mode swaps the field order (gsKit clears the bit too).
+            const i32 displayY = std::max(0, mode.DisplayY + board.Y + shift.Y);
+            const i32 displayX = std::max(0, mode.DisplayX + board.X + shift.X);
+
+            return GS_SET_DISPLAY(displayX, mode.IsInterlaced ? displayY & ~1 : displayY,
+                                  mode.MagH - 1, mode.MagV - 1, mode.DisplayWidth - 1, mode.DisplayHeight - 1);
+        }
+
+        // Circuit 1 has the same rectangle as circuit 2, thus the background colour fills the whole picture.
+        void WriteDisplay(const u64 display)
+        {
+            *GS_REG_DISPLAY1 = display;
+            *GS_REG_DISPLAY2 = display;
+        }
+
         void ResetGs()
         {
             *GS_REG_CSR = CSR_RESET;
@@ -51,21 +75,13 @@ namespace Gs
         void ApplyMode(const VideoMode& mode)
         {
             const s16 field = mode.AlternatesFields ? READ_FIELD_LINES : READ_EVERY_LINE;
-            const BoardOffset offset = BoardOffsetOf(mode);
 
             activeMode = &mode;
+            activeBoard = BoardOffsetOf(mode);
             SetGsCrt(mode.IsInterlaced ? 1 : 0, mode.CrtMode, field);
             if (mode.WritesFrameMode) *GS_REG_SMODE2 = GS_SET_SMODE2(1, 1, 0);
 
-            // An odd first line of an interlaced mode swaps the field order (gsKit clears the bit too).
-            const i32 displayY = mode.DisplayY + offset.Y;
-            const u64 display = GS_SET_DISPLAY(mode.DisplayX + offset.X, mode.IsInterlaced ? displayY & ~1 : displayY,
-                                               mode.MagH - 1, mode.MagV - 1, mode.DisplayWidth - 1,
-                                               mode.DisplayHeight - 1);
-
-            // Circuit 1 has the same rectangle as circuit 2, thus the background colour fills the whole picture.
-            *GS_REG_DISPLAY1 = display;
-            *GS_REG_DISPLAY2 = display;
+            WriteDisplay(DisplayValueOf(mode, activeBoard));
             *GS_REG_BGCOLOR = GS_SET_BGCOLOR(0, 0, 0);
             ShowBuffer(0);
         }
@@ -79,6 +95,17 @@ namespace Gs
     const VideoMode& ActiveMode()
     {
         return *activeMode;
+    }
+
+    void SetPicturePosition(const PictureSteps steps)
+    {
+        picture = steps;
+
+        const u64 display = DisplayValueOf(*activeMode, activeBoard);
+
+        WriteDisplay(display);
+        Core::Log("Display: Picture position %d,%d, display %llx", static_cast<int>(steps.X),
+                  static_cast<int>(steps.Y), static_cast<unsigned long long>(display));
     }
 
     void StartDisplay(DrawList& list, const VideoModeId id)

@@ -134,6 +134,19 @@ namespace Gs
     // denominator are equal, the result is `value`.
     [[nodiscard]] i32 ScaleFine(i32 value, ScaleAxis axis);
 
+    // The picture move that the user sets, in steps. One step is one buffer pixel across and one line down.
+    struct PictureSteps
+    {
+        i32 X;
+        i32 Y;
+    };
+
+    // `steps` in the units of the GS register DISPLAY: DX in video clock cycles, DY in frame lines.
+    [[nodiscard]] constexpr PictureSteps DisplayUnitsOf(const VideoMode& mode, const PictureSteps steps)
+    {
+        return {steps.X * mode.MagH, steps.Y};
+    }
+
     // The start and the end of a sprite edge pair on one axis, in 1/16 pixel.
     struct SpriteSpan
     {

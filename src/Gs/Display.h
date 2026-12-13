@@ -22,6 +22,10 @@ namespace Gs
     // black after the call.
     void SwitchDisplay(DrawList& list, VideoModeId id);
 
+    // Moves the picture on the screen by `steps` from the place that the mode and the console board give. The move stays
+    // for the next modes. The first line of an interlaced mode is even, thus an odd step down moves it to the line above.
+    void SetPicturePosition(PictureSteps steps);
+
     // Fills both frame buffers with black and shows the first one.
     void ShowBlack(DrawList& list);
 

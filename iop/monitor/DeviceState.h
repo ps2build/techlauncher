@@ -5,6 +5,10 @@
 #define MONITOR_SLOW_MS 2000u
 #define MONITOR_UNRESPONSIVE_MS 8000u
 #define MONITOR_MOUNT_ATTEMPT_LIMIT 5u
+#define MONITOR_REFRESH_WINDOW_MS 1500u
+
+// The value of `sceMcTypePS2`.
+#define MONITOR_CARD_TYPE_PS2 2
 
 enum monitor_media
 {
@@ -54,6 +58,13 @@ int monitor_classify_card_status(int status);
 
 // The mode of a card entry and the mode of a mass storage entry have different layouts.
 int monitor_is_directory_mode(int is_usb, unsigned int mode);
+
+// Returns 1 if a request to read the free space is still valid. The EE does not use the card in this time.
+int monitor_is_refresh_open(uint32_t elapsed_ms);
+
+// The free space in KiB. A cluster of a PS2 card is 1 KiB. Returns `MONITOR_FREE_UNKNOWN` if the card is not a PS2 card
+// or if `free_clusters` is an error code.
+uint32_t monitor_free_kib(int card_type, int free_clusters);
 
 void monitor_machine_init(struct monitor_machine* machine);
 

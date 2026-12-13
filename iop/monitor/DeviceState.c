@@ -77,3 +77,15 @@ int monitor_is_directory_mode(const int is_usb, const unsigned int mode)
 
     return (mode & MONITOR_MODE_CARD_TYPE_MASK) == MONITOR_MODE_CARD_DIRECTORY;
 }
+
+int monitor_is_refresh_open(const uint32_t elapsed_ms)
+{
+    return elapsed_ms < MONITOR_REFRESH_WINDOW_MS;
+}
+
+uint32_t monitor_free_kib(const int card_type, const int free_clusters)
+{
+    if (card_type != MONITOR_CARD_TYPE_PS2 || free_clusters < 0) return MONITOR_FREE_UNKNOWN;
+
+    return (uint32_t)free_clusters;
+}

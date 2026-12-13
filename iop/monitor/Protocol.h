@@ -14,6 +14,7 @@
 #define MONITOR_COMMAND_BIND_TABLE 1u
 #define MONITOR_COMMAND_LIST 2u
 #define MONITOR_COMMAND_CLOSE 3u
+#define MONITOR_COMMAND_REFRESH_SIZE 4u
 
 enum monitor_state
 {
@@ -29,7 +30,9 @@ enum monitor_state
 
 #define MONITOR_FREE_UNKNOWN 0xFFFFFFFFu
 
-// One slot is 16 bytes.
+// One slot is 16 bytes. `free_kib` is the free space of a memory card in KiB. The card poll thread of the IOP sets it
+// after a request of `MONITOR_COMMAND_REFRESH_SIZE`. `size_serial` increases by 1 each time that thread answers such a
+// request, also if it did not read a value.
 struct monitor_slot
 {
     uint8_t state;
@@ -37,7 +40,7 @@ struct monitor_slot
     uint16_t generation;
     uint32_t free_kib;
     uint32_t latency_ms;
-    uint32_t reserved;
+    uint32_t size_serial;
 };
 
 // The IOP writes the whole table by one DMA. `sequence_head` and `sequence_tail` have the same value in a table that
@@ -52,7 +55,9 @@ struct monitor_table
 
 #define MONITOR_PATH_BYTES 256u
 
-// The request is 288 bytes. `table_address` is used by `MONITOR_COMMAND_BIND_TABLE`. `cursor` is the number of
+// The request is 288 bytes. `table_address` is used by `MONITOR_COMMAND_BIND_TABLE`. `device` of
+// `MONITOR_COMMAND_REFRESH_SIZE` is a memory card. The command returns at once. The EE does not use the card until
+// `size_serial` of the slot changes or `MONITOR_REFRESH_WINDOW_MS` ends. `cursor` is the number of
 // entries that earlier batches of the same listing carried.
 struct monitor_request
 {

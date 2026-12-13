@@ -284,6 +284,23 @@ namespace
         CHECK(monitor_classify_card_status(-5) == MONITOR_PROBE_UNKNOWN);
     }
 
+    void TestFreeSize()
+    {
+        CHECK(monitor_free_kib(MONITOR_CARD_TYPE_PS2, 0) == 0);
+        CHECK(monitor_free_kib(MONITOR_CARD_TYPE_PS2, 7000) == 7000);
+        CHECK(monitor_free_kib(MONITOR_CARD_TYPE_PS2, -5) == MONITOR_FREE_UNKNOWN);
+        CHECK(monitor_free_kib(1, 100) == MONITOR_FREE_UNKNOWN);
+        CHECK(monitor_free_kib(0, 100) == MONITOR_FREE_UNKNOWN);
+    }
+
+    void TestRefreshWindow()
+    {
+        CHECK(monitor_is_refresh_open(0));
+        CHECK(monitor_is_refresh_open(MONITOR_REFRESH_WINDOW_MS - 1));
+        CHECK(!monitor_is_refresh_open(MONITOR_REFRESH_WINDOW_MS));
+        CHECK(!monitor_is_refresh_open(0xFFFFFFFFu));
+    }
+
     void TestDirectoryMode()
     {
         CHECK(monitor_is_directory_mode(1, 0x1000));
@@ -311,6 +328,8 @@ int main()
     TestBatchDamaged();
     TestCardStatus();
     TestDirectoryMode();
+    TestFreeSize();
+    TestRefreshWindow();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

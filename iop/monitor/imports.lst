@@ -39,6 +39,11 @@ I_dread
 I_dclose
 ioman_IMPORTS_end
 
+mcman_IMPORTS_start
+I_McGetMcType
+I_McGetFreeClusters
+mcman_IMPORTS_end
+
 sifcmd_IMPORTS_start
 I_sceSifInitRpc
 I_sceSifRegisterRpc

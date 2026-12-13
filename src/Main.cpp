@@ -2,10 +2,10 @@
 #include "Gs/Display.h"
 #include "Gs/DrawList.h"
 #include "Gs/VideoFollower.h"
+#include "Gs/VideoRequest.h"
 #include "Gs/VideoSelect.h"
 #include "Gs/Vif1Channel.h"
 #include "Launch/Launch.h"
-#include "Motion/Clock.h"
 #include "Motion/Clock.h"
 #include "Platform/BootTimer.h"
 #include "Platform/Iop.h"
@@ -42,20 +42,9 @@ namespace
         if (isTraced) Core::Log("Boot: %s%s%s", stage, detail[0] == '\0' ? "" : " ", detail);
     }
 
-    // The mode of the launch argument, else the mode in the config file of a program on "host:", else the default mode.
-    // The read must come before the IOP reset, because the reset removes the "host:" device of a network loader.
-    Gs::VideoModeId StartModeOf(const Gs::BootOptions& options, const char* const program)
-    {
-        Gs::VideoModeId id = Gs::DEFAULT_VIDEO_MODE;
-
-        if (options.HasMode) return options.Mode;
-        if (!Storage::ReadStoredVideoMode(program, id)) return Gs::DEFAULT_VIDEO_MODE;
-
-        return id;
-    }
-
     // The IOP has the controller modules only. The worker loads the memory card and USB modules after the first frame.
-    void StartPlatform(const bool isIopKept)
+    // Returns true if the pad started.
+    bool StartPlatform(const bool isIopKept)
     {
         if (isIopKept) Platform::KeepIop();
         else Platform::ResetIop();
@@ -71,6 +60,8 @@ namespace
         else Core::Log("Launcher: The controller modules did not start, the pad is off");
 
         TraceBoot("pad");
+
+        return hasPad;
     }
 
     void StartVideo(const Gs::VideoModeId id)
@@ -85,6 +76,19 @@ namespace
         TraceBoot("display", Gs::ModeOf(id).Name.data());
     }
 
+    // The config file of a program on "host:" gives the mode, if no argument does. The read must come before the IOP
+    // reset, because the reset removes the "host:" device of a network loader. The picture is on screen before the read.
+    void ShowStoredMode(const char* const program)
+    {
+        Gs::VideoModeId id = Gs::DEFAULT_VIDEO_MODE;
+
+        if (!Storage::ReadStoredVideoMode(program, id) || id == Gs::ActiveModeId()) return;
+
+        Gs::SwitchDisplay(*drawList, id);
+        Motion::SetFieldRate(Gs::ModeOf(id).FieldsPerSecond);
+        TraceBoot("display", Gs::ModeOf(id).Name.data());
+    }
+
     // The worker reads the region. A run without the worker takes the NTSC region.
     Gs::ConsoleRegion RegionOf(const bool isWorkerUsed)
     {
@@ -96,9 +100,9 @@ namespace
     }
 
     // Returns only if the program did not start.
-    void LaunchChosenProgram(Ui::ShellState& shell, Ui::FrameDirty& dirty)
+    void LaunchChosenProgram(Ui::ShellState& shell, Ui::FrameDirty& dirty, const Launch::Services& services)
     {
-        Launch::StartProgram(shell.Launch.CStr(), *drawList);
+        Launch::StartProgram(shell.Launch.CStr(), *drawList, services);
         Ui::ResumeShell(shell);
         dirty.Invalidate();
     }
@@ -145,9 +149,10 @@ int main(const int argc, char** const argv)
     const char* const program = argc > 0 ? argv[0] : nullptr;
     isTraced = options.KeepIop;
 
-    const Gs::VideoModeId startMode = StartModeOf(options, program);
-    StartPlatform(options.KeepIop);
-    StartVideo(startMode);
+    StartVideo(options.HasMode ? options.Mode : Gs::DEFAULT_VIDEO_MODE);
+    if (!options.HasMode && program != nullptr) ShowStoredMode(program);
+
+    const Launch::Services services{!options.KeepIop, StartPlatform(options.KeepIop)};
 
     const Ui::Fonts fonts = Ui::LoadFonts();
     TraceBoot("fonts");
@@ -174,11 +179,11 @@ int main(const int argc, char** const argv)
         if (isTraced && frame % TRACE_FRAME_INTERVAL == 0) Core::Log("Boot: frame %u", static_cast<unsigned>(frame));
 
         const Platform::PadState read = Platform::ReadPad();
-        const Gs::VideoUpdate update = video.Update(*drawList, read, RegionOf(!options.KeepIop));
+        const Gs::VideoUpdate update = video.Update(*drawList, read, RegionOf(!options.KeepIop), shell.Settings.IsAskingVideo);
         const Platform::PadState pad = update.UsedButtons ? Platform::PadState() : read;
 
         Ui::UpdateShell(shell, pad);
-        if (!shell.Launch.IsEmpty()) LaunchChosenProgram(shell, dirty);
+        if (!shell.Launch.IsEmpty()) LaunchChosenProgram(shell, dirty, services);
 
         if (update.Switched)
         {

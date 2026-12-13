@@ -21,10 +21,12 @@ namespace Ui
         // The animation clock of the icon files runs at 60 frames in one second.
         constexpr float ICON_FRAMES_PER_SECOND = 60.0f;
 
+        bool isAnimationOn = true;
+
         bool IsAnimated(const Storage::IconView& view)
         {
             return view.Header->TrackCount > 0 && view.Header->FrameLength >= 1.0f && view.Header->AnimationSpeed != 0.0f &&
-                   Motion::LoopStepSeconds() > 0.0f;
+                   isAnimationOn && Motion::LoopStepSeconds() > 0.0f;
         }
 
         IconScratch scratch;
@@ -40,8 +42,17 @@ namespace Ui
     {
         UpdateIconStore();
 
-        clockFrames = std::fmod(clockFrames + Motion::LoopStepSeconds() * ICON_FRAMES_PER_SECOND, CLOCK_WRAP_FRAMES);
+        if (isAnimationOn)
+        {
+            clockFrames = std::fmod(clockFrames + Motion::LoopStepSeconds() * ICON_FRAMES_PER_SECOND, CLOCK_WRAP_FRAMES);
+        }
+
         spentVertices = 0;
+    }
+
+    void SetIconAnimation(const bool isOn)
+    {
+        isAnimationOn = isOn;
     }
 
     void WantAppIcon(const Storage::Path& program, const IconNeed need)

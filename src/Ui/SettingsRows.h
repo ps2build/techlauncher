@@ -12,6 +12,7 @@ namespace Ui
     enum class SettingId : u8
     {
         MOTION,
+        ICON_ANIMATION,
         COLOUR_SET,
         CONFIRM_BUTTON,
         VIDEO_MODE,

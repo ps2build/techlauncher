@@ -9,6 +9,7 @@ namespace Ui
     {
         constexpr SettingRow DISPLAY_ROWS[] = {
             {"Motion", SettingId::MOTION, ValueKind::TEXT},
+            {"Icon animation", SettingId::ICON_ANIMATION, ValueKind::TEXT},
             {"Colour set", SettingId::COLOUR_SET, ValueKind::SWATCHES},
             {"Confirm button", SettingId::CONFIRM_BUTTON, ValueKind::TEXT},
             {"Video mode", SettingId::VIDEO_MODE, ValueKind::TEXT},
@@ -33,8 +34,10 @@ namespace Ui
         };
 
         constexpr std::string_view MOTION_TEXTS[] = {"Full", "Reduced"};
+        constexpr std::string_view ICON_ANIMATION_TEXTS[] = {"On", "Off"};
 
         constexpr i32 MOTION_COUNT = static_cast<i32>(Storage::MotionMode::COUNT);
+        constexpr i32 ICON_ANIMATION_COUNT = static_cast<i32>(Storage::IconAnimationMode::COUNT);
         constexpr i32 COLOUR_COUNT = static_cast<i32>(Storage::ColourSet::COUNT);
         constexpr i32 CONFIRM_COUNT = static_cast<i32>(Storage::ConfirmMode::COUNT);
         constexpr i32 VIDEO_COUNT = static_cast<i32>(Gs::VideoModeId::COUNT);
@@ -58,6 +61,12 @@ namespace Ui
         {
             result.Motion = static_cast<Storage::MotionMode>(
                 Wrap(static_cast<i32>(settings.Motion) + direction, MOTION_COUNT));
+        }
+
+        if (id == SettingId::ICON_ANIMATION)
+        {
+            result.IconAnimation = static_cast<Storage::IconAnimationMode>(
+                Wrap(static_cast<i32>(settings.IconAnimation) + direction, ICON_ANIMATION_COUNT));
         }
 
         if (id == SettingId::COLOUR_SET)
@@ -86,6 +95,7 @@ namespace Ui
         Storage::Settings result = settings;
 
         if (id == SettingId::MOTION) result.Motion = defaults.Motion;
+        if (id == SettingId::ICON_ANIMATION) result.IconAnimation = defaults.IconAnimation;
         if (id == SettingId::COLOUR_SET) result.Colours = defaults.Colours;
         if (id == SettingId::CONFIRM_BUTTON) result.Confirm = defaults.Confirm;
         if (id == SettingId::VIDEO_MODE) result.Video = defaults.Video;
@@ -96,6 +106,7 @@ namespace Ui
     std::string_view ValueTextOf(const Storage::Settings& settings, const SettingId id)
     {
         if (id == SettingId::MOTION) return MOTION_TEXTS[static_cast<usize>(settings.Motion)];
+        if (id == SettingId::ICON_ANIMATION) return ICON_ANIMATION_TEXTS[static_cast<usize>(settings.IconAnimation)];
         if (id == SettingId::VIDEO_MODE) return Gs::ModeOf(settings.Video).Name;
         if (id == SettingId::CONFIRM_BUTTON) return ButtonName(ConfirmButtonOf(Storage::PublishedRomRegion(), settings.Confirm));
 

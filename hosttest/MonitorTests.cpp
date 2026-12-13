@@ -1,6 +1,7 @@
 #include "Core/SpscRing.h"
 #include "Storage/BatchReader.h"
 #include "Storage/Device.h"
+#include "Storage/EntryKind.h"
 #include "Storage/FileDate.h"
 #include "Storage/MonitorTable.h"
 #include "Storage/SizeWait.h"
@@ -643,6 +644,51 @@ namespace
         CHECK(IsStamp(Storage::AddMinutes(StampOf(1900, 1, 1, 12, 0), 0), 1900, 1, 1, 12, 0));
     }
 
+    void TestEntryKind()
+    {
+        using Storage::DriverStyle;
+        using Storage::EntryKind;
+
+        // The modes below are the raw modes that the emulator gave for each device.
+        CHECK(Storage::KindOfMode(DriverStyle::EXTENDED, 0x2007) == EntryKind::FILE);
+        CHECK(Storage::KindOfMode(DriverStyle::EXTENDED, 0x1007) == EntryKind::FOLDER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0016) == EntryKind::FILE);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0027) == EntryKind::FOLDER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0026) == EntryKind::FOLDER);
+
+        // The bits of the other style do not give a type.
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x2007) == EntryKind::OTHER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x1007) == EntryKind::OTHER);
+        CHECK(Storage::KindOfMode(DriverStyle::EXTENDED, 0x0016) == EntryKind::OTHER);
+        CHECK(Storage::KindOfMode(DriverStyle::EXTENDED, 0x01B6 | 0x0020) == EntryKind::OTHER);
+
+        // The PS1 flag of a memory card entry is not a folder.
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x1000 | 0x0017) == EntryKind::FILE);
+
+        CHECK(Storage::KindOfMode(DriverStyle::EXTENDED, 0x4000 | 0x01FF) == EntryKind::OTHER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0008 | 0x0007) == EntryKind::OTHER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0) == EntryKind::OTHER);
+
+        CHECK(Storage::StyleOf(Storage::DeviceId::USB) == DriverStyle::EXTENDED);
+        CHECK(Storage::StyleOf(Storage::DeviceId::HOST) == DriverStyle::BASIC);
+        CHECK(Storage::StyleOf(Storage::DeviceId::MEMORY_CARD_1) == DriverStyle::BASIC);
+        CHECK(Storage::StyleOf(Storage::DeviceId::MEMORY_CARD_2) == DriverStyle::BASIC);
+
+        Platform::IopStat stat;
+        stat.Mode = 0x2007;
+        stat.Size = (5ull << 32) | 16;
+        const u8 modified[8] = {0, 0, 30, 4, 13, 12, 0xEA, 0x07};
+        for (usize i = 0; i < 8; i++) stat.Modified[i] = modified[i];
+
+        const Storage::EntryInfo info = Storage::InfoOf(DriverStyle::EXTENDED, stat);
+        CHECK(info.Kind == EntryKind::FILE);
+        CHECK(info.Size == ((5ull << 32) | 16));
+        CHECK(IsStamp(info.Modified, 2026, 12, 13, 4, 30));
+
+        stat.Modified[5] = 13;
+        CHECK(Storage::InfoOf(DriverStyle::EXTENDED, stat).Modified.Year == 0);
+    }
+
     void TestDirectoryMode()
     {
         CHECK(monitor_is_directory_mode(1, 0x1000));
@@ -673,6 +719,7 @@ int main()
     TestReadStamp();
     TestAddMinutes();
     TestStampLimits();
+    TestEntryKind();
     TestFreeSize();
     TestRefreshWindow();
     TestCardExports();

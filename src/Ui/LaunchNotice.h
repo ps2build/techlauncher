@@ -8,14 +8,14 @@
 
 namespace Ui
 {
-    // A one-line notice at the right end of the button strip. It shows the device of a program that did not open.
+    // A one-line notice at the right end of the button strip. It says which program did not open and on which device.
     struct LaunchNotice
     {
-        Core::FixedString<48> Text;
+        Core::FixedString<96> Text;
         i32 FramesLeft = 0;
     };
 
-    // Shows the notice for the program at `path`. The text is the label of its device and the word "Missing".
+    // Shows the notice "<title> is missing from <device>" for the program at `path`.
     void ShowLaunchNotice(LaunchNotice& notice, std::string_view path);
 
     // Call this function one time for each frame.

@@ -13,6 +13,7 @@
 #include "Ui/AppsFilter.h"
 #include "Ui/ConfirmBody.h"
 #include "Ui/HelpRows.h"
+#include "Ui/LaunchText.h"
 #include "Ui/ConfirmQuestion.h"
 #include "Ui/HexViewText.h"
 #include "Ui/KeyGrid.h"
@@ -870,6 +871,12 @@ namespace
         CHECK(Ui::HelpRowsOf(Ui::HelpPage::FILES, rows) == 9);
         CHECK(Ui::HelpRowsOf(Ui::HelpPage::SETTINGS, rows) == 8);
     }
+    void TestMissingText()
+    {
+        CHECK(Ui::MissingText("mc0:/APPS/PS2Link.ELF").View() == "PS2Link is missing from Memory card 1");
+        CHECK(Ui::MissingText("host:/titled/BOOT.ELF").View() == "titled is missing from Host");
+        CHECK(Ui::MissingText("host:/a/two.elf").View() == "two is missing from Host");
+    }
 }
 
 int main()
@@ -908,6 +915,7 @@ int main()
     TestConfirmBody();
     TestSkipText();
     TestHelpRows();
+    TestMissingText();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

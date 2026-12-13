@@ -136,6 +136,11 @@ namespace Gs
         void WriteColor(Color color);
         void WriteVertex(i32 x, i32 y, Color color);
         void WritePosition(i32 x, i32 y);
+
+        // The sprites put their edges on whole pixels of the buffer, with at least 1 pixel for a sprite that has a size.
+        void WriteSprite(Rect rect);
+        void WriteTexturedSprite(Point source, Rect target);
+        void WriteSnappedCorner(i32 x, i32 y);
         // The only place where the UI space becomes buffer positions.
         void WriteFinePosition(FinePoint point);
         [[nodiscard]] u64 Filter() const;
@@ -155,7 +160,7 @@ namespace Gs
         usize _segmentWrites = 0;
         Rect _clip = {0, 0, FRAME_WIDTH, FRAME_HEIGHT};
         u32 _bufferIndex = 0;
-        const VideoMode* _mode = &ModeOf(VideoModeId::HD_1080I);
+        const VideoMode* _mode = &ModeOf(DEFAULT_VIDEO_MODE);
         bool _isScaled = false;
 
         // The last values of PRIM and RGBAQ in this chain. A write of the same value is not needed. The PRIM value is

@@ -83,6 +83,15 @@ namespace
         CHECK(!Storage::HasRoom(Storage::ReplaceRoomNeeded(1000000, 100000), true, 1500000));
     }
 
+    void TestClose()
+    {
+        CHECK(Storage::IsCloseSuccessful(0));
+        CHECK(Storage::IsCloseSuccessful(2));
+        CHECK(Storage::IsCloseSuccessful(256));
+        CHECK(!Storage::IsCloseSuccessful(-1));
+        CHECK(!Storage::IsCloseSuccessful(-5));
+    }
+
     void TestPaths()
     {
         CHECK(Storage::IsSamePath("mc0:/APPS", "MC0:/apps"));
@@ -894,6 +903,7 @@ int main()
 {
     TestPercent();
     TestRoom();
+    TestClose();
     TestPaths();
     TestVerdicts();
     TestSourceRules();

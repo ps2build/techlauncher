@@ -61,6 +61,9 @@ namespace Storage
     // True if the worker published a listing that `UpdateListing` did not take.
     [[nodiscard]] bool IsListingUpdateWaiting();
 
+    // The number of listings that `UpdateListing` took. It changes if the order of the entries changes.
+    [[nodiscard]] u32 ListingUpdateCount();
+
     // The state of the last request, as `UpdateListing` last saw it.
     [[nodiscard]] ListingState StateOfListing();
 

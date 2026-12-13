@@ -5,6 +5,7 @@
 #include "Storage/CopyResume.h"
 #include "Storage/HexWindow.h"
 #include "Storage/ItemList.h"
+#include "Storage/OperationPlan.h"
 #include "Storage/Path.h"
 #include "Storage/ReplaceFlow.h"
 #include "Storage/SettingsMerge.h"
@@ -90,6 +91,32 @@ namespace
         CHECK(Storage::IsCloseSuccessful(256));
         CHECK(!Storage::IsCloseSuccessful(-1));
         CHECK(!Storage::IsCloseSuccessful(-5));
+    }
+
+    void TestResetPlan()
+    {
+        static Storage::OperationPlan plan;
+
+        plan.Verdicts[0] = Storage::Verdict::EXISTS;
+        plan.Verdicts[Storage::MAX_ITEMS - 1] = Storage::Verdict::NOT_A_FILE;
+        plan.Replaces[5] = true;
+        plan.Stats[7].Bytes = 99;
+        plan.Stats[Storage::MAX_ITEMS - 1].Files = 3;
+        plan.TotalBytes = 10;
+        plan.RoomBytes = 20;
+        plan.Skipped = 2;
+
+        Storage::ResetPlan(plan);
+
+        bool isReset = true;
+        for (usize i = 0; i < Storage::MAX_ITEMS; i++)
+        {
+            isReset = isReset && plan.Verdicts[i] == Storage::Verdict::OK && !plan.Replaces[i] &&
+                      plan.Stats[i].Bytes == 0 && plan.Stats[i].Files == 0;
+        }
+
+        CHECK(isReset);
+        CHECK(plan.TotalBytes == 0 && plan.RoomBytes == 0 && plan.Skipped == 0);
     }
 
     void TestPaths()
@@ -904,6 +931,7 @@ int main()
     TestPercent();
     TestRoom();
     TestClose();
+    TestResetPlan();
     TestPaths();
     TestVerdicts();
     TestSourceRules();

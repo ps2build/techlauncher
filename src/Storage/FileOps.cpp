@@ -4,6 +4,7 @@
 #include "Platform/Lock.h"
 #include "Storage/AppDiscovery.h"
 #include "Storage/FileTree.h"
+#include "Storage/OperationPlan.h"
 #include "Storage/TreeSupport.h"
 #include "Storage/ReplaceItem.h"
 #include "Storage/TreeCopy.h"
@@ -28,19 +29,6 @@ namespace Storage
 
             // True if an existing file can be replaced by a file.
             bool ReplaceExisting = false;
-        };
-
-        // What the worker decided for each item before it did any work.
-        struct OperationPlan
-        {
-            Verdict Verdicts[MAX_ITEMS];
-            bool Replaces[MAX_ITEMS] = {};
-            TreeStats Stats[MAX_ITEMS];
-            u64 TotalBytes = 0;
-
-            // The free bytes that the items need. A replace needs more than its size.
-            u64 RoomBytes = 0;
-            u32 Skipped = 0;
         };
 
         enum class Outcome : u8
@@ -130,19 +118,40 @@ namespace Storage
             return kind != OperationKind::REMOVE;
         }
 
+        void ArmPending(const OperationKind kind, const std::string_view destination, const std::string_view targetName,
+                        const bool replaceExisting)
+        {
+            pending.Kind = kind;
+            pending.Destination.Assign(destination);
+            pending.TargetName.Assign(targetName);
+            pending.ReplaceExisting = replaceExisting;
+            hasPending = true;
+        }
+
         bool Queue(const OperationKind kind, const ItemList& items, const std::string_view destination,
-                   const std::string_view targetName, const bool replaceExisting)
+                   const bool replaceExisting)
         {
             const Platform::ScopedLock scope(lock);
 
             if (hasPending) return false;
 
-            pending.Kind = kind;
             pending.Items = items;
-            pending.Destination.Assign(destination);
-            pending.TargetName.Assign(targetName);
-            pending.ReplaceExisting = replaceExisting;
-            hasPending = true;
+            ArmPending(kind, destination, "", replaceExisting);
+            return true;
+        }
+
+        // The item list is built in place, because a second `ItemList` is more than 260 KB.
+        bool QueueOneItem(const OperationKind kind, const std::string_view folder, const std::string_view name,
+                          const std::string_view targetName)
+        {
+            const Platform::ScopedLock scope(lock);
+
+            if (hasPending) return false;
+
+            ResetItems(pending.Items, folder);
+            if (!AddItem(pending.Items, name)) return false;
+
+            ArmPending(kind, folder, targetName, false);
             return true;
         }
 
@@ -431,7 +440,7 @@ namespace Storage
             isTemporaryLeft = false;
             failReason = "Failed";
             firstSkip = Verdict::OK;
-            plan = OperationPlan();
+            ResetPlan(plan);
             transfer = Transfer();
             transfer.OnProgress = ReportProgress;
             transfer.ShouldStop = IsLaunchWaiting;
@@ -571,25 +580,17 @@ namespace Storage
     bool SubmitOperation(const OperationKind kind, const ItemList& items, const std::string_view destination,
                          const bool replaceExisting)
     {
-        return Queue(kind, items, destination, "", replaceExisting);
+        return Queue(kind, items, destination, replaceExisting);
     }
 
     bool SubmitRename(const std::string_view folder, const std::string_view name, const std::string_view newName)
     {
-        ItemList items;
-        ResetItems(items, folder);
-        if (!AddItem(items, name)) return false;
-
-        return Queue(OperationKind::RENAME, items, folder, newName, false);
+        return QueueOneItem(OperationKind::RENAME, folder, name, newName);
     }
 
     bool SubmitMakeFolder(const std::string_view folder, const std::string_view name)
     {
-        ItemList items;
-        ResetItems(items, folder);
-        if (!AddItem(items, name)) return false;
-
-        return Queue(OperationKind::MAKE_FOLDER, items, folder, "", false);
+        return QueueOneItem(OperationKind::MAKE_FOLDER, folder, name, "");
     }
 
     OperationProgress ProgressOfOperation()

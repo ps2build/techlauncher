@@ -11,6 +11,7 @@ extern "C"
 #include "BatchPack.h"
 #include "CardExports.h"
 #include "DeviceState.h"
+#include "UsbExports.h"
 }
 
 #include <cstdio>
@@ -375,6 +376,46 @@ namespace
 
         table[MONITOR_IOMAN_ORDINAL_DEL_DRV] = 0x300;
         CHECK(!monitor_check_ioman_exports(0x101, table));
+    }
+
+    void TestFirstReadDue()
+    {
+        const u32 idle = MONITOR_FIRST_READ_IDLE_MS;
+        const u32 none = MONITOR_NO_GENERATION;
+
+        CHECK(monitor_is_first_read_due(MONITOR_STATE_READY, MONITOR_FREE_UNKNOWN, none, 3, idle));
+        CHECK(!monitor_is_first_read_due(MONITOR_STATE_READY, MONITOR_FREE_UNKNOWN, none, 3, idle - 1));
+        CHECK(!monitor_is_first_read_due(MONITOR_STATE_READY, MONITOR_FREE_UNKNOWN, none, 3, 0));
+
+        // One attempt for each generation of the volume.
+        CHECK(!monitor_is_first_read_due(MONITOR_STATE_READY, MONITOR_FREE_UNKNOWN, 3, 3, idle * 10));
+        CHECK(monitor_is_first_read_due(MONITOR_STATE_READY, MONITOR_FREE_UNKNOWN, 3, 5, idle));
+        CHECK(monitor_is_first_read_due(MONITOR_STATE_READY, MONITOR_FREE_UNKNOWN, none, 0xFFFF, idle));
+
+        CHECK(!monitor_is_first_read_due(MONITOR_STATE_READY, 1000, none, 3, idle));
+        CHECK(!monitor_is_first_read_due(MONITOR_STATE_MOUNTING, MONITOR_FREE_UNKNOWN, none, 3, idle));
+        CHECK(!monitor_is_first_read_due(MONITOR_STATE_SLOW, MONITOR_FREE_UNKNOWN, none, 3, idle));
+        CHECK(!monitor_is_first_read_due(MONITOR_STATE_ABSENT, MONITOR_FREE_UNKNOWN, none, 3, idle));
+    }
+
+    void TestReadForRequest()
+    {
+        CHECK(monitor_may_read_for_request(MONITOR_STATE_READY, 0, 1000));
+        CHECK(monitor_may_read_for_request(MONITOR_STATE_READY, 0, 0));
+
+        // A request never starts the first read, and never reads while a listing runs.
+        CHECK(!monitor_may_read_for_request(MONITOR_STATE_READY, 0, MONITOR_FREE_UNKNOWN));
+        CHECK(!monitor_may_read_for_request(MONITOR_STATE_READY, 1, 1000));
+        CHECK(!monitor_may_read_for_request(MONITOR_STATE_SLOW, 0, 1000));
+        CHECK(!monitor_may_read_for_request(MONITOR_STATE_REMOVED, 0, 1000));
+    }
+
+    void TestProbeUsb()
+    {
+        CHECK(monitor_may_probe_usb(1, 0));
+        CHECK(!monitor_may_probe_usb(0, 0));
+        CHECK(!monitor_may_probe_usb(0, MONITOR_USB_REGISTER_WAIT_MS - 1));
+        CHECK(monitor_may_probe_usb(0, MONITOR_USB_REGISTER_WAIT_MS));
     }
 
     void TestKibOfBytes()
@@ -767,6 +808,9 @@ int main()
     TestCardExports();
     TestIomanExports();
     TestKibOfBytes();
+    TestFirstReadDue();
+    TestReadForRequest();
+    TestProbeUsb();
     TestQueryOrder();
     TestFreeAfterMedia();
     TestSizeWindow();

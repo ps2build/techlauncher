@@ -3,13 +3,13 @@
 #include "CardExports.h"
 #include "DeviceState.h"
 #include "LibraryTable.h"
+#include "UsbExports.h"
 #include "UsbSpace.h"
 
 #include <stddef.h>
+#include <usbhdfsd-common.h>
 
-#define MONITOR_IOMAN_VERSION 0x101u
 #define MASS_NAME "mass"
-#define USBMASS_DEVCTL_GET_FREE_SIZE 4
 
 // The driver of "mass" adds the extended operations to the table of operations. `devctl` is the entry 23. A driver
 // without this flag in its type has the short table.
@@ -32,6 +32,8 @@ typedef int (*devctl_function)(struct usb_file* file, const char* name, int comm
 
 static add_drv_function original_add_drv = NULL;
 static const iop_device_t* volatile mass_device = NULL;
+static uint32_t* ioman_table = NULL;
+static volatile int is_installed = 0;
 
 static int add_drv_hook(iop_device_t* const device)
 {
@@ -48,7 +50,23 @@ int usb_space_install(void)
 
     original_add_drv = (add_drv_function)table[MONITOR_IOMAN_ORDINAL_ADD_DRV];
     table[MONITOR_IOMAN_ORDINAL_ADD_DRV] = (uint32_t)add_drv_hook;
+    ioman_table = table;
+    is_installed = 1;
     return 1;
+}
+
+void usb_space_uninstall(void)
+{
+    if (!is_installed) return;
+
+    ioman_table[MONITOR_IOMAN_ORDINAL_ADD_DRV] = (uint32_t)original_add_drv;
+    is_installed = 0;
+    mass_device = NULL;
+}
+
+int usb_space_is_registered(void)
+{
+    return !is_installed || mass_device != NULL;
 }
 
 uint32_t usb_space_read(void)

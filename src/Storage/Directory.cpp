@@ -67,6 +67,7 @@ namespace Storage
         // Only the frame thread uses these values. `askedCount` is the `requestCount` of the last request.
         Listing current;
         ListingState currentState = ListingState::NONE;
+        u32 listingUpdates = 0;
         u32 askedCount = 0;
 
         bool IsNavigationEntry(const std::string_view name)
@@ -408,6 +409,7 @@ namespace Storage
 
         CopyListing(current, published);
         currentState = publishedState;
+        listingUpdates = listingUpdates + 1;
     }
 
     void SetListingSort(const SortMode mode)
@@ -418,6 +420,11 @@ namespace Storage
     bool IsListingUpdateWaiting()
     {
         return !results.IsEmpty();
+    }
+
+    u32 ListingUpdateCount()
+    {
+        return listingUpdates;
     }
 
     ListingState StateOfListing()

@@ -15,7 +15,6 @@
 #include "Ui/OptionsMenu.h"
 #include "Ui/TextEntry.h"
 #include "Ui/SettingsScreen.h"
-#include "Ui/ToolsScreen.h"
 #include "Ui/Veil.h"
 
 namespace Ui
@@ -25,7 +24,6 @@ namespace Ui
         HOME,
         APPS,
         FILES,
-        TOOLS,
         SETTINGS,
         COUNT,
     };
@@ -52,7 +50,6 @@ namespace Ui
         AppsState Apps;
         FilesState Files;
         SettingsState Settings;
-        ToolsState Tools;
 
         // The black layer over the whole frame.
         Veil Fade;

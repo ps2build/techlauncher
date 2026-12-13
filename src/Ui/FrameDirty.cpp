@@ -5,7 +5,9 @@
 #include "Storage/AppDiscovery.h"
 #include "Storage/Config.h"
 #include "Storage/Directory.h"
+#include "Storage/ConsoleInfo.h"
 #include "Storage/FileOps.h"
+#include "Storage/HexRead.h"
 #include "Storage/Monitor.h"
 #include "Storage/Pins.h"
 #include "Storage/RomRegion.h"
@@ -18,8 +20,7 @@ namespace Ui
     {
         bool IsAlwaysDrawn(const Section section)
         {
-            // Tools shows data that the worker reads and publishes without a change of the state: console info and hex pages.
-            return section == Section::HOME || section == Section::APPS || section == Section::TOOLS;
+            return section == Section::HOME || section == Section::APPS;
         }
 
         bool IsVeilMoving(const Veil& veil)
@@ -78,6 +79,9 @@ namespace Ui
             Add(signature, shell.HasNewData);
             Add(signature, static_cast<u64>(Storage::StateOfListing()));
             Add(signature, Storage::ListingHasEntries() ? listing.Count : 0);
+            Add(signature, static_cast<u64>(Storage::CurrentConsoleInfo().State));
+            Add(signature, static_cast<u64>(Storage::StateOfHexRead()));
+            Add(signature, Storage::CurrentHexData().IsRead ? 1ull + Storage::CurrentHexData().Offset : 0ull);
         }
 
         void AddShell(u64& signature, const ShellState& shell)

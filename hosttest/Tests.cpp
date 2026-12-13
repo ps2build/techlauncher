@@ -256,6 +256,12 @@ namespace
         CHECK(ChangedFields(defaults, confirmUser) == FIELD_CONFIRM);
         CHECK(MergeLoadedSettings(confirmUser, file, FIELD_CONFIRM).Confirm == ConfirmMode::SWAPPED);
         CHECK(MergeLoadedSettings(confirmUser, file, FIELD_MOTION).Confirm == ConfirmMode::REGION);
+
+        Settings iconUser;
+        iconUser.IconAnimation = IconAnimationMode::OFF;
+        CHECK(ChangedFields(defaults, iconUser) == FIELD_ICON_ANIMATION);
+        CHECK(MergeLoadedSettings(iconUser, file, FIELD_ICON_ANIMATION).IconAnimation == IconAnimationMode::OFF);
+        CHECK(MergeLoadedSettings(iconUser, file, FIELD_MOTION).IconAnimation == IconAnimationMode::ON);
     }
 
     void TestItemList()

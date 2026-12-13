@@ -3,6 +3,7 @@
 #include "Core/Log.h"
 #include "Motion/Mode.h"
 #include "Storage/Settings.h"
+#include "Ui/AppIcon.h"
 #include "Ui/Backdrop.h"
 #include "Ui/Palette.h"
 
@@ -32,6 +33,12 @@ namespace Ui
         {
             Motion::SetMode(wanted.Motion == Storage::MotionMode::REDUCED ? Motion::Mode::REDUCED : Motion::Mode::FULL);
             Core::Log("Appearance: Motion %u", static_cast<unsigned>(wanted.Motion));
+        }
+
+        if (wanted.IconAnimation != applied.IconAnimation)
+        {
+            SetIconAnimation(wanted.IconAnimation == Storage::IconAnimationMode::ON);
+            Core::Log("Appearance: Icon animation %u", static_cast<unsigned>(wanted.IconAnimation));
         }
 
         applied = wanted;

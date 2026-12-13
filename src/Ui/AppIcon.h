@@ -11,6 +11,9 @@ namespace Ui
     // animation clock by the last step of the motion clock. The clock stands still if the motion setting is Reduced.
     void UpdateAppIcons();
 
+    // Sets whether the icons play their animation. The icons stand still while it is off. It is on at the start.
+    void SetIconAnimation(bool isOn);
+
     // Tells the store that the screen needs the icon of `program` in a short time.
     void WantAppIcon(const Storage::Path& program, IconNeed need);
 

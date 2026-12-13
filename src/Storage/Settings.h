@@ -30,6 +30,14 @@ namespace Storage
         COUNT,
     };
 
+    // ON: the icons of the app folders play their animation. OFF: they stand still.
+    enum class IconAnimationMode : u8
+    {
+        ON,
+        OFF,
+        COUNT,
+    };
+
     // The value 0 of each field is the default. `Video` is the stored mode. The mode on screen can differ for one run,
     // see `Gs::ActiveModeId`.
     struct Settings
@@ -38,6 +46,7 @@ namespace Storage
         MotionMode Motion = MotionMode::FULL;
         ConfirmMode Confirm = ConfirmMode::REGION;
         Gs::VideoModeId Video = Gs::DEFAULT_VIDEO_MODE;
+        IconAnimationMode IconAnimation = IconAnimationMode::ON;
 
         [[nodiscard]] bool operator==(const Settings&) const = default;
     };

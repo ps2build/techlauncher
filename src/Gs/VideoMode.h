@@ -207,6 +207,10 @@ namespace Gs
     // numerator and the denominator are equal, the span is the UI span in 1/16 pixel.
     [[nodiscard]] SpriteSpan SnapSpan(i32 start, i32 end, ScaleAxis axis);
 
+    // The half pixel that a sprite adds to its texture coordinates, in 1/16 texel. `texels` is the size of the source
+    // area, and `span` is the snapped target on the same axis.
+    [[nodiscard]] i32 HalfPixelInTexels(i32 texels, SpriteSpan span);
+
     // The scissor rectangle in buffer pixels. The two corners are inside the rectangle.
     struct Scissor
     {

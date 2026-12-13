@@ -304,6 +304,35 @@ namespace
     constexpr u16 TRIANGLE = static_cast<u16>(Platform::Button::TRIANGLE);
     constexpr u16 SQUARE = static_cast<u16>(Platform::Button::SQUARE);
 
+    void HalfPixelTests()
+    {
+        for (const Gs::VideoMode& mode : Gs::VIDEO_MODES)
+        {
+            for (const i32 texels : {1, 7, 12, 20, 33})
+            {
+                for (const Gs::ScaleAxis axis : {Gs::ScaleXOf(mode), Gs::ScaleYOf(mode)})
+                {
+                    const Gs::SpriteSpan span = Gs::SnapSpan(100, 100 + texels, axis);
+                    const i32 nudge = Gs::HalfPixelInTexels(texels, span);
+                    const i32 length = span.End - span.Start;
+
+                    // The nudge is half of the step of one pixel, rounded to 1/16 texel.
+                    CHECK(nudge >= 0);
+                    CHECK(nudge * 2 * length >= texels * 256 - length);
+                    CHECK(nudge * 2 * length <= texels * 256 + length);
+
+                    if (axis.Numerator == axis.Denominator) CHECK(nudge == 8);
+                }
+            }
+        }
+
+        CHECK(Gs::HalfPixelInTexels(10, {160, 160}) == 0);
+        CHECK(Gs::HalfPixelInTexels(10, {160, 128}) == 0);
+        CHECK(Gs::HalfPixelInTexels(0, {0, 160}) == 0);
+        CHECK(Gs::HalfPixelInTexels(16, {0, 16 * 16}) == 8);
+        CHECK(Gs::HalfPixelInTexels(16, {0, 16 * 24}) == 5);
+    }
+
     void ArgumentTests()
     {
         Gs::VideoModeId id = Gs::VideoModeId::HD_1080I;
@@ -567,6 +596,7 @@ int main()
     ScaleTests();
     ScissorTests();
     SnapTests();
+    HalfPixelTests();
     ArgumentTests();
     HeldButtonTests();
     SelectorTests();

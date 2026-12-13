@@ -72,7 +72,8 @@ namespace Gs
     class DrawList
     {
       public:
-        // Blocks until the VIF1 has read the previous chain, because the new chain uses the same memory.
+        // Blocks until the VIF1 has read the previous chain, because the new chain uses the same memory. The chain draws
+        // in the active mode.
         void Begin(u32 bufferIndex);
 
         // Shapes after this call only change the pixels inside `rect`. `rect` must be inside the frame.
@@ -135,7 +136,9 @@ namespace Gs
         void WriteColor(Color color);
         void WriteVertex(i32 x, i32 y, Color color);
         void WritePosition(i32 x, i32 y);
+        // The only place where the UI space becomes buffer positions.
         void WriteFinePosition(FinePoint point);
+        [[nodiscard]] u64 Filter() const;
         void WriteTexel(i32 u, i32 v);
         void WriteFineTexel(u32 u, u32 v);
         void WritePrimitive(u64 primitive);
@@ -152,6 +155,8 @@ namespace Gs
         usize _segmentWrites = 0;
         Rect _clip = {0, 0, FRAME_WIDTH, FRAME_HEIGHT};
         u32 _bufferIndex = 0;
+        const VideoMode* _mode = &ModeOf(VideoModeId::HD_1080I);
+        bool _isScaled = false;
 
         // The last values of PRIM and RGBAQ in this chain. A write of the same value is not needed. The PRIM value is
         // only kept for shapes that are complete after one write of their vertices (sprites and lines).

@@ -45,6 +45,10 @@ namespace Gs
         // A sprite that reads the texture with integer texel coordinates, and replaces the pixels.
         constexpr u64 IMAGE_PRIMITIVE = GS_SET_PRIM(GS_PRIM_SPRITE, 0, 1, 0, 0, 0, 1, 0, 0);
 
+        // The GS reads the texels of a scaled picture with a bilinear filter.
+        constexpr u64 TEXTURE_FILTER_NEAREST = 0;
+        constexpr u64 TEXTURE_FILTER_LINEAR = 1;
+
         constexpr float ALPHA_MAXIMUM = 128.0f;
 
         constexpr u64 REGISTERS_PER_TRIANGLE = 9;
@@ -81,7 +85,10 @@ namespace Gs
         _hasColor = false;
         _isDithering = true;
 
-        Write(GS_REG_FRAME_1, GS_SET_FRAME(BufferPage(bufferIndex), FRAME_WIDTH / 64, GS_PSM_16S, 0));
+        _mode = &ActiveMode();
+        _isScaled = IsScaled(*_mode);
+
+        Write(GS_REG_FRAME_1, GS_SET_FRAME(BufferPage(bufferIndex), _mode->BufferPagesAcross(), GS_PSM_16S, 0));
         Write(GS_REG_ZBUF_1, GS_SET_ZBUF(0, 0, 1));
         Write(GS_REG_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
         ClearClip();
@@ -101,8 +108,10 @@ namespace Gs
 
     void DrawList::SetClip(const Rect rect)
     {
+        const Scissor scissor = ScaleScissor(*_mode, rect.X, rect.Y, rect.Width, rect.Height);
+
         _clip = rect;
-        Write(GS_REG_SCISSOR_1, GS_SET_SCISSOR(rect.X, rect.X + rect.Width - 1, rect.Y, rect.Y + rect.Height - 1));
+        Write(GS_REG_SCISSOR_1, GS_SET_SCISSOR(scissor.Left, scissor.Right, scissor.Top, scissor.Bottom));
     }
 
     void DrawList::ClearClip()
@@ -241,7 +250,7 @@ namespace Gs
     {
         Write(GS_REG_TEX0_1, GS_SET_TEX0(image.Address, image.BufferWidth, GS_PSM_16, image.WidthLog2, image.HeightLog2,
                                          0, TEXTURE_FUNCTION_DECAL, 0, 0, 0, 0, 0));
-        Write(GS_REG_TEX1_1, GS_SET_TEX1(1, 0, 0, 0, 0, 0, 0));
+        Write(GS_REG_TEX1_1, GS_SET_TEX1(1, 0, Filter(), Filter(), 0, 0, 0));
         Write(GS_REG_CLAMP_1, GS_SET_CLAMP(REPEAT, REPEAT, 0, 0, 0, 0));
         WritePrimitive(IMAGE_PRIMITIVE);
 
@@ -264,7 +273,7 @@ namespace Gs
 
         Write(GS_REG_TEX0_1, GS_SET_TEX0(atlas.Address, atlas.BufferWidth, GS_PSM_4, atlas.WidthLog2, atlas.HeightLog2,
                                          1, TEXTURE_FUNCTION_MODULATE, atlas.ClutAddress, GS_PSM_32, 0, 0, 1));
-        Write(GS_REG_TEX1_1, GS_SET_TEX1(1, 0, 0, 0, 0, 0, 0));
+        Write(GS_REG_TEX1_1, GS_SET_TEX1(1, 0, Filter(), Filter(), 0, 0, 0));
         Write(GS_REG_CLAMP_1, GS_SET_CLAMP(CLAMP_TO_EDGE, CLAMP_TO_EDGE, 0, 0, 0, 0));
         WritePrimitive(TEXT_PRIMITIVE);
         WriteColor(color);
@@ -381,12 +390,17 @@ namespace Gs
 
     void DrawList::WritePosition(const i32 x, const i32 y)
     {
-        Write(GS_REG_XYZ2, GS_SET_XYZ(x * SUBPIXELS, y * SUBPIXELS, 0));
+        WriteFinePosition({x * SUBPIXELS, y * SUBPIXELS});
     }
 
     void DrawList::WriteFinePosition(const FinePoint point)
     {
-        Write(GS_REG_XYZ2, GS_SET_XYZ(point.X, point.Y, 0));
+        Write(GS_REG_XYZ2, GS_SET_XYZ(ScaleFine(point.X, ScaleXOf(*_mode)), ScaleFine(point.Y, ScaleYOf(*_mode)), 0));
+    }
+
+    u64 DrawList::Filter() const
+    {
+        return _isScaled ? TEXTURE_FILTER_LINEAR : TEXTURE_FILTER_NEAREST;
     }
 
     void DrawList::WriteFineTexel(const u32 u, const u32 v)

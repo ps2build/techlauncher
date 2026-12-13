@@ -25,8 +25,8 @@ namespace Gs
         constexpr u32 CLUT_WIDTH = 8;
         constexpr u32 CLUT_HEIGHT = 2;
 
-        // Textures start after the frame buffers. Each allocation starts on a page.
-        u32 nextBlock = BufferPage(BUFFER_COUNT) * BLOCKS_PER_PAGE;
+        // Textures start after the frame buffers of the largest mode. Each allocation starts on a page.
+        u32 nextBlock = TEXTURE_BASE_PAGE * BLOCKS_PER_PAGE;
 
         // Returns 0 if the VRAM is full. Block 0 is always a frame buffer.
         u16 AllocatePages(const u32 pages)

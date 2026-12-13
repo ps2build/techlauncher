@@ -55,6 +55,11 @@ namespace Ui
 
         x = DrawBadgeHint(list, strip.Badges, x, fonts);
 
+        for (const BadgeHint& badges : strip.MoreBadges)
+        {
+            x = DrawBadgeHint(list, badges, x, fonts);
+        }
+
         if (strip.HasStart)
         {
             x += DrawBadge(list, fonts.BadgeSmall, x, Layout::STRIP_CENTRE, "START", Palette::TEXT) + LABEL_GAP;

@@ -23,6 +23,7 @@ namespace Ui
 
         constexpr Hint BACK_HINTS[] = {{"O", "Back"}};
         constexpr Hint POWER_OFF_HINTS[] = {{"X", "Power off"}, {"O", "Back"}};
+        constexpr Hint RAIL_HINTS[] = {{"X", "Open"}};
 
         constexpr std::string_view CHANGE_BUTTONS[] = {"Left / Right"};
 
@@ -261,14 +262,14 @@ namespace Ui
 
     Strip SettingsStrip(const SettingsState& state)
     {
-        if (!state.IsInRows) return {{}, {}, false};
+        if (!state.IsInRows) return {RAIL_HINTS, {}, true};
 
         const SettingRow& row = RowsOf(state)[static_cast<usize>(state.Row)];
 
-        if (row.Kind == ValueKind::ACTION && CanPowerOff()) return {POWER_OFF_HINTS, {}, false};
-        if (row.Kind == ValueKind::ACTION) return {BACK_HINTS, {}, false};
-        if (row.Kind == ValueKind::INFO) return {BACK_HINTS, {}, false};
+        if (row.Kind == ValueKind::ACTION && CanPowerOff()) return {POWER_OFF_HINTS, {}, true};
+        if (row.Kind == ValueKind::ACTION) return {BACK_HINTS, {}, true};
+        if (row.Kind == ValueKind::INFO) return {BACK_HINTS, {}, true};
 
-        return {HINTS, {CHANGE_BUTTONS, "Change"}, false};
+        return {HINTS, {CHANGE_BUTTONS, "Change"}, true};
     }
 }

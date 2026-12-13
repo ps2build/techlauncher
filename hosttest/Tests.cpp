@@ -8,9 +8,13 @@
 #include "Storage/Path.h"
 #include "Storage/ReplaceFlow.h"
 #include "Storage/SettingsMerge.h"
+#include "Storage/TextFile.h"
 #include "Storage/TransferRules.h"
 #include "Platform/Deadline.h"
 #include "Ui/AppsFilter.h"
+#include "Ui/ConfirmBody.h"
+#include "Ui/HelpRows.h"
+#include "Ui/LaunchText.h"
 #include "Ui/ConfirmQuestion.h"
 #include "Ui/HexViewText.h"
 #include "Ui/KeyGrid.h"
@@ -818,6 +822,72 @@ namespace
         CHECK(Ui::FocusAfterFilter(before, 4, after) == 2);
         CHECK(Ui::FocusAfterFilter({}, 0, after) == 0);
     }
+    void TestConfirmBody()
+    {
+        Storage::ItemList items;
+        Storage::ResetItems(items, "mass:/APPS");
+
+        Storage::AddItem(items, "icon.sys");
+        CHECK(Ui::DeleteBody(items, "USB drive").View() == "icon.sys will be removed from USB drive. This cannot be undone.");
+
+        Storage::AddItem(items, "list.icn");
+        CHECK(Ui::DeleteBody(items, "Host").View() == "icon.sys and list.icn will be removed from Host. This cannot be undone.");
+
+        Storage::AddItem(items, "copy.icn");
+        CHECK(Ui::DeleteBody(items, "USB drive").View() ==
+              "icon.sys, list.icn and copy.icn will be removed from USB drive. This cannot be undone.");
+
+        Storage::AddItem(items, "a");
+        Storage::AddItem(items, "b");
+        CHECK(Ui::DeleteBody(items, "Host").View() ==
+              "icon.sys, list.icn, copy.icn and 2 more will be removed from Host. This cannot be undone.");
+        CHECK(Ui::ReplaceBody(items, "Host").View() ==
+              "icon.sys, list.icn, copy.icn and 2 more will replace the items with the same names on Host.");
+
+        Storage::ResetItems(items, "mass:/");
+        Storage::AddItem(items, "x");
+        CHECK(Ui::ReplaceBody(items, "Host").View() == "x will replace the item with the same name on Host.");
+    }
+    void TestSkipText()
+    {
+        CHECK(std::strcmp(Storage::ShortVerdict(Storage::Verdict::EXISTS), "Name exists") == 0);
+        CHECK(std::strcmp(Storage::ShortVerdict(Storage::Verdict::TOO_WIDE), "Too many folders") == 0);
+        CHECK(Storage::DescribeSkips(0, Storage::Verdict::EXISTS).IsEmpty());
+        CHECK(Storage::DescribeSkips(2, Storage::Verdict::EXISTS).View() == "2 skipped, Name exists");
+    }
+    void TestHelpRows()
+    {
+        Ui::HelpRow rows[Ui::MAX_HELP_ROWS];
+
+        const usize home = Ui::HelpRowsOf(Ui::HelpPage::HOME, rows);
+        CHECK(home == 7);
+        CHECK(rows[0].Keys == "Left / Right");
+        CHECK(rows[home - 1].Keys == "SELECT");
+
+        const usize other = Ui::HelpRowsOf(Ui::HelpPage::OTHER, rows);
+        CHECK(other == 3);
+        CHECK(rows[0].Keys == "L1 / R1");
+
+        CHECK(Ui::HelpRowsOf(Ui::HelpPage::APPS, rows) == 6);
+        CHECK(Ui::HelpRowsOf(Ui::HelpPage::FILES, rows) == 9);
+        CHECK(Ui::HelpRowsOf(Ui::HelpPage::SETTINGS, rows) == 8);
+    }
+    void TestMissingText()
+    {
+        CHECK(Ui::MissingText("mc0:/APPS/PS2Link.ELF").View() == "PS2Link is missing from Memory card 1");
+        CHECK(Ui::MissingText("host:/titled/BOOT.ELF").View() == "titled is missing from Host");
+        CHECK(Ui::MissingText("host:/a/two.elf").View() == "two is missing from Host");
+    }
+    void TestMissingFileError()
+    {
+        CHECK(Storage::IsMissingFileError("mc0:/APPS/icon.sys", 4));
+        CHECK(Storage::IsMissingFileError("mc1:/a", 2));
+        CHECK(!Storage::IsMissingFileError("mc0:/a", 5));
+        CHECK(Storage::IsMissingFileError("host:/input.script", 5));
+        CHECK(!Storage::IsMissingFileError("host:/input.script", 4));
+        CHECK(Storage::IsMissingFileError("mass:/a", 4));
+        CHECK(!Storage::IsMissingFileError("mass:/a", 5));
+    }
 }
 
 int main()
@@ -853,6 +923,11 @@ int main()
     TestDeadline();
     TestTemporaryName();
     TestAppsFilter();
+    TestConfirmBody();
+    TestSkipText();
+    TestHelpRows();
+    TestMissingText();
+    TestMissingFileError();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

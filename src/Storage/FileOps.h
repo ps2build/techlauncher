@@ -77,6 +77,10 @@ namespace Storage
     // Returns true one time after each operation that ended, also an operation that stopped on an error.
     [[nodiscard]] bool TakeFinishedOperation();
 
+    // The short text for the result line: why the last operation failed, or how many items it skipped. It is empty if
+    // the operation did neither.
+    [[nodiscard]] Core::FixedString<48> ReasonOfLastOperation();
+
     // The worker thread calls this function when a launch pause is requested, before it reports that it is idle. It
     // ends a running or planning operation as stopped and closes all handles. A safe replace whose old file is
     // removed runs on for 5 s at most, because a stop would leave the file missing under its name. A partial copy of more than

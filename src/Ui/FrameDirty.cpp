@@ -1,5 +1,6 @@
 #include "Ui/FrameDirty.h"
 
+#include "Core/Hash.h"
 #include "Platform/Clock.h"
 #include "Storage/AppCatalogue.h"
 #include "Storage/AppDiscovery.h"
@@ -73,6 +74,7 @@ namespace Ui
             Add(signature, time.IsValid ? 1u + time.Hour * 60u + time.Minute : 0u);
             Add(signature, static_cast<u64>(Storage::PublishedRomRegion()));
             Add(signature, static_cast<u64>(Storage::ResultOfLastOperation()));
+            Add(signature, Core::HashFnv1aLowerCase(Storage::ReasonOfLastOperation().View()));
             Add(signature, Storage::PinVersion());
             Add(signature, Storage::IsConfigLoaded());
             Add(signature, Storage::CurrentApps().Count());

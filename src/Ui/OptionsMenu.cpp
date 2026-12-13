@@ -1,5 +1,6 @@
 #include "Ui/OptionsMenu.h"
 
+#include "Storage/Device.h"
 #include "Ui/Layout.h"
 #include "Ui/Palette.h"
 #include "Ui/StepperArrow.h"
@@ -16,7 +17,7 @@ namespace Ui
             {"O", "Close menu"},
         };
 
-        constexpr i32 PANEL_WIDTH = 224;
+        constexpr i32 PANEL_WIDTH = 256;
         constexpr i32 PANEL_TOP = Layout::CONTENT_TOP + 46;
         constexpr i32 PANEL_LEFT = Layout::SAFE_RIGHT - PANEL_WIDTH;
         constexpr i32 BORDER = 1;
@@ -28,9 +29,25 @@ namespace Ui
 
         constexpr i32 ROWS_INSET = BORDER + PANEL_PADDING;
 
-        // The value box sits between two arrows. The label has the room to the left of the left arrow.
+        // The value box sits between two arrows. The label has the room to the left of the left arrow. The box is as wide
+        // as the longest name of a device, but not narrower than `VALUE_MIN_WIDTH`.
         constexpr i32 ARROW_GAP = 4;
-        constexpr i32 VALUE_WIDTH = 84;
+        constexpr i32 VALUE_MIN_WIDTH = 84;
+        constexpr i32 VALUE_PADDING = 6;
+
+        i32 ValueWidthOf(const Gs::Font& font)
+        {
+            i32 width = VALUE_MIN_WIDTH;
+
+            for (usize i = 0; i < Storage::DEVICE_COUNT; i++)
+            {
+                const char* const label = Storage::Describe(static_cast<Storage::DeviceId>(i)).Label;
+
+                width = std::max(width, Gs::MeasureText(font, label) + VALUE_PADDING);
+            }
+
+            return width;
+        }
 
         // The space that the header line takes above the first row.
         i32 HeaderSpace(const OptionsMenu& menu)
@@ -81,10 +98,11 @@ namespace Ui
                           const Fonts& fonts)
         {
             const i32 centreY = rect.Y + rect.Height / 2;
+            const i32 valueWidth = ValueWidthOf(*fonts.Small.Data);
             const i32 textX = rect.X + ROW_PADDING_X;
             const i32 rightArrowX = rect.X + rect.Width - ROW_PADDING_X - STEPPER_ARROW_SIZE;
             const i32 valueRight = rightArrowX - ARROW_GAP;
-            const i32 leftArrowX = valueRight - VALUE_WIDTH - ARROW_GAP - STEPPER_ARROW_SIZE;
+            const i32 leftArrowX = valueRight - valueWidth - ARROW_GAP - STEPPER_ARROW_SIZE;
             const i32 labelWidth = leftArrowX - ARROW_GAP - textX;
 
             if (!isFocus)
@@ -96,7 +114,7 @@ namespace Ui
 
             DrawRowPane(list, rect, RowLook::SOLID);
             DrawTextFitted(list, fonts.BodyStrong, textX, centreY, labelWidth, row.Label, Palette::INK);
-            DrawTextFittedCentred(list, fonts.Small, valueRight - VALUE_WIDTH / 2, centreY, VALUE_WIDTH, row.Value,
+            DrawTextFittedCentred(list, fonts.Small, valueRight - valueWidth / 2, centreY, valueWidth, row.Value,
                                   Palette::INK);
             DrawStepperArrow(list, leftArrowX, centreY, ArrowSide::LEFT, Palette::INK);
             DrawStepperArrow(list, rightArrowX, centreY, ArrowSide::RIGHT, Palette::INK);

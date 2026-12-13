@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Types.h"
+#include "Core/FixedString.h"
 #include "Storage/Device.h"
 
 #include <string_view>
@@ -106,4 +107,11 @@ namespace Storage
     [[nodiscard]] u64 ReplaceRoomNeeded(u64 newBytes, u64 oldBytes);
 
     [[nodiscard]] const char* DescribeVerdict(Verdict verdict);
+
+    // A reason of two words at most for the result line, for example "Name exists".
+    [[nodiscard]] const char* ShortVerdict(Verdict verdict);
+
+    // The result line for items that an operation skipped, for example "2 skipped, Name exists". `first` is the verdict
+    // of the first skipped item. The text is empty if `count` is 0.
+    [[nodiscard]] Core::FixedString<48> DescribeSkips(u32 count, Verdict first);
 }

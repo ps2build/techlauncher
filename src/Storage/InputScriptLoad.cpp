@@ -39,9 +39,9 @@ namespace Storage
 
             if (result == ReadResult::OK) return true;
 
-            if (result == ReadResult::MISSING)
-                Core::Log("Script: %s does not exist", file.CStr());
-            else if (result == ReadResult::TOO_LARGE)
+            if (result == ReadResult::MISSING) return false;
+
+            if (result == ReadResult::TOO_LARGE)
                 Core::Log("Script: %s is larger than %u bytes and is not used", file.CStr(),
                           static_cast<unsigned>(Platform::MAX_SCRIPT_BYTES));
             else

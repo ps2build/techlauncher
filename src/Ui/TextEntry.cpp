@@ -21,7 +21,10 @@ namespace Ui
             {"O", "Cancel"},
         };
 
-        constexpr std::string_view BADGE_NAMES[] = {"START"};
+        constexpr std::string_view SHIFT_BUTTONS[] = {"L2"};
+        constexpr std::string_view SYMBOL_BUTTONS[] = {"L3"};
+        constexpr std::string_view DONE_BUTTONS[] = {"START", "R2"};
+        constexpr BadgeHint MORE_HINTS[] = {{SYMBOL_BUTTONS, "Symbols"}, {DONE_BUTTONS, "Done"}};
 
         enum class Function : u8
         {
@@ -324,6 +327,6 @@ namespace Ui
 
     Strip EntryStrip()
     {
-        return {HINTS, {BADGE_NAMES, "Done"}, false};
+        return {HINTS, {SHIFT_BUTTONS, "Shift"}, false, MORE_HINTS};
     }
 }

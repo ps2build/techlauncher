@@ -58,6 +58,7 @@ namespace Storage
         OperationProgress progress;
         volatile u32 finishedCount = 0;
         OperationResult result = OperationResult::NONE;
+        Core::FixedString<48> reason;
 
         // Only the frame thread uses this value.
         u32 seenFinishedCount = 0;
@@ -95,6 +96,8 @@ namespace Storage
         Stage stage = Stage::COPYING;
         Path itemSource;
         bool isTemporaryLeft = false;
+        const char* failReason = "Failed";
+        Verdict firstSkip = Verdict::OK;
         Transfer transfer;
         Transfer silent;
 
@@ -156,6 +159,7 @@ namespace Storage
             progress.IsActive = true;
             progress.Kind = job.Kind;
             result = OperationResult::NONE;
+            reason.Clear();
 
             const std::string_view where = HasDestination(job.Kind) ? job.Destination.View() : job.Items.Folder.View();
             progress.HasDevice = FindDevice(where, progress.Device);
@@ -243,7 +247,10 @@ namespace Storage
             const TreeResult measured = MeasureTree(source, stats, IsLaunchWaiting);
             if (measured == TreeResult::STOPPED) return Outcome::STOPPED;
 
-            return measured == TreeResult::FAILED ? Outcome::FAILED : Outcome::COMPLETE;
+            if (measured != TreeResult::FAILED) return Outcome::COMPLETE;
+
+            failReason = "Read failed";
+            return Outcome::FAILED;
         }
 
         u64 SizeOfOldFile(const usize index)
@@ -284,6 +291,7 @@ namespace Storage
             if (plan.Verdicts[index] != Verdict::OK)
             {
                 Core::Log("Storage: Skipped %s, %s", source.CStr(), DescribeVerdict(plan.Verdicts[index]));
+                if (plan.Skipped == 0) firstSkip = plan.Verdicts[index];
                 plan.Skipped++;
                 return Outcome::COMPLETE;
             }
@@ -300,6 +308,8 @@ namespace Storage
             u64 free = 0;
             const bool isKnown = FreeSpaceOf(job.Destination, free);
             if (HasRoom(plan.RoomBytes, isKnown, free)) return true;
+
+            failReason = IsMemoryCardPath(job.Destination.View()) ? "Card full" : "No room";
 
             Core::Log("Storage: No room on %s for %llu bytes, %llu bytes are free", job.Destination.CStr(),
                       static_cast<unsigned long long>(plan.RoomBytes), static_cast<unsigned long long>(free));
@@ -366,6 +376,7 @@ namespace Storage
 
             progress = OperationProgress();
             result = ResultOf(outcome);
+            reason = outcome == Outcome::FAILED ? Core::FixedString<48>(failReason) : DescribeSkips(plan.Skipped, firstSkip);
             finishedCount = finishedCount + 1;
         }
 
@@ -404,6 +415,12 @@ namespace Storage
             phase = Phase::IDLE;
         }
 
+        void FailRun()
+        {
+            failReason = job.Kind == OperationKind::REMOVE ? "Delete failed" : "Write failed";
+            EndJob(Outcome::FAILED);
+        }
+
         bool StartJob()
         {
             if (IsLaunchWaiting()) return false;
@@ -412,6 +429,8 @@ namespace Storage
 
             doneCount = 0;
             isTemporaryLeft = false;
+            failReason = "Failed";
+            firstSkip = Verdict::OK;
             plan = OperationPlan();
             transfer = Transfer();
             transfer.OnProgress = ReportProgress;
@@ -528,7 +547,8 @@ namespace Storage
 
                 if (result != TreeResult::DONE)
                 {
-                    EndJob(result == TreeResult::FAILED ? Outcome::FAILED : Outcome::STOPPED);
+                    if (result == TreeResult::FAILED) FailRun();
+                    if (result != TreeResult::FAILED) EndJob(Outcome::STOPPED);
                     return;
                 }
 
@@ -537,7 +557,7 @@ namespace Storage
                 isItemOpen = false;
             }
 
-            if (SuspendItem() == TreeResult::FAILED) EndJob(Outcome::FAILED);
+            if (SuspendItem() == TreeResult::FAILED) FailRun();
         }
     }
 
@@ -592,6 +612,13 @@ namespace Storage
         const Platform::ScopedLock scope(lock);
 
         return result;
+    }
+
+    Core::FixedString<48> ReasonOfLastOperation()
+    {
+        const Platform::ScopedLock scope(lock);
+
+        return reason;
     }
 
     void StopFileOperationForLaunch()

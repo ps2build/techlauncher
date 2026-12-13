@@ -1,6 +1,7 @@
 #include "Ui/FilesActions.h"
 
 #include "Core/Log.h"
+#include "Ui/ConfirmBody.h"
 #include "Ui/ConfirmQuestion.h"
 #include "Storage/Clipboard.h"
 #include "Storage/Directory.h"
@@ -110,7 +111,7 @@ namespace Ui
             if (IsSingleFile(menuTargets)) rows[count++] = HEX_ROW;
 
             MenuRow pinRow;
-            if (!pin.File.IsEmpty() && FindPinRow(pin, pinRow)) rows[count++] = pinRow;
+            if (state.Marks.Count <= 1 && !pin.File.IsEmpty() && FindPinRow(pin, pinRow)) rows[count++] = pinRow;
 
             return count;
         }
@@ -140,7 +141,7 @@ namespace Ui
             if (isMove) Storage::ClearClipboard();
         }
 
-        // The names on the clipboard that the open folder has already.
+        // The names on the clipboard that the open folder has already as a file. A folder is never replaced.
         void CollectConflicts(Storage::ItemList& conflicts)
         {
             const Storage::ItemList& clipboard = Storage::ItemsOnClipboard();
@@ -150,8 +151,18 @@ namespace Ui
 
             for (usize i = 0; i < clipboard.Count; i++)
             {
-                if (FindListed(clipboard.Names[i].View()) != nullptr) Storage::AddItem(conflicts, clipboard.Names[i].View());
+                const Storage::Entry* const listed = FindListed(clipboard.Names[i].View());
+
+                if (listed != nullptr && !listed->IsDirectory) Storage::AddItem(conflicts, clipboard.Names[i].View());
             }
+        }
+
+        std::string_view DeviceLabelOf(const std::string_view folder)
+        {
+            Storage::DeviceId device = {};
+            if (!Storage::FindDevice(folder, device)) return "this device";
+
+            return Storage::Describe(device).Label;
         }
 
         void AskToReplace(ConfirmDialog& confirm)
@@ -161,7 +172,8 @@ namespace Ui
                           static_cast<unsigned>(pendingReplace.Count));
 
             question = Question::REPLACE_ITEMS;
-            OpenConfirm(confirm, title, "", "Replace", "Keep");
+            const ConfirmText body = ReplaceBody(pendingReplace, DeviceLabelOf(menuTargets.Folder.View()));
+            OpenConfirm(confirm, title, body.View(), "Replace", "Keep");
         }
 
         void Paste(ConfirmDialog& confirm)
@@ -188,7 +200,8 @@ namespace Ui
             std::snprintf(title, sizeof(title), pendingDelete.Count == 1 ? "Delete %u item?" : "Delete %u items?",
                           static_cast<unsigned>(pendingDelete.Count));
 
-            OpenConfirm(confirm, title, "", "Delete", "Keep");
+            const ConfirmText body = DeleteBody(pendingDelete, DeviceLabelOf(pendingDelete.Folder.View()));
+            OpenConfirm(confirm, title, body.View(), "Delete", "Keep");
         }
 
         const char* LabelOfVerdict(const Storage::Verdict verdict)

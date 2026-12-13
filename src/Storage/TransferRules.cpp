@@ -1,5 +1,7 @@
 #include "Storage/TransferRules.h"
 
+#include <cstdio>
+
 namespace Storage
 {
     namespace
@@ -138,5 +140,38 @@ namespace Storage
         }
 
         return "unknown";
+    }
+
+    const char* ShortVerdict(const Verdict verdict)
+    {
+        switch (verdict)
+        {
+            case Verdict::OK: return "";
+            case Verdict::EXISTS: return "Name exists";
+            case Verdict::INSIDE_ITSELF: return "Inside itself";
+            case Verdict::NAME_TOO_LONG: return "Name too long";
+            case Verdict::PATH_TOO_LONG: return "Path too long";
+            case Verdict::TOO_DEEP: return "Too deep";
+            case Verdict::TOO_WIDE: return "Too many folders";
+            case Verdict::NAME_EMPTY: return "Name empty";
+            case Verdict::NAME_INVALID: return "Name not valid";
+            case Verdict::NOT_A_FILE: return "Not a file";
+        }
+
+        return "";
+    }
+
+    Core::FixedString<48> DescribeSkips(const u32 count, const Verdict first)
+    {
+        Core::FixedString<48> text;
+        if (count == 0) return text;
+
+        char digits[16];
+        std::snprintf(digits, sizeof(digits), "%u", static_cast<unsigned>(count));
+
+        text.Append(digits);
+        text.Append(" skipped, ");
+        text.Append(ShortVerdict(first));
+        return text;
     }
 }

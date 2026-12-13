@@ -4,6 +4,7 @@
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/Fonts.h"
+#include "Ui/HelpRows.h"
 
 namespace Ui
 {
@@ -17,7 +18,8 @@ namespace Ui
     // was open at the start of the frame or is open now.
     [[nodiscard]] Platform::PadState UpdateHelp(HelpOverlay& help, Platform::PadState pad);
 
-    void DrawHelp(Gs::DrawList& list, const HelpOverlay& help, const Fonts& fonts);
+    // The panel lists the controls of the screen `page` and the controls of all screens.
+    void DrawHelp(Gs::DrawList& list, const HelpOverlay& help, HelpPage page, const Fonts& fonts);
 
     // The hints of the button strip while the overlay is open.
     [[nodiscard]] Strip HelpStrip();

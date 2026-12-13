@@ -13,30 +13,10 @@ namespace Ui
 {
     namespace
     {
-        struct Control
-        {
-            std::string_view Keys;
-            std::string_view Action;
-        };
-
-        // Each row is a control that works in the launcher.
-        constexpr Control CONTROLS[] = {
-            {"D-pad", "Move"},
-            {"Cross", "Open or launch"},
-            {"Circle", "Back"},
-            {"Triangle", "Options"},
-            {"L1 / R1", "Change section"},
-            {"Left / Right", "Change device"},
-            {"START", "Go to Home"},
-            {"SELECT", "Show or close help"},
-        };
-
         constexpr Hint HINTS[] = {{"O", "Close"}};
         constexpr std::string_view CLOSE_BUTTONS[] = {"SELECT"};
 
-        constexpr i32 CONTROL_COUNT = static_cast<i32>(std::size(CONTROLS));
         constexpr i32 COLUMNS = 2;
-        constexpr i32 GRID_ROWS = (CONTROL_COUNT + COLUMNS - 1) / COLUMNS;
 
         constexpr Gs::Color DIM_COLOUR = {4, 6, 9, Alpha(0.74f)};
         constexpr i32 DIM_TOP = Layout::BAND_HEIGHT;
@@ -58,18 +38,23 @@ namespace Ui
         constexpr i32 INNER_LEFT = BORDER + PADDING_X;
         constexpr i32 INNER_WIDTH = PANEL_WIDTH - INNER_LEFT * 2;
         constexpr i32 COLUMN_WIDTH = (INNER_WIDTH - COLUMN_GAP) / COLUMNS;
-        constexpr i32 GRID_HEIGHT = GRID_ROWS * CELL_HEIGHT + (GRID_ROWS - 1) * ROW_GAP;
-        constexpr i32 PANEL_HEIGHT = (BORDER + PADDING_Y) * 2 + TITLE_HEIGHT + TITLE_GAP + GRID_HEIGHT;
 
-        constexpr Gs::Rect PANEL = {(Gs::FRAME_WIDTH - PANEL_WIDTH) / 2, DIM_TOP + (DIM_HEIGHT - PANEL_HEIGHT) / 2,
-                                    PANEL_WIDTH, PANEL_HEIGHT};
+        constexpr Gs::Rect PanelFor(const usize rowCount)
+        {
+            const i32 gridRows = (static_cast<i32>(rowCount) + COLUMNS - 1) / COLUMNS;
+            const i32 gridHeight = gridRows * CELL_HEIGHT + (gridRows - 1) * ROW_GAP;
+            const i32 height = (BORDER + PADDING_Y) * 2 + TITLE_HEIGHT + TITLE_GAP + gridHeight;
 
-        void DrawControl(Gs::DrawList& list, const Control& control, const i32 index, const Fonts& fonts)
+            return {(Gs::FRAME_WIDTH - PANEL_WIDTH) / 2, DIM_TOP + (DIM_HEIGHT - height) / 2, PANEL_WIDTH, height};
+        }
+
+        void DrawControl(Gs::DrawList& list, const Gs::Rect panel, const HelpRow& control, const i32 index,
+                         const Fonts& fonts)
         {
             const i32 column = index % COLUMNS;
             const i32 row = index / COLUMNS;
-            const i32 x = PANEL.X + INNER_LEFT + column * (COLUMN_WIDTH + COLUMN_GAP);
-            const i32 top = PANEL.Y + BORDER + PADDING_Y + TITLE_HEIGHT + TITLE_GAP + row * (CELL_HEIGHT + ROW_GAP);
+            const i32 x = panel.X + INNER_LEFT + column * (COLUMN_WIDTH + COLUMN_GAP);
+            const i32 top = panel.Y + BORDER + PADDING_Y + TITLE_HEIGHT + TITLE_GAP + row * (CELL_HEIGHT + ROW_GAP);
             const i32 centreY = top + CELL_HEIGHT / 2;
 
             const std::string_view keys = ButtonNameOf(control.Keys, ConfirmButton());
@@ -90,21 +75,25 @@ namespace Ui
         return wasOpen || help.IsOpen ? Platform::PadState{} : pad;
     }
 
-    void DrawHelp(Gs::DrawList& list, const HelpOverlay& help, const Fonts& fonts)
+    void DrawHelp(Gs::DrawList& list, const HelpOverlay& help, const HelpPage page, const Fonts& fonts)
     {
         if (!help.IsOpen) return;
 
+        HelpRow rows[MAX_HELP_ROWS];
+        const usize count = HelpRowsOf(page, rows);
+        const Gs::Rect panel = PanelFor(count);
+
         list.FillRect({0, DIM_TOP, Gs::FRAME_WIDTH, DIM_HEIGHT}, DIM_COLOUR);
 
-        DrawPanelShadow(list, PANEL);
-        DrawMetalPanel(list, PANEL);
+        DrawPanelShadow(list, panel);
+        DrawMetalPanel(list, panel);
 
-        const i32 titleCentreY = PANEL.Y + BORDER + PADDING_Y + TITLE_HEIGHT / 2;
-        DrawTextMiddle(list, fonts.Title, PANEL.X + INNER_LEFT, titleCentreY, "Controls", Palette::TEXT);
+        const i32 titleCentreY = panel.Y + BORDER + PADDING_Y + TITLE_HEIGHT / 2;
+        DrawTextMiddle(list, fonts.Title, panel.X + INNER_LEFT, titleCentreY, "Controls", Palette::TEXT);
 
-        for (i32 i = 0; i < CONTROL_COUNT; i++)
+        for (usize i = 0; i < count; i++)
         {
-            DrawControl(list, CONTROLS[i], i, fonts);
+            DrawControl(list, panel, rows[i], static_cast<i32>(i), fonts);
         }
     }
 

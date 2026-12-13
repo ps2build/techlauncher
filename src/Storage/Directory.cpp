@@ -61,6 +61,7 @@ namespace Storage
         std::string_view titles[MAX_ENTRIES];
         usize titledCount = 0;
         std::shared_ptr<const AppCatalogue> titleApps;
+        u32 titleVersion = 0;
         bool isListingFinal = false;
 
         // Only the frame thread uses these values. `askedCount` is the `requestCount` of the last request.
@@ -151,7 +152,7 @@ namespace Storage
 
         void StartSorting()
         {
-            titleApps = PublishedApps();
+            titleVersion = TakePublishedApps(titleApps);
             titledCount = 0;
             workerSortedBy = WantedSort();
         }
@@ -344,10 +345,18 @@ namespace Storage
             return true;
         }
 
-        // Sorts the entries again if the frame thread wants another order, and publishes the listing.
+        // True if the frame thread wants another order, or the titles of the listing are older than the catalogue.
+        bool IsResortWanted()
+        {
+            if (workerSortedBy != WantedSort()) return true;
+
+            return workerSortedBy == SortMode::TITLE && titleVersion != PublishedAppsVersion();
+        }
+
+        // Sorts the entries again if `IsResortWanted`, and publishes the listing.
         void ResortIfWanted()
         {
-            if (!isListingFinal || workerSortedBy == WantedSort()) return;
+            if (!isListingFinal || !IsResortWanted()) return;
 
             StartSorting();
             if (workerSortedBy == SortMode::TITLE) ResolveTitles();
@@ -355,8 +364,8 @@ namespace Storage
 
             if (!Publish(servedCount, ListingState::READY)) return;
 
-            Core::Log("Storage: Sorted %s, order %u", workerListing.Folder.CStr(),
-                      static_cast<unsigned>(workerSortedBy));
+            Core::Log("Storage: Sorted %s, order %u, titles %u", workerListing.Folder.CStr(),
+                      static_cast<unsigned>(workerSortedBy), static_cast<unsigned>(titleVersion));
         }
 
         // A launch stopped the read of the newest request. Returns true if the worker must serve the request again.

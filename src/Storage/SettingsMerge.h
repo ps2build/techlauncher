@@ -14,6 +14,7 @@ namespace Storage
         FIELD_CONFIRM = 1u << 2,
         FIELD_VIDEO = 1u << 3,
         FIELD_ICON_ANIMATION = 1u << 4,
+        FIELD_PICTURE_POSITION = 1u << 5,
     };
 
     // The fields that have a different value in `after`.

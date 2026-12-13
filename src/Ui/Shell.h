@@ -2,16 +2,20 @@
 
 #include "Core/Types.h"
 #include "Gs/DrawList.h"
+#include "Motion/Timeline.h"
 #include "Platform/Pad.h"
 #include "Storage/Path.h"
 #include "Storage/Pins.h"
 #include "Ui/AppsScreen.h"
 #include "Ui/ConfirmDialog.h"
+#include "Ui/ContentDim.h"
 #include "Ui/FilesScreen.h"
+#include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
 #include "Ui/HelpOverlay.h"
 #include "Ui/HomeScreen.h"
 #include "Ui/LaunchNotice.h"
+#include "Ui/OperationReadout.h"
 #include "Ui/OptionsMenu.h"
 #include "Ui/TextEntry.h"
 #include "Ui/SettingsScreen.h"
@@ -43,13 +47,19 @@ namespace Ui
         // The current row of the device rail of Files. Row 0 is the first device.
         i32 RailFocus = 0;
 
-        // The number of frames since the program started. The animations use it.
-        u32 Frame = 0;
+        // The pane of the focused row of the device rail.
+        FocusGlide RailPane;
 
         HomeState Home;
         AppsState Apps;
         FilesState Files;
         SettingsState Settings;
+
+        // The dark layer over the area between the bands while an overlay is open.
+        ContentDim Dim;
+
+        // True if the hex view was open in the last loop. A change covers the content area.
+        bool WasHexOpen = false;
 
         // The black layer over the whole frame.
         Veil Fade;
@@ -60,11 +70,11 @@ namespace Ui
         // True until the shell has chosen the first screen. The veil stays black until then.
         bool IsStarting = true;
 
-        // The number of frames since the worker loaded the device modules, while `IsStarting` is true.
-        i32 StartFrames = 0;
+        // The time since the worker loaded the device modules, while `IsStarting` is true.
+        Motion::Timeline StartWait;
 
-        // The number of frames since the program started, while `IsStarting` is true.
-        i32 BootFrames = 0;
+        // The time since the program started, while `IsStarting` is true.
+        Motion::Timeline BootWait;
 
         // The menu of the focused item. While it is open, the screens take no input.
         OptionsMenu Menu;
@@ -94,6 +104,9 @@ namespace Ui
 
         // The notice that a program did not open.
         LaunchNotice Notice;
+
+        // The fades of the progress text and of the result text of a file operation.
+        OperationReadoutState Readout;
 
         // The program to start now. Empty if there is none. The caller starts it and then calls `ResumeShell`.
         Storage::Path Launch;

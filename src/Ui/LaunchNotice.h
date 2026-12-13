@@ -2,6 +2,7 @@
 
 #include "Core/FixedString.h"
 #include "Gs/DrawList.h"
+#include "Motion/Timeline.h"
 #include "Ui/Fonts.h"
 
 #include <string_view>
@@ -12,14 +13,11 @@ namespace Ui
     struct LaunchNotice
     {
         Core::FixedString<96> Text;
-        i32 FramesLeft = 0;
+        Motion::Timeline Shown;
     };
 
     // Shows the notice "<title> is missing from <device>" for the program at `path`.
     void ShowLaunchNotice(LaunchNotice& notice, std::string_view path);
-
-    // Call this function one time for each frame.
-    void AdvanceLaunchNotice(LaunchNotice& notice);
 
     [[nodiscard]] bool IsLaunchNoticeShown(const LaunchNotice& notice);
 

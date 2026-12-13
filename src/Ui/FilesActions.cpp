@@ -258,7 +258,7 @@ namespace Ui
         char header[24];
         std::snprintf(header, sizeof(header), state.Marks.Count == 1 ? "%d marked item" : "%d marked items",
                       static_cast<int>(state.Marks.Count));
-        menu.Header.Assign(header);
+        SetMenuHeader(menu, header);
     }
 
     void RunFilesAction(const MenuAction action, FilesState& state, ConfirmDialog& confirm, TextEntry& entry)

@@ -5,7 +5,8 @@
 #include "Ui/AppIcon.h"
 #include "Ui/CubeDraw.h"
 #include "Ui/Layout.h"
-#include "Ui/Motion.h"
+#include "Motion/Loop.h"
+#include "Motion/Tween.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,15 +23,6 @@ namespace Ui
         constexpr float SCALES[] = {1.15f, 0.62f, 0.42f, 0.3f};
         constexpr float FADES[] = {1.0f, 0.9f, 0.55f, 0.0f};
 
-        constexpr float MOVE_SECONDS = 0.36f;
-        constexpr float FADE_SECONDS = 0.36f;
-        constexpr float SHOWN_SECONDS = 0.22f;
-
-        // The CSS curve cubic-bezier(.22, .61, .36, 1) of the move.
-        constexpr Curve MOVE_CURVE = {0.22f, 0.61f, 0.36f, 1.0f};
-
-        constexpr float CUBE_SECONDS_PER_TURN = 12.0f;
-
         constexpr float CENTRE_X = static_cast<float>(Layout::SAFE_LEFT + Layout::SAFE_RIGHT) / 2.0f;
         constexpr float BOX = 110.0f;
 
@@ -46,9 +38,8 @@ namespace Ui
         // The height of a pin above the floor: the pin that has the focus, the pins next to it, and the other pins.
         constexpr float LIFTS[] = {6.0f, 0.0f, 0.0f, 0.0f};
 
-        // The extra height of the held pin, and the time that it takes to rise.
+        // The extra height of the held pin.
         constexpr float HELD_LIFT = 26.0f;
-        constexpr float HELD_SECONDS = 0.18f;
 
         // The reflection shows on the floor only, down to this distance below the edge of the floor.
         constexpr float REFLECTION_LENGTH = 190.0f;
@@ -58,9 +49,9 @@ namespace Ui
 
         struct Targets
         {
-            Values<2> Place;
-            Values<1> Opacity;
-            Values<1> Shown;
+            Motion::Values<2> Place;
+            Motion::Values<1> Opacity;
+            Motion::Values<1> Shown;
         };
 
         i32 StepOf(const usize index, const i32 focus)
@@ -104,19 +95,18 @@ namespace Ui
             return LIFTS[std::size(LIFTS) - 1];
         }
 
-        void DrawPin(Gs::DrawList& list, const PinMotion& motion, const Storage::Pin& pin, const float held,
-                     const u32 frame)
+        void DrawPin(Gs::DrawList& list, const PinMotion& motion, const Storage::Pin& pin, const float held)
         {
-            const Values<2> place = ValueOf(motion.Place, MOVE_CURVE);
-            const float opacity = ValueOf(motion.Opacity, EASE_IN_OUT)[0];
+            const Motion::Values<2> place = Motion::ValueOf(motion.Place);
+            const float opacity = Motion::ValueOf(motion.Opacity)[0];
             if (opacity < MIN_OPACITY) return;
 
             const float x = CENTRE_X + place[0];
             const float scale = place[1];
-            const float turns = TurnsAt(frame, CUBE_SECONDS_PER_TURN);
+            const float turns = motion.Turn.Turns;
             const Gs::Color colour = AppColourOf(pin.File);
 
-            const float shown = ValueOf(motion.Shown, EASE_IN_OUT)[0];
+            const float shown = Motion::ValueOf(motion.Shown)[0];
             const float lift = LiftOf(scale) + HELD_LIFT * held * shown;
             const Gs::FinePoint centre = FineOf(x, ScaledY(CUBE_CENTRE_Y - lift, scale));
             const CubePose cube = {centre, turns, scale};
@@ -150,23 +140,22 @@ namespace Ui
         {
             const Targets targets = TargetsOf(i, focus);
 
-            Settle(carousel.Pins[i].Place, targets.Place);
-            Settle(carousel.Pins[i].Opacity, targets.Opacity);
-            Settle(carousel.Pins[i].Shown, targets.Shown);
+            Motion::Settle(carousel.Pins[i].Place, targets.Place);
+            Motion::Settle(carousel.Pins[i].Opacity, targets.Opacity);
+            Motion::Settle(carousel.Pins[i].Shown, targets.Shown);
         }
 
         carousel.Count = std::min(pinCount, Storage::MAX_PINS);
     }
 
-    void AdvanceCarousel(PinCarousel& carousel)
+    void TurnCarousel(PinCarousel& carousel, const i32 focus)
     {
-        Advance(carousel.Held);
-
         for (usize i = 0; i < carousel.Count; i++)
         {
-            Advance(carousel.Pins[i].Place);
-            Advance(carousel.Pins[i].Opacity);
-            Advance(carousel.Pins[i].Shown);
+            const bool isFocus = static_cast<i32>(i) == focus;
+
+            Motion::Advance(carousel.Pins[i].Turn,
+                            isFocus ? Motion::Token::HERO_CUBE_FOCUSED : Motion::Token::HERO_CUBE);
         }
     }
 
@@ -176,23 +165,22 @@ namespace Ui
         {
             const Targets targets = TargetsOf(i, focus);
 
-            Retarget(carousel.Pins[i].Place, MOVE_CURVE, targets.Place, MOVE_SECONDS);
-            Retarget(carousel.Pins[i].Opacity, EASE_IN_OUT, targets.Opacity, FADE_SECONDS);
-            Retarget(carousel.Pins[i].Shown, EASE_IN_OUT, targets.Shown, SHOWN_SECONDS);
+            Motion::Start(carousel.Pins[i].Place, Motion::Token::ROW_MOVE, targets.Place);
+            Motion::Start(carousel.Pins[i].Opacity, Motion::Token::ROW_FADE, targets.Opacity);
+            Motion::Start(carousel.Pins[i].Shown, Motion::Token::CAPTION_FADE, targets.Shown);
         }
     }
 
     void HoldCarousel(PinCarousel& carousel, const bool isHeld)
     {
-        Retarget(carousel.Held, EASE_IN_OUT, {isHeld ? 1.0f : 0.0f}, HELD_SECONDS);
+        Motion::Start(carousel.Held, Motion::Token::PIN_LIFT, Motion::Values<1>{isHeld ? 1.0f : 0.0f});
     }
 
-    void DrawCarousel(Gs::DrawList& list, const PinCarousel& carousel, const i32 focus, const PinReorder& order,
-                      const u32 frame)
+    void DrawCarousel(Gs::DrawList& list, const PinCarousel& carousel, const i32 focus, const PinReorder& order)
     {
         WantNeighbourIcons(carousel, focus, order);
 
-        const float held = ValueOf(carousel.Held, EASE_IN_OUT)[0];
+        const float held = Motion::ValueOf(carousel.Held)[0];
 
         for (i32 step = MAX_STEP; step >= 0; step--)
         {
@@ -201,7 +189,7 @@ namespace Ui
                 if (StepOf(i, focus) != step) continue;
 
                 const usize pin = static_cast<usize>(ShownIndex(order, static_cast<i32>(i)));
-                DrawPin(list, carousel.Pins[i], Storage::PinAt(pin), held, frame);
+                DrawPin(list, carousel.Pins[i], Storage::PinAt(pin), held);
             }
         }
     }

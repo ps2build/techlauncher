@@ -1,7 +1,10 @@
 #include "Ui/AppIcon.h"
 
-#include "Ui/Appearance.h"
+#include "Motion/Activity.h"
+#include "Motion/Loop.h"
 #include "Ui/IconMesh.h"
+
+#include <cmath>
 
 namespace Ui
 {
@@ -15,9 +18,21 @@ namespace Ui
         constexpr usize WRITES_FOR_SCREEN = 6000;
         constexpr usize WRITES_PER_VERTEX = 3;
 
+        // The animation clock of the icon files runs at 60 frames in one second.
+        constexpr float ICON_FRAMES_PER_SECOND = 60.0f;
+
+        bool IsAnimated(const Storage::IconView& view)
+        {
+            return view.Header->TrackCount > 0 && view.Header->FrameLength >= 1.0f && view.Header->AnimationSpeed != 0.0f &&
+                   Motion::LoopStepSeconds() > 0.0f;
+        }
+
         IconScratch scratch;
         IconMesh mesh;
-        u32 clockFrames = 0;
+        // The clock goes around at this many frames, so the float keeps its precision.
+        constexpr float CLOCK_WRAP_FRAMES = 1048576.0f;
+
+        float clockFrames = 0.0f;
         u32 spentVertices = 0;
     }
 
@@ -25,7 +40,7 @@ namespace Ui
     {
         UpdateIconStore();
 
-        if (!IsMotionReduced()) clockFrames++;
+        clockFrames = std::fmod(clockFrames + Motion::LoopStepSeconds() * ICON_FRAMES_PER_SECOND, CLOCK_WRAP_FRAMES);
         spentVertices = 0;
     }
 
@@ -46,8 +61,10 @@ namespace Ui
         if (spentVertices + vertices > FRAME_VERTEX_BUDGET) return false;
         if (list.WritesLeft() < vertices * WRITES_PER_VERTEX + WRITES_FOR_SCREEN) return false;
 
-        const IconPlacement placement = {shape, pose, static_cast<float>(clockFrames), opacity};
+        const IconPlacement placement = {shape, pose, clockFrames, opacity};
         if (!BuildIconMesh(icon.View, placement, scratch, mesh)) return false;
+
+        if (IsAnimated(icon.View)) Motion::NoteMoving();
 
         spentVertices += vertices;
         list.DrawTriangles(icon.Texture, {mesh.Vertices, mesh.TriangleCount * 3});

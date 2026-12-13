@@ -7,6 +7,9 @@
 #include "Storage/Pins.h"
 #include "Ui/AppsFilter.h"
 #include "Ui/ButtonStrip.h"
+#include "Motion/Loop.h"
+#include "Motion/Timeline.h"
+#include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
 
 #include <memory>
@@ -26,8 +29,10 @@ namespace Ui
         bool IsMenuRequested = false;
         i32 FirstRow = 0;
 
-        // The number of frames that the focused app has been the active item. The name marquee uses it.
-        i32 ActiveFrames = 0;
+        // The time that the focused app has been the active item. The name marquee uses it.
+        Motion::Timeline Active;
+
+        FocusGlide Glide;
 
         // The file of the focused app. A change of the catalogue moves the focus to this file.
         Storage::Path FocusedFile;
@@ -37,7 +42,7 @@ namespace Ui
 
         // The part of a turn that the cube of each app has done. The index is the index in the catalogue. The array has
         // `CubeCount` values, and it is empty until the first app.
-        std::unique_ptr<float[]> CubeTurns;
+        std::unique_ptr<Motion::Spin[]> CubeTurns;
         usize CubeCount = 0;
     };
 
@@ -48,7 +53,7 @@ namespace Ui
     // focus on an app that exists.
     void SyncApps(AppsState& state);
 
-    // Turns the cubes by one frame. The cube of the focused app turns faster.
+    // Turns the cubes by the last step of the clock. The cube of the focused app turns faster.
     void AdvanceAppCubes(AppsState& state);
 
     // Moves the focus. Sets `launch` to the path of the app if the user starts it. Sets `options` to the focused app if

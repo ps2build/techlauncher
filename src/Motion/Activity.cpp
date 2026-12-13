@@ -1,18 +1,18 @@
-#include "Ui/AnimationNote.h"
+#include "Motion/Activity.h"
 
-namespace Ui
+namespace Motion
 {
     namespace
     {
         bool isNoted = false;
     }
 
-    void NoteAnimation()
+    void NoteMoving()
     {
         isNoted = true;
     }
 
-    bool TakeAnimationNote()
+    bool TakeMoving()
     {
         const bool wasNoted = isNoted;
 

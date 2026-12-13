@@ -3,6 +3,7 @@
 #include "Gs/Display.h"
 #include "Ui/ButtonMap.h"
 #include "Ui/Layout.h"
+#include "Ui/PanelRise.h"
 #include "Ui/Palette.h"
 #include "Ui/Widgets.h"
 
@@ -18,9 +19,10 @@ namespace Ui
 
         constexpr i32 COLUMNS = 2;
 
-        constexpr Gs::Color DIM_COLOUR = {4, 6, 9, Alpha(0.74f)};
         constexpr i32 DIM_TOP = Layout::BAND_HEIGHT;
         constexpr i32 DIM_HEIGHT = Gs::FRAME_HEIGHT - Layout::BAND_HEIGHT * 2;
+
+        constexpr i32 PANEL_RISE = 8;
 
         constexpr i32 BORDER = 1;
         constexpr i32 PANEL_WIDTH = 620;
@@ -69,21 +71,29 @@ namespace Ui
         const bool wasOpen = help.IsOpen;
         const bool isClose = pad.WasPressed(Platform::Button::SELECT) || pad.WasPressed(Platform::Button::CIRCLE);
 
-        if (wasOpen && isClose) help.IsOpen = false;
-        if (!wasOpen && pad.WasPressed(Platform::Button::SELECT)) help.IsOpen = true;
+        if (wasOpen && isClose)
+        {
+            help.IsOpen = false;
+            StartSink(help.Rise);
+        }
+
+        if (!wasOpen && pad.WasPressed(Platform::Button::SELECT))
+        {
+            help.IsOpen = true;
+            StartRise(help.Rise);
+        }
 
         return wasOpen || help.IsOpen ? Platform::PadState{} : pad;
     }
 
     void DrawHelp(Gs::DrawList& list, const HelpOverlay& help, const HelpPage page, const Fonts& fonts)
     {
-        if (!help.IsOpen) return;
+        if (!IsPanelDrawn(help.IsOpen, help.Rise)) return;
 
         HelpRow rows[MAX_HELP_ROWS];
         const usize count = HelpRowsOf(page, rows);
-        const Gs::Rect panel = PanelFor(count);
-
-        list.FillRect({0, DIM_TOP, Gs::FRAME_WIDTH, DIM_HEIGHT}, DIM_COLOUR);
+        Gs::Rect panel = PanelFor(count);
+        panel.Y += RiseOffset(help.Rise, PANEL_RISE);
 
         DrawPanelShadow(list, panel);
         DrawMetalPanel(list, panel);

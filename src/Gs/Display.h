@@ -11,6 +11,9 @@ namespace Gs
     inline constexpr i32 FRAME_HEIGHT = 540;
     inline constexpr u32 BUFFER_COUNT = 2;
 
+    // The 1080i mode shows 59.94 fields in one second.
+    inline constexpr float FIELDS_PER_SECOND = 59.94f;
+
     // A 16-bit page is 64x64 pixels: 15 pages across, 9 pages down.
     inline constexpr u32 PAGES_PER_BUFFER = 15 * 9;
 

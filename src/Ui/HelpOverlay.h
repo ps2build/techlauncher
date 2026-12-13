@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Gs/DrawList.h"
+#include "Motion/Tween.h"
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/Fonts.h"
@@ -12,6 +13,8 @@ namespace Ui
     struct HelpOverlay
     {
         bool IsOpen = false;
+
+        Motion::Tween<1> Rise;
     };
 
     // SELECT opens the overlay. SELECT or Circle closes it. Returns the input that the screens get: none if the overlay

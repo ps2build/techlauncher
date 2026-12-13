@@ -3,11 +3,13 @@
 #include "Gs/Display.h"
 #include "Gs/Font.h"
 #include "Ui/Layout.h"
+#include "Ui/PanelRise.h"
 #include "Ui/Palette.h"
 #include "Ui/RoundedRect.h"
 #include "Ui/Widgets.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace Ui
 {
@@ -18,6 +20,7 @@ namespace Ui
             {"O", "Cancel"},
         };
 
+        constexpr i32 PANEL_RISE = 8;
         constexpr i32 BORDER = 1;
         constexpr i32 PANEL_WIDTH = 440;
         constexpr i32 PADDING_X = 20;
@@ -35,9 +38,6 @@ namespace Ui
         constexpr i32 BUTTON_GAP = 12;
 
         constexpr i32 TEXT_WIDTH = PANEL_WIDTH - BORDER * 2 - PADDING_X * 2;
-
-        // The dimmed area is the content area between the two bands. The colour is rgba(4,6,9,.74).
-        constexpr Gs::Color DIM = {4, 6, 9, Alpha(0.74f)};
 
         // Returns the number of characters of the next line. A line ends at a space, or inside a word that is wider
         // than the line. The space at the end of a line is part of the line.
@@ -113,26 +113,31 @@ namespace Ui
             }
         }
 
-        // Draws a button with its right edge at `right`. Returns its left edge.
-        i32 DrawButton(Gs::DrawList& list, const i32 right, const i32 top, const std::string_view label,
-                       const bool hasFocus, const Fonts& fonts)
+        Gs::Rect ButtonRect(const Gs::LoadedFont& font, const i32 right, const i32 top, const std::string_view label)
         {
-            const Gs::LoadedFont& font = hasFocus ? fonts.BodyStrong : fonts.Body;
             const i32 width = ButtonWidth(font, label);
-            const Gs::Rect rect = {right - width, top, width, BUTTON_HEIGHT};
 
-            if (hasFocus)
-            {
-                DrawRowPane(list, rect, RowLook::FOCUSED);
-            }
-            else
-            {
-                DrawRoundedFrame(list, rect, Palette::LINE);
-            }
+            return {right - width, top, width, BUTTON_HEIGHT};
+        }
 
+        void DrawButtonLabel(Gs::DrawList& list, const Gs::LoadedFont& font, const Gs::Rect rect,
+                             const std::string_view label)
+        {
             const i32 textWidth = Gs::MeasureText(*font.Data, label);
-            DrawTextMiddle(list, font, rect.X + (width - textWidth) / 2, top + BUTTON_HEIGHT / 2, label, Palette::TEXT);
-            return rect.X;
+
+            DrawTextMiddle(list, font, rect.X + (rect.Width - textWidth) / 2, rect.Y + BUTTON_HEIGHT / 2, label,
+                           Palette::TEXT);
+        }
+
+        Gs::Rect Between(const Gs::Rect first, const Gs::Rect second, const float position)
+        {
+            const auto mix = [position](const i32 from, const i32 to)
+            {
+                return from + static_cast<i32>(std::lround(static_cast<float>(to - from) * position));
+            };
+
+            return {mix(first.X, second.X), mix(first.Y, second.Y), mix(first.Width, second.Width),
+                    mix(first.Height, second.Height)};
         }
 
         void DrawButtons(Gs::DrawList& list, const Gs::Rect panel, const ConfirmDialog& dialog, const Fonts& fonts)
@@ -140,8 +145,22 @@ namespace Ui
             const i32 top = panel.Y + panel.Height - BORDER - PADDING_Y - BUTTON_HEIGHT;
             const i32 right = panel.X + panel.Width - BORDER - PADDING_X;
 
-            const i32 declineLeft = DrawButton(list, right, top, dialog.DeclineLabel.View(), dialog.Focus == 1, fonts);
-            DrawButton(list, declineLeft - BUTTON_GAP, top, dialog.AcceptLabel.View(), dialog.Focus == 0, fonts);
+            const float position = Motion::ValueOf(dialog.FocusPosition)[0];
+            const bool isDeclineNear = position >= 0.5f;
+            const std::string_view declineLabel = dialog.DeclineLabel.View();
+            const std::string_view acceptLabel = dialog.AcceptLabel.View();
+
+            const Gs::LoadedFont& declineFont = isDeclineNear ? fonts.BodyStrong : fonts.Body;
+            const Gs::LoadedFont& acceptFont = isDeclineNear ? fonts.Body : fonts.BodyStrong;
+            const Gs::Rect decline = ButtonRect(fonts.BodyStrong, right, top, declineLabel);
+            const Gs::Rect accept = ButtonRect(fonts.BodyStrong, decline.X - BUTTON_GAP, top, acceptLabel);
+
+            if (!isDeclineNear) DrawRoundedFrame(list, decline, Palette::LINE);
+            if (isDeclineNear) DrawRoundedFrame(list, accept, Palette::LINE);
+
+            DrawRowPane(list, Between(accept, decline, position), RowLook::FOCUSED);
+            DrawButtonLabel(list, declineFont, decline, declineLabel);
+            DrawButtonLabel(list, acceptFont, accept, acceptLabel);
         }
     }
 
@@ -153,7 +172,18 @@ namespace Ui
         dialog.AcceptLabel.Assign(acceptLabel);
         dialog.DeclineLabel.Assign(declineLabel);
         dialog.Focus = 1;
+        Motion::Settle(dialog.FocusPosition, Motion::Values<1>{1.0f});
         dialog.IsOpen = true;
+        StartRise(dialog.Rise);
+    }
+
+    namespace
+    {
+        void Close(ConfirmDialog& dialog)
+        {
+            dialog.IsOpen = false;
+            StartSink(dialog.Rise);
+        }
     }
 
     ConfirmChoice UpdateConfirm(ConfirmDialog& dialog, const Platform::PadState pad)
@@ -161,15 +191,18 @@ namespace Ui
         if (pad.WasPressed(Platform::Button::LEFT)) dialog.Focus = 0;
         if (pad.WasPressed(Platform::Button::RIGHT)) dialog.Focus = 1;
 
+        Motion::Start(dialog.FocusPosition, Motion::Token::FOCUS_GLIDE,
+                      Motion::Values<1>{static_cast<float>(dialog.Focus)});
+
         if (pad.WasPressed(Platform::Button::CROSS))
         {
-            dialog.IsOpen = false;
+            Close(dialog);
             return dialog.Focus == 0 ? ConfirmChoice::ACCEPT : ConfirmChoice::DECLINE;
         }
 
         if (pad.WasPressed(Platform::Button::CIRCLE))
         {
-            dialog.IsOpen = false;
+            Close(dialog);
             return ConfirmChoice::DECLINE;
         }
 
@@ -178,11 +211,11 @@ namespace Ui
 
     void DrawConfirm(Gs::DrawList& list, const ConfirmDialog& dialog, const Fonts& fonts)
     {
-        if (!dialog.IsOpen) return;
+        if (!IsPanelDrawn(dialog.IsOpen, dialog.Rise)) return;
 
-        const Gs::Rect panel = PanelRect(dialog, fonts);
+        Gs::Rect panel = PanelRect(dialog, fonts);
+        panel.Y += RiseOffset(dialog.Rise, PANEL_RISE);
 
-        list.FillRect({0, Layout::BAND_HEIGHT, Gs::FRAME_WIDTH, Gs::FRAME_HEIGHT - Layout::BAND_HEIGHT * 2}, DIM);
         DrawPanelShadow(list, panel);
         DrawMetalPanel(list, panel);
         DrawTexts(list, panel, dialog, fonts);

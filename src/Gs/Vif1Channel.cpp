@@ -23,6 +23,8 @@ namespace Gs
         volatile u32* const DMA_SQWC = reinterpret_cast<volatile u32*>(0x1000E030);
         volatile u32* const DMA_RBOR = reinterpret_cast<volatile u32*>(0x1000E040);
         volatile u32* const DMA_RBSR = reinterpret_cast<volatile u32*>(0x1000E050);
+        volatile u32* const DMA_ENABLER = reinterpret_cast<volatile u32*>(0x1000F520);
+        volatile u32* const DMA_ENABLEW = reinterpret_cast<volatile u32*>(0x1000F590);
 
         // From memory, chain mode, start.
         constexpr u32 CHCR_CHAIN_FROM_MEMORY = 1 << 0 | 1 << 2 | 1 << 8;
@@ -35,6 +37,7 @@ namespace Gs
         // The status bits of all channels except the three SIF channels (bits 5 to 7), and the same bits of the masks.
         constexpr u32 DMA_STAT_CLEAR = 0xFF1F;
         constexpr u32 DMA_CTRL_ENABLE = 1 << 0;
+        constexpr u32 DMA_SUSPEND = 1 << 16;
         constexpr u32 PHYSICAL_ADDRESS_MASK = 0x0FFFFFFF;
 
         // The state that the SDK sets before it uses the GS (scr_printf.c, libgs dma.c). The loader of the program can
@@ -50,6 +53,7 @@ namespace Gs
             *DMA_SQWC = 0;
             *DMA_RBOR = 0;
             *DMA_RBSR = 0;
+            *DMA_ENABLEW = *DMA_ENABLER & ~DMA_SUSPEND;
             *DMA_CTRL = *DMA_CTRL | DMA_CTRL_ENABLE;
         }
 

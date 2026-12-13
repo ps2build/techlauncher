@@ -2,6 +2,9 @@
 
 #include "Core/FixedString.h"
 #include "Core/Log.h"
+#include "Storage/Device.h"
+#include "Storage/Monitor.h"
+#include "Storage/Path.h"
 
 #include <algorithm>
 #include <sys/stat.h>
@@ -203,6 +206,12 @@ namespace Storage
 
     bool FreeSpaceOf(const Path& path, u64& free)
     {
+        DeviceId device = DeviceId::HOST;
+        if (FindDevice(path.View(), device) && IsMonitored(device) && Describe(device).CardPort < 0)
+        {
+            return FreeBytesOf(device, free);
+        }
+
         struct statvfs details = {};
         if (statvfs(path.CStr(), &details) != 0 || details.f_blocks == 0) return false;
 

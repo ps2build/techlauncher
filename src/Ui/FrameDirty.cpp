@@ -50,7 +50,7 @@ namespace Ui
 
                 Add(signature, static_cast<u64>(Storage::StateOf(device)));
 
-                u32 freeBytes = 0;
+                u64 freeBytes = 0;
                 Add(signature, Storage::FreeBytesOf(device, freeBytes) ? 1ull + freeBytes : 0ull);
             }
         }

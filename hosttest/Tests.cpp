@@ -1,3 +1,4 @@
+#include "Core/ByteSize.h"
 #include "Core/Crc32.h"
 #include "Core/EditBuffer.h"
 #include "Storage/Clipboard.h"
@@ -1112,6 +1113,17 @@ namespace
         CHECK(Storage::IsMissingFileError("mass:/a", 4));
         CHECK(!Storage::IsMissingFileError("mass:/a", 5));
     }
+
+    void TestByteSize()
+    {
+        CHECK(std::strcmp(Core::FormatByteSize(512).CStr(), "512 B") == 0);
+        CHECK(std::strcmp(Core::FormatByteSize(98304).CStr(), "96 KB") == 0);
+        CHECK(std::strcmp(Core::FormatByteSize(1468006).CStr(), "1.4 MB") == 0);
+        CHECK(std::strcmp(Core::FormatByteSize(1048576000ull).CStr(), "1000.0 MB") == 0);
+        CHECK(std::strcmp(Core::FormatByteSize(1073741824ull).CStr(), "1.0 GB") == 0);
+        CHECK(std::strcmp(Core::FormatByteSize(31025332224ull).CStr(), "28.8 GB") == 0);
+        CHECK(std::strcmp(Core::FormatByteSize(4294967296ull).CStr(), "4.0 GB") == 0);
+    }
 }
 
 int main()
@@ -1159,6 +1171,7 @@ int main()
     TestHelpRows();
     TestMissingText();
     TestMissingFileError();
+    TestByteSize();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

@@ -297,9 +297,8 @@ namespace Storage
 
         void RefreshSize(const DeviceId id)
         {
-            const DeviceInfo& device = Describe(id);
             const usize index = static_cast<usize>(id);
-            if (device.CardPort < 0 || !IsReadable(logged[index])) return;
+            if (!IsMonitored(id) || !IsReadable(logged[index])) return;
 
             callsSinceSize[index]++;
             if (callsSinceSize[index] < SIZE_REFRESH_CALLS) return;
@@ -463,18 +462,18 @@ namespace Storage
 
 
 
-    bool FreeBytesOf(const DeviceId id, u32& bytes)
+    bool FreeBytesOf(const DeviceId id, u64& bytes)
 
     {
 
-        if (!IsMonitored(id) || Describe(id).CardPort < 0) return false;
+        if (!IsMonitored(id)) return false;
 
         const monitor_slot slot = ReadSlot(id);
         const bool isKnown = slot.free_kib != MONITOR_FREE_UNKNOWN && slot.state < static_cast<u8>(DeviceState::COUNT) &&
                              IsReadable(static_cast<DeviceState>(slot.state));
         if (!isKnown) return false;
 
-        bytes = slot.free_kib * BYTES_PER_KIB;
+        bytes = static_cast<u64>(slot.free_kib) * BYTES_PER_KIB;
         return true;
 
     }

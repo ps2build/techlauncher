@@ -43,9 +43,9 @@ namespace Storage
     // True if the rail shows the device: an optional device only while it is readable.
     [[nodiscard]] bool IsListed(DeviceId id);
 
-    // The free space of a readable memory card. Returns false if the monitor did not read it. The card poll thread
-    // of the IOP reads the space when the worker asks for it. Any thread can call this function.
-    [[nodiscard]] bool FreeBytesOf(DeviceId id, u32& bytes);
+    // The free space of a readable memory card or USB device. Returns false if the monitor did not read it. The poll
+    // thread of the IOP reads the space when the worker asks for it. Any thread can call this function.
+    [[nodiscard]] bool FreeBytesOf(DeviceId id, u64& bytes);
 
     enum class BatchResult : u8
     {

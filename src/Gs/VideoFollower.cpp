@@ -13,7 +13,8 @@ namespace Gs
     {
     }
 
-    VideoUpdate VideoFollower::Update(DrawList& list, const Platform::PadState& pad, const ConsoleRegion region)
+    VideoUpdate VideoFollower::Update(DrawList& list, const Platform::PadState& pad, const ConsoleRegion region,
+                                      const bool isTrialOpen)
     {
         VideoUpdate update;
         VideoModeId id = DEFAULT_VIDEO_MODE;
@@ -27,7 +28,7 @@ namespace Gs
         }
 
         if (TakeVideoRequest(id) && Switch(list, id)) update.Switched = true;
-        if (FollowSetting(list)) update.Switched = true;
+        if (!isTrialOpen && FollowSetting(list)) update.Switched = true;
 
         return update;
     }

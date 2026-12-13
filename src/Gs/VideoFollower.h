@@ -24,8 +24,9 @@ namespace Gs
       public:
         explicit VideoFollower(bool isOverridden);
 
-        // Call it one time for each frame.
-        [[nodiscard]] VideoUpdate Update(DrawList& list, const Platform::PadState& pad, ConsoleRegion region);
+        // Call it one time for each frame. The stored setting does not change the mode while `isTrialOpen` is true.
+        [[nodiscard]] VideoUpdate Update(DrawList& list, const Platform::PadState& pad, ConsoleRegion region,
+                                         bool isTrialOpen);
 
       private:
         bool Switch(DrawList& list, VideoModeId id);

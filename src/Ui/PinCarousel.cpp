@@ -103,7 +103,7 @@ namespace Ui
 
             const float x = CENTRE_X + place[0];
             const float scale = place[1];
-            const float turns = Motion::PhaseOf(Motion::Token::HERO_CUBE);
+            const float turns = motion.Turn.Turns;
             const Gs::Color colour = AppColourOf(pin.File);
 
             const float shown = Motion::ValueOf(motion.Shown)[0];
@@ -146,6 +146,17 @@ namespace Ui
         }
 
         carousel.Count = std::min(pinCount, Storage::MAX_PINS);
+    }
+
+    void TurnCarousel(PinCarousel& carousel, const i32 focus)
+    {
+        for (usize i = 0; i < carousel.Count; i++)
+        {
+            const bool isFocus = static_cast<i32>(i) == focus;
+
+            Motion::Advance(carousel.Pins[i].Turn,
+                            isFocus ? Motion::Token::HERO_CUBE_FOCUSED : Motion::Token::HERO_CUBE);
+        }
     }
 
     void FocusCarousel(PinCarousel& carousel, const i32 focus)

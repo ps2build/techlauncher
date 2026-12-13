@@ -3,6 +3,7 @@
 #include "Gs/DrawList.h"
 #include "Ui/PinReorder.h"
 #include "Storage/Pins.h"
+#include "Motion/Loop.h"
 #include "Motion/Tween.h"
 
 namespace Ui
@@ -18,6 +19,9 @@ namespace Ui
 
         // 1 for the pin that has the focus, and 0 for the other pins. The name, the details and the tick use it.
         Motion::Tween<1> Shown;
+
+        // The turn of the cube. The cube of the focused pin turns faster.
+        Motion::Spin Turn;
     };
 
     struct PinCarousel
@@ -33,6 +37,9 @@ namespace Ui
 
     // Gives each pin that is new in the list a motion at rest, as if the focus had always been on `focus`.
     void SyncCarousel(PinCarousel& carousel, usize pinCount, i32 focus);
+
+    // Turns the cubes by the last step of the clock. The cube of the pin that has the focus turns faster.
+    void TurnCarousel(PinCarousel& carousel, i32 focus);
 
     // Starts the motion of all pins to the places that belong to `focus`.
     void FocusCarousel(PinCarousel& carousel, i32 focus);

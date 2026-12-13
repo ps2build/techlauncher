@@ -125,6 +125,7 @@ namespace Ui
         if (Storage::PinCount() == 0) return;
 
         MoveFocus(state, pad);
+        TurnCarousel(state.Carousel, state.Focus);
 
         if (UpdateHeldPin(state, pad)) return;
 

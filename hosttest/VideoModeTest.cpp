@@ -2,6 +2,7 @@
 #include "Gs/VideoSelect.h"
 
 #include <cstdio>
+#include <iterator>
 
 namespace
 {
@@ -35,7 +36,9 @@ namespace
             CHECK(mode.MagH >= 1 && mode.MagH <= 16);
             CHECK(mode.MagV >= 1 && mode.MagV <= 4);
             CHECK(mode.DisplayWidth == mode.BufferWidth * mode.MagH);
-            CHECK(mode.DisplayHeight == mode.BufferHeight * mode.MagV);
+            CHECK(mode.DisplayHeight == mode.BufferHeight * (mode.WritesFrameMode ? 2 : mode.MagV));
+            CHECK(mode.WritesFrameMode == (mode.CrtMode == 0x51));
+            CHECK(mode.IsDigitalTv() == (mode.CrtMode >= 0x50));
             CHECK(mode.BufferPagesAcross() * Gs::PAGE_SIZE >= mode.BufferWidth);
             CHECK(mode.PagesPerBuffer() * PAGE_BYTES >= static_cast<u32>(mode.BufferWidth) * mode.BufferHeight * 2);
             CHECK(Gs::BUFFER_COUNT * mode.PagesPerBuffer() <= Gs::TEXTURE_BASE_PAGE);
@@ -47,17 +50,69 @@ namespace
         CHECK(Gs::TEXTURE_BASE_PAGE == 270);
     }
 
+    struct ExpectedMode
+    {
+        Gs::VideoModeId Id;
+        const char* Name;
+        u8 CrtMode;
+        bool IsInterlaced;
+        bool AlternatesFields;
+        u16 BufferWidth;
+        u16 BufferHeight;
+        u16 DisplayX;
+        u16 DisplayY;
+        u16 DisplayWidth;
+        u16 DisplayHeight;
+        u8 MagH;
+        u8 MagV;
+        u32 Pages;
+    };
+
+    // The values come from gsInit.c of gsKit (`gsKit_set_buffer_attributes`), centred for each buffer.
+    constexpr ExpectedMode EXPECTED[] = {
+        {Gs::VideoModeId::HD_720P, "720p", 0x52, false, false, 640, 720, 306, 24, 1280, 720, 2, 1, 120},
+        {Gs::VideoModeId::HD_1080I, "1080i", 0x51, true, false, 960, 540, 236, 38, 1920, 1080, 2, 1, 135},
+        {Gs::VideoModeId::ED_480P, "480p", 0x50, false, false, 720, 480, 232, 35, 1440, 480, 2, 1, 96},
+        {Gs::VideoModeId::SD_480I, "480i", 0x02, true, true, 640, 448, 652, 50, 2560, 448, 4, 1, 70},
+        {Gs::VideoModeId::SD_576I, "576i", 0x03, true, true, 640, 512, 680, 72, 2560, 512, 4, 1, 80},
+    };
+
+    void ModeValueTests()
+    {
+        CHECK(std::size(EXPECTED) == Gs::VIDEO_MODE_COUNT);
+
+        for (const ExpectedMode& expected : EXPECTED)
+        {
+            const Gs::VideoMode& mode = Gs::ModeOf(expected.Id);
+
+            CHECK(mode.Name == expected.Name);
+            CHECK(mode.CrtMode == expected.CrtMode);
+            CHECK(mode.IsInterlaced == expected.IsInterlaced);
+            CHECK(mode.AlternatesFields == expected.AlternatesFields);
+            CHECK(mode.BufferWidth == expected.BufferWidth && mode.BufferHeight == expected.BufferHeight);
+            CHECK(mode.DisplayX == expected.DisplayX && mode.DisplayY == expected.DisplayY);
+            CHECK(mode.DisplayWidth == expected.DisplayWidth && mode.DisplayHeight == expected.DisplayHeight);
+            CHECK(mode.MagH == expected.MagH && mode.MagV == expected.MagV);
+            CHECK(mode.PagesPerBuffer() == expected.Pages);
+        }
+
+        CHECK(Gs::ModeOf(Gs::VideoModeId::HD_1080I).WritesFrameMode);
+        CHECK(!Gs::ModeOf(Gs::VideoModeId::HD_720P).WritesFrameMode);
+        CHECK(Gs::ModeOf(Gs::VideoModeId::ED_480P).IsDigitalTv());
+        CHECK(!Gs::ModeOf(Gs::VideoModeId::SD_480I).IsDigitalTv());
+        CHECK(!Gs::ModeOf(Gs::VideoModeId::SD_576I).IsDigitalTv());
+    }
+
     void DefaultModeTests()
     {
-        const Gs::VideoMode& mode = Gs::ModeOf(Gs::VideoModeId::HD_1080I);
+        const Gs::VideoMode& mode = Gs::ModeOf(Gs::DEFAULT_VIDEO_MODE);
 
-        CHECK(mode.Name == "1080i");
-        CHECK(mode.CrtMode == 0x51 && mode.IsInterlaced && !mode.AlternatesFields);
-        CHECK(mode.BufferWidth == 960 && mode.BufferHeight == 540);
-        CHECK(mode.DisplayX == 300 && mode.DisplayY == 120 && mode.DisplayWidth == 1920 && mode.DisplayHeight == 540);
-        CHECK(mode.MagH == 2 && mode.MagV == 1);
-        CHECK(mode.PagesPerBuffer() == 135);
-        CHECK(!Gs::IsScaled(mode));
+        CHECK(Gs::DEFAULT_VIDEO_MODE == Gs::VideoModeId::HD_720P);
+        CHECK(static_cast<u8>(Gs::DEFAULT_VIDEO_MODE) == 0);
+        CHECK(mode.BufferWidth == 640 && mode.BufferHeight == 720);
+        CHECK(Gs::BUFFER_COUNT == 2);
+        CHECK(Gs::IsScaled(mode));
+        CHECK(!Gs::IsScaled(Gs::ModeOf(Gs::VideoModeId::HD_1080I)));
     }
 
     void NameTests()
@@ -164,14 +219,92 @@ namespace
         CHECK(stretched.Top == 1 && stretched.Bottom == 2);
     }
 
-    Platform::PadState Held(const u16 held)
+    // The pixels of a sprite on one axis: from the first pixel to the end, in whole pixels.
+    bool IsWholePixels(const Gs::SpriteSpan span)
+    {
+        return span.Start % 16 == 0 && span.End % 16 == 0;
+    }
+
+    void SnapTests()
+    {
+        for (const Gs::VideoMode& mode : Gs::VIDEO_MODES)
+        {
+            const Gs::ScaleAxis axisX = Gs::ScaleXOf(mode);
+            const Gs::ScaleAxis axisY = Gs::ScaleYOf(mode);
+
+            // A sprite of 1 UI pixel covers at least 1 pixel of the buffer, and its edges are whole pixels.
+            for (i32 y = 0; y < Gs::UI_HEIGHT; y++)
+            {
+                const Gs::SpriteSpan span = Gs::SnapSpan(y, y + 1, axisY);
+
+                CHECK(IsWholePixels(span));
+                CHECK(span.End - span.Start >= 16);
+            }
+
+            for (i32 x = 0; x < Gs::UI_WIDTH; x++)
+            {
+                const Gs::SpriteSpan span = Gs::SnapSpan(x, x + 1, axisX);
+
+                CHECK(IsWholePixels(span));
+                CHECK(span.End - span.Start >= 16);
+            }
+
+            // Two sprites that share an edge in the UI share the edge in the buffer, if no sprite grew to 1 pixel.
+            for (i32 y = 1; y < Gs::UI_HEIGHT - 1; y += 7)
+            {
+                const Gs::SpriteSpan upper = Gs::SnapSpan(y - 1, y + 20, axisY);
+                const Gs::SpriteSpan lower = Gs::SnapSpan(y + 20, y + 40, axisY);
+
+                CHECK(upper.End == lower.Start);
+            }
+
+            // The whole UI is the whole buffer.
+            const Gs::SpriteSpan all = Gs::SnapSpan(0, Gs::UI_WIDTH, axisX);
+
+            CHECK(all.Start == 0 && all.End == mode.BufferWidth * 16);
+
+            // A sprite without a width has no pixel.
+            const Gs::SpriteSpan empty = Gs::SnapSpan(100, 100, axisX);
+
+            CHECK(empty.Start == empty.End);
+        }
+
+        // With scale 1 the span is the UI span.
+        const Gs::VideoMode& unscaled = Gs::ModeOf(Gs::VideoModeId::HD_1080I);
+
+        for (i32 value = 0; value < Gs::UI_WIDTH; value++)
+        {
+            const Gs::SpriteSpan span = Gs::SnapSpan(value, value + 3, Gs::ScaleXOf(unscaled));
+
+            CHECK(span.Start == value * 16 && span.End == (value + 3) * 16);
+        }
+
+        // 480p, 9 lines in 8: the lines where two rows round to one pixel keep 1 pixel.
+        const Gs::VideoMode& progressive = Gs::ModeOf(Gs::VideoModeId::ED_480P);
+        i32 shrunk = 0;
+
+        for (i32 y = 0; y < Gs::UI_HEIGHT; y++)
+        {
+            const Gs::SpriteSpan span = Gs::SnapSpan(y, y + 1, Gs::ScaleYOf(progressive));
+
+            if (span.End - span.Start != 16) shrunk++;
+        }
+
+        CHECK(shrunk == 0);
+    }
+
+    Platform::PadState Held(const u16 held, const bool isReady = true)
     {
         Platform::PadState pad;
         pad.Held = held;
+        pad.IsReady = isReady;
         return pad;
     }
 
-    void SelectTests()
+    constexpr u16 TRIANGLE = static_cast<u16>(Platform::Button::TRIANGLE);
+    constexpr u16 SQUARE = static_cast<u16>(Platform::Button::SQUARE);
+
+    void ArgumentTests()
     {
         Gs::VideoModeId id = Gs::VideoModeId::HD_1080I;
 
@@ -179,33 +312,176 @@ namespace
         CHECK(Gs::ModeOfArgument("480i", id) && id == Gs::VideoModeId::SD_480I);
         CHECK(Gs::ModeOfArgument("576i", id) && id == Gs::VideoModeId::SD_576I);
         CHECK(Gs::ModeOfArgument("1080i", id) && id == Gs::VideoModeId::HD_1080I);
+        CHECK(Gs::ModeOfArgument("720p", id) && id == Gs::VideoModeId::HD_720P);
         CHECK(!Gs::ModeOfArgument("hello", id));
 
-        using Platform::Button;
-        const u16 triangle = static_cast<u16>(Button::TRIANGLE);
-        const u16 square = static_cast<u16>(Button::SQUARE);
+        const char* const none[] = {"host:launcher.elf"};
+        Gs::BootOptions options = Gs::ParseBootArguments(1, none);
 
-        CHECK(!Gs::ModeOfHeldButtons(Held(0), false, id));
-        CHECK(!Gs::ModeOfHeldButtons(Held(static_cast<u16>(Button::CROSS)), true, id));
-        CHECK(Gs::ModeOfHeldButtons(Held(triangle), false, id) && id == Gs::VideoModeId::ED_480P);
-        CHECK(Gs::ModeOfHeldButtons(Held(triangle), true, id) && id == Gs::VideoModeId::ED_480P);
-        CHECK(Gs::ModeOfHeldButtons(Held(square), false, id) && id == Gs::VideoModeId::SD_480I);
-        CHECK(Gs::ModeOfHeldButtons(Held(square), true, id) && id == Gs::VideoModeId::SD_576I);
-        CHECK(Gs::ModeOfHeldButtons(Held(triangle | square), true, id) && id == Gs::VideoModeId::ED_480P);
-        CHECK(Gs::ModeOfHeldButtons(Held(square | static_cast<u16>(Button::L1)), false, id) &&
+        CHECK(!options.HasMode && !options.KeepIop && options.Mode == Gs::DEFAULT_VIDEO_MODE);
+
+        const char* const mode[] = {"host:launcher.elf", "480p"};
+        options = Gs::ParseBootArguments(2, mode);
+        CHECK(options.HasMode && options.Mode == Gs::VideoModeId::ED_480P && !options.KeepIop);
+
+        const char* const keep[] = {"host:launcher.elf", "keep-iop"};
+        options = Gs::ParseBootArguments(2, keep);
+        CHECK(!options.HasMode && options.KeepIop);
+
+        const char* const both[] = {"host:launcher.elf", "keep-iop", "480p"};
+        options = Gs::ParseBootArguments(3, both);
+        CHECK(options.HasMode && options.Mode == Gs::VideoModeId::ED_480P && options.KeepIop);
+
+        const char* const reversed[] = {"host:launcher.elf", "576i", "keep-iop"};
+        options = Gs::ParseBootArguments(3, reversed);
+        CHECK(options.HasMode && options.Mode == Gs::VideoModeId::SD_576I && options.KeepIop);
+
+        const char* const other[] = {"host:launcher.elf", "foo", "KEEP-IOP", "keep-iop-x", "480P"};
+        options = Gs::ParseBootArguments(5, other);
+        CHECK(!options.HasMode && !options.KeepIop);
+
+        const char* const last[] = {"host:launcher.elf", "480p", "720p"};
+        options = Gs::ParseBootArguments(3, last);
+        CHECK(options.HasMode && options.Mode == Gs::VideoModeId::HD_720P);
+
+        const char* const program[] = {"480p", "keep-iop"};
+        options = Gs::ParseBootArguments(2, program);
+        CHECK(!options.HasMode && options.KeepIop);
+
+        const char* const missing[] = {"host:launcher.elf", nullptr, "480i"};
+        options = Gs::ParseBootArguments(3, missing);
+        CHECK(options.HasMode && options.Mode == Gs::VideoModeId::SD_480I);
+
+        options = Gs::ParseBootArguments(0, nullptr);
+        CHECK(!options.HasMode && !options.KeepIop);
+    }
+
+    void HeldButtonTests()
+    {
+        Gs::VideoModeId id = Gs::VideoModeId::HD_720P;
+
+        CHECK(!Gs::ModeOfHeldButtons(0, false, id));
+        CHECK(!Gs::ModeOfHeldButtons(static_cast<u16>(Platform::Button::CROSS), true, id));
+        CHECK(Gs::ModeOfHeldButtons(TRIANGLE, false, id) && id == Gs::VideoModeId::ED_480P);
+        CHECK(Gs::ModeOfHeldButtons(TRIANGLE, true, id) && id == Gs::VideoModeId::ED_480P);
+        CHECK(Gs::ModeOfHeldButtons(SQUARE, false, id) && id == Gs::VideoModeId::SD_480I);
+        CHECK(Gs::ModeOfHeldButtons(SQUARE, true, id) && id == Gs::VideoModeId::SD_576I);
+        CHECK(Gs::ModeOfHeldButtons(TRIANGLE | SQUARE, true, id) && id == Gs::VideoModeId::ED_480P);
+        CHECK(Gs::ModeOfHeldButtons(SQUARE | static_cast<u16>(Platform::Button::L1), false, id) &&
               id == Gs::VideoModeId::SD_480I);
+    }
+
+    void SelectorTests()
+    {
+        Gs::VideoModeId id = Gs::VideoModeId::HD_720P;
+
+        {
+            // Nothing is held: the selector never chooses.
+            Gs::HeldModeSelector selector;
+
+            for (u32 i = 0; i < 40; i++)
+            {
+                CHECK(!selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id));
+            }
+        }
+
+        {
+            // A pad that is not ready counts no frame.
+            Gs::HeldModeSelector selector;
+
+            for (u32 i = 0; i < 40; i++)
+            {
+                CHECK(!selector.Update(Held(TRIANGLE, false), Gs::ConsoleRegion::NTSC, id));
+            }
+
+            for (u32 i = 0; i < Gs::HeldModeSelector::COLLECT_FRAMES; i++)
+            {
+                CHECK(!selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id));
+            }
+
+            CHECK(selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::ED_480P);
+            CHECK(!selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id));
+        }
+
+        {
+            // A button that is held in only one of the first frames counts.
+            Gs::HeldModeSelector selector;
+
+            CHECK(!selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id));
+            CHECK(!selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id));
+
+            for (u32 i = 2; i < Gs::HeldModeSelector::COLLECT_FRAMES; i++)
+            {
+                CHECK(!selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id));
+            }
+
+            CHECK(selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::ED_480P);
+        }
+
+        {
+            // A button that is pressed after the first frames does not count.
+            Gs::HeldModeSelector selector;
+
+            for (u32 i = 0; i < Gs::HeldModeSelector::COLLECT_FRAMES; i++)
+            {
+                CHECK(!selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id));
+            }
+
+            CHECK(!selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id));
+            CHECK(!selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id));
+        }
+
+        {
+            // Square waits for the region of the console.
+            Gs::HeldModeSelector selector;
+
+            for (u32 i = 0; i < Gs::HeldModeSelector::COLLECT_FRAMES + 5; i++)
+            {
+                CHECK(!selector.Update(Held(SQUARE), Gs::ConsoleRegion::PENDING, id));
+            }
+
+            CHECK(selector.Update(Held(0), Gs::ConsoleRegion::PAL, id) && id == Gs::VideoModeId::SD_576I);
+        }
+
+        {
+            Gs::HeldModeSelector selector;
+
+            for (u32 i = 0; i < Gs::HeldModeSelector::COLLECT_FRAMES; i++)
+            {
+                CHECK(!selector.Update(Held(SQUARE), Gs::ConsoleRegion::NTSC, id));
+            }
+
+            CHECK(selector.Update(Held(SQUARE), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::SD_480I);
+        }
+
+        {
+            // Triangle does not wait for the region.
+            Gs::HeldModeSelector selector;
+
+            for (u32 i = 0; i < Gs::HeldModeSelector::COLLECT_FRAMES; i++)
+            {
+                CHECK(!selector.Update(Held(TRIANGLE | SQUARE), Gs::ConsoleRegion::PENDING, id));
+            }
+
+            CHECK(selector.Update(Held(TRIANGLE | SQUARE), Gs::ConsoleRegion::PENDING, id) &&
+                  id == Gs::VideoModeId::ED_480P);
+        }
     }
 }
 
 int main()
 {
     TableTests();
+    ModeValueTests();
     DefaultModeTests();
     NameTests();
     ScaleOneTests();
     ScaleTests();
     ScissorTests();
-    SelectTests();
+    SnapTests();
+    ArgumentTests();
+    HeldButtonTests();
+    SelectorTests();
 
     std::printf("video mode tests: %d failures\n", failures);
     return failures == 0 ? 0 : 1;

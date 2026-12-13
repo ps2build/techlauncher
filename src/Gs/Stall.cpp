@@ -44,8 +44,9 @@ namespace Gs
 
     void ReportStall(const char* const place)
     {
-        Core::Log("Gs: Stall in %s: VIF1_STAT %08x D1_CHCR %08x GIF_STAT %08x D2_CHCR %08x", place,
-                  static_cast<unsigned>(*VIF1_STAT), static_cast<unsigned>(*VIF1_CHCR),
+        Core::Log("Gs: Stall in %s: VIF1_STAT %08x D1_CHCR %08x GIF_STAT %08x D2_CHCR %08x. The stall colour stays until "
+                  "the next mode change.",
+                  place, static_cast<unsigned>(*VIF1_STAT), static_cast<unsigned>(*VIF1_CHCR),
                   static_cast<unsigned>(*GIF_STAT), static_cast<unsigned>(*GIF_CHCR));
 
         isStalled = true;

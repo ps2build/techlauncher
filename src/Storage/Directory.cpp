@@ -4,12 +4,13 @@
 #include "Core/SpscRing.h"
 #include "Platform/Lock.h"
 #include "Storage/BatchReader.h"
+#include "Storage/FileDate.h"
 #include "Storage/FileName.h"
+#include "Storage/HostStamp.h"
 #include "Storage/Monitor.h"
 #include "Storage/Worker.h"
 
 #include <algorithm>
-#include <ctime>
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -114,13 +115,12 @@ namespace Storage
             entry.IsDirectory = S_ISDIR(details.st_mode);
             entry.Size = static_cast<u32>(details.st_size);
 
-            std::tm date = {};
-            const std::time_t changed = details.st_mtime;
-            if (changed <= 0 || gmtime_r(&changed, &date) == nullptr) return;
+            Stamp stamp;
+            if (!ReadHostStamp(path.CStr(), stamp)) return;
 
-            entry.Year = static_cast<u16>(date.tm_year + 1900);
-            entry.Month = static_cast<u8>(date.tm_mon + 1);
-            entry.Day = static_cast<u8>(date.tm_mday);
+            entry.Year = stamp.Year;
+            entry.Month = stamp.Month;
+            entry.Day = stamp.Day;
         }
 
         // The path for a folder that the monitor does not serve.

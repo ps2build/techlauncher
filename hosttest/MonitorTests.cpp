@@ -1,6 +1,7 @@
 #include "Core/SpscRing.h"
 #include "Storage/BatchReader.h"
 #include "Storage/Device.h"
+#include "Storage/FileDate.h"
 #include "Storage/MonitorTable.h"
 #include "Storage/SizeWait.h"
 
@@ -527,6 +528,31 @@ namespace
         CHECK(!monitor_is_refresh_open(0xFFFFFFFFu));
     }
 
+    bool IsStamp(const Storage::Stamp& stamp, const u16 year, const u8 month, const u8 day, const u8 hour, const u8 minute)
+    {
+        return stamp.Year == year && stamp.Month == month && stamp.Day == day && stamp.Hour == hour &&
+               stamp.Minute == minute;
+    }
+
+    void TestReadStamp()
+    {
+        // The PCSX2 host device gives the years after 1900. A time from 04:00:27 on 13 December 2026.
+        const u8 host[8] = {0, 27, 0, 4, 13, 12, 126, 0};
+        CHECK(IsStamp(Storage::ReadStamp(host), 2026, 12, 13, 4, 0));
+
+        const u8 absolute[8] = {0, 27, 30, 4, 13, 12, 0xEA, 0x07};
+        CHECK(IsStamp(Storage::ReadStamp(absolute), 2026, 12, 13, 4, 30));
+
+        const u8 empty[8] = {};
+        CHECK(Storage::ReadStamp(empty).Year == 0);
+
+        const u8 badMonth[8] = {0, 0, 0, 0, 13, 13, 126, 0};
+        CHECK(Storage::ReadStamp(badMonth).Year == 0);
+
+        const u8 badHour[8] = {0, 0, 0, 24, 13, 12, 126, 0};
+        CHECK(Storage::ReadStamp(badHour).Year == 0);
+    }
+
     void TestDirectoryMode()
     {
         CHECK(monitor_is_directory_mode(1, 0x1000));
@@ -554,6 +580,7 @@ int main()
     TestBatchDamaged();
     TestCardStatus();
     TestDirectoryMode();
+    TestReadStamp();
     TestFreeSize();
     TestRefreshWindow();
     TestCardExports();

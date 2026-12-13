@@ -336,6 +336,37 @@ namespace
         CHECK(IsNear(Motion::SecondsOf(clamped), 4.0f / 59.94f));
     }
 
+    void TestEnvelopeNotesOnlyInAndOut()
+    {
+        const Motion::Move in = {0.15f, Motion::EASE_OUT, 0.15f};
+        const Motion::Move out = {0.3f, Motion::EASE_IN_OUT, 0.3f};
+        Motion::Timeline envelope;
+
+        Motion::BeginEnvelope(envelope, in, 4.0f, out);
+        CHECK(Motion::TakeMoving());
+
+        (void)Motion::EnvelopeOf(envelope, in, 4.0f, out);
+        CHECK(Motion::TakeMoving());
+
+        Step(60);
+        CHECK(Motion::EnvelopeOf(envelope, in, 4.0f, out) == 1.0f);
+        CHECK(!Motion::TakeMoving());
+        CHECK(Motion::IsOpen(envelope));
+        CHECK(!Motion::TakeMoving());
+
+        Step(150);
+        CHECK(Motion::EnvelopeOf(envelope, in, 4.0f, out) == 1.0f);
+        CHECK(!Motion::TakeMoving());
+
+        Step(40);
+        CHECK(Motion::EnvelopeOf(envelope, in, 4.0f, out) < 1.0f);
+        CHECK(Motion::TakeMoving());
+
+        Step(30);
+        CHECK(Motion::EnvelopeOf(envelope, in, 4.0f, out) == 0.0f);
+        CHECK(!Motion::IsOpen(envelope));
+    }
+
     void TestTurnsFollowPinIdentity()
     {
         Ui::PinMotion before[3];
@@ -377,6 +408,7 @@ int main()
     TestSwingCurve();
     TestClockClamp();
     TestWallStopwatchCountsStall();
+    TestEnvelopeNotesOnlyInAndOut();
     TestTurnsFollowPinIdentity();
 
     std::printf("%d checks, %d failures\n", checks, failures);

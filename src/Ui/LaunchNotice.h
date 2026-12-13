@@ -21,5 +21,8 @@ namespace Ui
 
     [[nodiscard]] bool IsLaunchNoticeShown(const LaunchNotice& notice);
 
+    // Wakes the frame gate when the notice starts to fade out. Call it one time for each loop.
+    void UpdateLaunchNotice(const LaunchNotice& notice);
+
     void DrawLaunchNotice(Gs::DrawList& list, const LaunchNotice& notice, const Fonts& fonts);
 }

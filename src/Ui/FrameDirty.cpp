@@ -84,6 +84,7 @@ namespace Ui
             Add(signature, shell.Help.IsOpen);
             Add(signature, shell.Confirm.IsOpen);
             Add(signature, shell.Entry.IsOpen);
+            Add(signature, IsLaunchNoticeShown(shell.Notice));
         }
 
         u64 SignatureOf(const ShellState& shell)

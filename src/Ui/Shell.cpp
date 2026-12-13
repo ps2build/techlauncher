@@ -444,6 +444,7 @@ namespace Ui
         CoverHexChange(state);
         UpdateContentDim(state.Dim, state.Help.IsOpen || state.Confirm.IsOpen || state.Entry.IsOpen);
         UpdateReadout(state);
+        UpdateLaunchNotice(state.Notice);
     }
 
     void DrawShell(Gs::DrawList& list, const ShellState& state, const Fonts& fonts)

@@ -24,7 +24,13 @@ namespace Ui
 
     bool IsLaunchNoticeShown(const LaunchNotice& notice)
     {
-        return Motion::IsRunning(notice.Shown);
+        return Motion::IsOpen(notice.Shown);
+    }
+
+    void UpdateLaunchNotice(const LaunchNotice& notice)
+    {
+        (void)Motion::EnvelopeOf(notice.Shown, Motion::Token::NOTICE_IN, Motion::Token::NOTICE_HOLD,
+                                 Motion::Token::NOTICE_OUT);
     }
 
     void DrawLaunchNotice(Gs::DrawList& list, const LaunchNotice& notice, const Fonts& fonts)

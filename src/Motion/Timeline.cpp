@@ -71,6 +71,11 @@ namespace Motion
         return isOpen;
     }
 
+    bool IsOpen(const Timeline& timeline)
+    {
+        return IsSpanOpen(timeline);
+    }
+
     bool IsDone(const Timeline& timeline)
     {
         return timeline.IsBegun && timeline.Fields > 0 && !IsSpanOpen(timeline);
@@ -86,16 +91,22 @@ namespace Motion
 
     float EnvelopeOf(const Timeline& timeline, const Move& in, const float holdSeconds, const Move& out)
     {
-        if (!IsRunning(timeline)) return 0.0f;
+        if (!IsSpanOpen(timeline)) return 0.0f;
 
         const float seconds = SecondsOf(timeline);
         const float inSeconds = DurationOf(in);
         const float outSeconds = DurationOf(out);
         const float outStart = inSeconds + holdSeconds;
 
-        if (seconds < inSeconds) return Ease(in.Ease, seconds / inSeconds);
+        if (seconds < inSeconds)
+        {
+            NoteMoving();
+            return Ease(in.Ease, seconds / inSeconds);
+        }
+
         if (seconds < outStart || outSeconds <= 0.0f) return 1.0f;
 
+        NoteMoving();
         return 1.0f - Ease(out.Ease, std::min((seconds - outStart) / outSeconds, 1.0f));
     }
 

@@ -386,6 +386,15 @@ namespace Ui
         return row < 0 ? 0 : row;
     }
 
+    bool IsOpenDeviceGone(const FilesState& state)
+    {
+        Storage::DeviceId device = {};
+        if (!Storage::FindDevice(state.Folder.View(), device)) return false;
+
+        const Storage::DeviceState deviceState = Storage::StateOf(device);
+        return deviceState == Storage::DeviceState::ABSENT || deviceState == Storage::DeviceState::REMOVED;
+    }
+
     i32 NextReadyRailRow(const i32 railRow, const i32 direction)
     {
         const i32 count = DeviceRailRowCount();

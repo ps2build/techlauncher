@@ -230,8 +230,22 @@ namespace Ui
             CoverContent(state.Dim);
         }
 
+        // Files moves to the next ready device when the device of the open folder goes away.
+        void LeaveRemovedDevice(ShellState& state)
+        {
+            if (state.Files.Hex.IsOpen || !IsOpenDeviceGone(state.Files)) return;
+
+            const i32 current = RailRowOf(state.Files);
+            const i32 next = NextReadyRailRow(current, 1);
+            if (next == current) return;
+
+            state.RailFocus = next;
+            OpenRailRow(state.Files, next);
+        }
+
         void SyncDeviceSection(ShellState& state)
         {
+            LeaveRemovedDevice(state);
             if (state.Current == Section::APPS) SyncApps(state.Apps);
             if (state.Current == Section::FILES) SyncFiles(state.Files);
             if (state.Current == Section::FILES) MoveFocusPane(state.RailPane, RailRowRect(state.RailFocus));

@@ -50,7 +50,8 @@ This document is the plan for disc drive and MMCE support in the launcher. The o
 | Module | Source | Load | Risk |
 | --- | --- | --- | --- |
 | `cdfs` | sdk-core | At start, embedded. Gives long names on the disc. | Low |
-| `mmceman` | sdk-world | At start, embedded, after the SIO2 set. | It imports `sio2man` exports. Not verified: if it needs the SDK `sio2man` and not `rom0:SIO2MAN`, the SDK `mcman`/`mcserv` and `padman` must replace the ROM set, and the monitor's `mcman` library key changes (`CardSpace.c:28`). |
+| `iomanx` | sdk-core | At start, embedded, before `mmceman`. | mmceman imports it; no IOP image has it (step 1). |
+| `mmceman` | sdk-world | At start, embedded, after `rom0:SIO2MAN`, `rom0:MCMAN` and `iomanx`. | Step 1 passed on the console with the ROM SIO2 set. |
 | `mmcedrv`, `mmceigr` | sdk-world | Not used. They are for game loaders. | None |
 
 ### Launch
@@ -80,7 +81,7 @@ as for the ELF loader.
 
 | Risk | Effect | Action |
 | --- | --- | --- |
-| `mmceman` needs the SDK `sio2man` | The whole SIO2 module set changes; pads and cards need a retest. | Step 1 finds out before any other work. |
+| `iomanx` from the SDK next to the ROM `ioman` | Other drivers (`bdm`, `bdmfs_fatfs`) can register with it too. | Check USB after the change (step 3). |
 | The ROM `cdvdman` and `cdfs` in parallel with the monitor | A slow disc spin-up can block an IOP thread. | Poll the disc in its own monitor thread, as the USB poll does. |
 | `rom0:PS1DRV` arguments differ per ROM | PS1 start fails on some models. | Test on your console; log the ROM version (`Iop.cpp:57` reads `rom0:ROMVER`). |
 | DMA table size change | EE and IOP must agree. | Change `Protocol.h` once; host test the size. |

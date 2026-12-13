@@ -76,6 +76,8 @@ The 2026-12-12 budget predates the video modes and large-icon work. A current pa
 | An MMCE card in slot 1 behaves as an ordinary memory card with rom0:MCMAN. | Console | c713 |
 | The owner's card (MMCE) listed 16 entries at `mc0:/` and held 26 apps. | Console | c713 |
 | rom0 SIO2MAN and PADMAN (c706) and rom0 MCMAN (c713, c730) load without problems under ps2link on the rig. | Console | c706, c713, c730 |
+| mmceman 2.1 (sdk-world) imports `iomanx`, which neither the ps2link IOP nor a reset IOP has. With the SDK `iomanx` loaded first it loads (id > 0, ret 0) next to rom0 SIO2MAN and MCMAN; it does not need the SDK `sio2man`. | Console, PCSX2 | 2026-12-13 |
+| With mmceman loaded, `mc0:/` still lists, `mmce0:/` lists the SD card of the owner's MMCE in slot 1, and `mmce1:/` fails to open with no MMCE in slot 2. | Console | 2026-12-13 |
 | The memory card throughput was not measured. MagicGate cards are 2 Mbit/s nominal (250 KB/s ceiling). | Not measured | plan |
 
 ## USB, BDM and file I/O

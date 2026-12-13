@@ -13,7 +13,8 @@ namespace Storage
     void BeginDelete(const Path& path);
 
     // Removes one entry. Returns `PENDING` while more entries are left. A path that is cut, or a tree below the depth
-    // limit `MAX_TREE_DEPTH`, ends the delete with `FAILED` before it removes anything through that path.
+    // limit `MAX_TREE_DEPTH`, ends the delete with `FAILED` before it removes anything through that path. A file whose
+    // remove call fails counts as removed if the path does not exist after the call.
     [[nodiscard]] TreeResult StepDelete(Transfer& transfer);
 
     // Forgets the delete that runs. Nothing is open between two steps, thus it closes nothing.

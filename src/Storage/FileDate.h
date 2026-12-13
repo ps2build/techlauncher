@@ -17,6 +17,7 @@ namespace Storage
     // The memory card stores the time of the console clock. The clock runs in Japan time.
     inline constexpr i32 CARD_CLOCK_MINUTES_FROM_UTC = 540;
 
+    // A valid stamp has a year from 1900 to 2999 and a day that the month has in that year.
     [[nodiscard]] bool IsValidStamp(const Stamp& stamp);
 
     // Reads the 8-byte time field of an I/O stat: byte 1 is the second, byte 2 the minute, byte 3 the hour, byte 4 the

@@ -9,6 +9,22 @@ namespace Storage
         constexpr u32 FIRST_ABSOLUTE_YEAR = 200;
         constexpr u32 YEAR_BASE = 1900;
 
+        // The day count times the minutes per day must fit in an `i32`.
+        constexpr u16 MIN_YEAR = 1900;
+        constexpr u16 MAX_YEAR = 2999;
+
+        bool IsLeapYear(const u32 year)
+        {
+            return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+        }
+
+        u32 DaysInMonth(const u32 year, const u32 month)
+        {
+            constexpr u8 DAYS[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+
+            return month == 2 && IsLeapYear(year) ? 29 : DAYS[month - 1];
+        }
+
         // Days from 1970-01-01 in the proleptic Gregorian calendar. The year starts in March.
         i32 DaysFromDate(const i32 year, const i32 month, const i32 day)
         {
@@ -38,8 +54,10 @@ namespace Storage
 
     bool IsValidStamp(const Stamp& stamp)
     {
-        return stamp.Year != 0 && stamp.Month >= 1 && stamp.Month <= 12 && stamp.Day >= 1 && stamp.Day <= 31 &&
-               stamp.Hour < 24 && stamp.Minute < 60;
+        if (stamp.Year < MIN_YEAR || stamp.Year > MAX_YEAR || stamp.Month < 1 || stamp.Month > 12) return false;
+
+        return stamp.Day >= 1 && stamp.Day <= DaysInMonth(stamp.Year, stamp.Month) && stamp.Hour < 24 &&
+               stamp.Minute < 60;
     }
 
     Stamp ReadStamp(const u8 (&field)[8])
@@ -59,7 +77,7 @@ namespace Storage
 
     Stamp AddMinutes(const Stamp& stamp, const i32 minutes)
     {
-        if (!IsValidStamp(stamp)) return stamp;
+        if (!IsValidStamp(stamp) || minutes == 0) return stamp;
 
         const i32 days = DaysFromDate(stamp.Year, stamp.Month, stamp.Day);
         const i32 total = days * MINUTES_PER_DAY + stamp.Hour * MINUTES_PER_HOUR + stamp.Minute + minutes;

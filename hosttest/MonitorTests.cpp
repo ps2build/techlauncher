@@ -615,6 +615,34 @@ namespace
         CHECK(Storage::AddMinutes(none, 600).Year == 0);
     }
 
+    void TestStampLimits()
+    {
+        CHECK(Storage::IsValidStamp(StampOf(2024, 2, 29, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(2026, 2, 29, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(2100, 2, 29, 0, 0)));
+        CHECK(Storage::IsValidStamp(StampOf(2000, 2, 29, 0, 0)));
+        CHECK(Storage::IsValidStamp(StampOf(2026, 4, 30, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(2026, 4, 31, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(2026, 11, 31, 0, 0)));
+        CHECK(Storage::IsValidStamp(StampOf(2026, 12, 31, 23, 59)));
+
+        CHECK(Storage::IsValidStamp(StampOf(1900, 1, 1, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(1899, 12, 31, 0, 0)));
+        CHECK(Storage::IsValidStamp(StampOf(2999, 12, 31, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(3000, 1, 1, 0, 0)));
+        CHECK(!Storage::IsValidStamp(StampOf(65000, 1, 1, 0, 0)));
+
+        const u8 hugeYear[8] = {0, 0, 0, 0, 1, 1, 0xFF, 0xFD};
+        CHECK(Storage::ReadStamp(hugeYear).Year == 0);
+
+        const u8 badDay[8] = {0, 0, 0, 0, 31, 4, 126, 0};
+        CHECK(Storage::ReadStamp(badDay).Year == 0);
+
+        const Storage::Stamp edge = StampOf(2999, 12, 31, 23, 59);
+        CHECK(IsStamp(Storage::AddMinutes(edge, -15 * 60), 2999, 12, 31, 8, 59));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(1900, 1, 1, 12, 0), 0), 1900, 1, 1, 12, 0));
+    }
+
     void TestDirectoryMode()
     {
         CHECK(monitor_is_directory_mode(1, 0x1000));
@@ -644,6 +672,7 @@ int main()
     TestDirectoryMode();
     TestReadStamp();
     TestAddMinutes();
+    TestStampLimits();
     TestFreeSize();
     TestRefreshWindow();
     TestCardExports();

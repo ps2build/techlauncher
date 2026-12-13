@@ -1,8 +1,8 @@
-#include "Ui/Easing.h"
+#include "Motion/Curve.h"
 
 #include <cmath>
 
-namespace Ui
+namespace Motion
 {
     namespace
     {

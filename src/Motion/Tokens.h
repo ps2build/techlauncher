@@ -1,0 +1,69 @@
+#pragma once
+
+#include "Motion/Curve.h"
+
+namespace Motion
+{
+    // A move from one value to another. A move that has `ReducedSeconds` of 0 jumps to the target when the Motion
+    // setting is Reduced.
+    struct Move
+    {
+        float Seconds;
+        Curve Ease;
+        float ReducedSeconds;
+    };
+
+    // A motion that repeats. A cycle that has `RunsReduced` set to false stands still when the Motion setting is
+    // Reduced.
+    struct Cycle
+    {
+        float Seconds;
+        bool RunsReduced;
+    };
+
+    // The durations and curves of all motions of the launcher.
+    namespace Token
+    {
+        // The CSS curve cubic-bezier(.22, .61, .36, 1).
+        inline constexpr Curve ROW_CURVE = {0.22f, 0.61f, 0.36f, 1.0f};
+
+        inline constexpr float VEIL_HOLD = 0.15f;
+        inline constexpr Move VEIL_REVEAL = {0.4f, EASE_IN_OUT, 0.0f};
+        inline constexpr Move VEIL_COVER = {0.3f, EASE_IN_OUT, 0.0f};
+
+        inline constexpr Move ROW_MOVE = {0.36f, ROW_CURVE, 0.0f};
+        inline constexpr Move ROW_FADE = {0.36f, EASE_IN_OUT, 0.0f};
+        inline constexpr Move CAPTION_FADE = {0.22f, EASE_IN_OUT, 0.22f};
+        inline constexpr Move PIN_LIFT = {0.18f, EASE_IN_OUT, 0.0f};
+
+        inline constexpr Move FOCUS_GLIDE = {0.12f, EASE_OUT, 0.0f};
+        inline constexpr Move DIM_IN = {0.15f, EASE_OUT, 0.0f};
+        inline constexpr Move DIM_OUT = {0.12f, EASE_OUT, 0.0f};
+        inline constexpr Move PANEL_OPEN = {0.15f, EASE_OUT, 0.0f};
+        inline constexpr Move SECTION_ENTER = {0.2f, EASE_OUT, 0.0f};
+        inline constexpr Move VALUE_CHANGE = {0.12f, EASE_OUT, 0.0f};
+        inline constexpr Move ARROW_NUDGE = {0.18f, EASE_IN_OUT, 0.0f};
+        inline constexpr Move PROGRESS_FILL = {0.2f, LINEAR, 0.0f};
+
+        inline constexpr Move NOTICE_IN = {0.15f, EASE_OUT, 0.15f};
+        inline constexpr Move NOTICE_OUT = {0.3f, EASE_IN_OUT, 0.3f};
+        inline constexpr float NOTICE_HOLD = 4.0f;
+
+        inline constexpr Cycle CUBE = {16.0f, false};
+        inline constexpr Cycle CUBE_FOCUSED = {5.0f, false};
+        inline constexpr Cycle HERO_CUBE = {16.0f, false};
+        inline constexpr Cycle HERO_CUBE_FOCUSED = {6.0f, false};
+        inline constexpr Cycle SPINNER = {1.4f, false};
+        inline constexpr Cycle PULSE = {1.6f, false};
+        inline constexpr Cycle SWAY = {16.0f, false};
+        inline constexpr Cycle RISE = {9.0f, false};
+        inline constexpr Cycle SWEEP = {3.2f, false};
+        inline constexpr Cycle ICON = {1.0f, false};
+
+        inline constexpr float MARQUEE_HOLD_SECONDS = 1.0f;
+        inline constexpr float MARQUEE_PIXELS_PER_SECOND = 60.0f;
+
+        inline constexpr float CONFIG_WAIT = 1.5f;
+        inline constexpr float WORKER_WAIT = 10.0f;
+    }
+}

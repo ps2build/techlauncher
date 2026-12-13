@@ -35,6 +35,7 @@ targets:
       - src/Assets/*.cpp
       - src/Core/*.cpp
       - src/Launch/*.cpp
+      - src/Motion/*.cpp
       - src/Platform/*.cpp
       - src/Gs/*.cpp
       - src/Storage/*.cpp

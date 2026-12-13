@@ -11,9 +11,11 @@ namespace Platform
     {
         i32 vblankSema = -1;
         i32 vblankHandler = -1;
+        volatile u32 elapsedFields = 0;
 
         s32 OnVblank(s32)
         {
+            elapsedFields = elapsedFields + 1;
             iSignalSema(vblankSema);
             ExitHandler();
             return 0;
@@ -55,6 +57,16 @@ namespace Platform
 
         vblankHandler = -1;
         vblankSema = -1;
+    }
+
+    u32 TakeElapsedFields()
+    {
+        DIntr();
+        const u32 fields = elapsedFields;
+        elapsedFields = 0;
+        EIntr();
+
+        return fields;
     }
 
     void WaitVblank()

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Ui/Easing.h"
+#include "Motion/Curve.h"
 #include "Ui/Motion.h"
 
 #include <algorithm>
@@ -9,6 +9,10 @@
 
 namespace Ui
 {
+    using Motion::Curve;
+    using Motion::Ease;
+    using Motion::EASE_IN_OUT;
+
     template <usize N> using Values = std::array<float, N>;
 
     // `N` values that move together to a new target, as a CSS transition does. The duration is in frames. All values

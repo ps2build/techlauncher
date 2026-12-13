@@ -1,6 +1,6 @@
 #include "Ui/PulseSquare.h"
 
-#include "Ui/Easing.h"
+#include "Motion/Curve.h"
 #include "Ui/Motion.h"
 #include "Ui/Palette.h"
 
@@ -29,7 +29,7 @@ namespace Ui
         const float turns = TurnsAt(frame, SECONDS_PER_PULSE);
         const bool isFalling = turns < 0.5f;
         const float half = isFalling ? turns * 2.0f : (turns - 0.5f) * 2.0f;
-        const float eased = Ease(EASE_IN_OUT, half);
+        const float eased = Motion::Ease(Motion::EASE_IN_OUT, half);
 
         return isFalling ? 1.0f - (1.0f - LOWEST_OPACITY) * eased : LOWEST_OPACITY + (1.0f - LOWEST_OPACITY) * eased;
     }

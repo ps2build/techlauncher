@@ -1,7 +1,7 @@
 #include "Ui/HomeScene.h"
 
 #include "Gs/Display.h"
-#include "Ui/Easing.h"
+#include "Motion/Curve.h"
 #include "Ui/Motion.h"
 #include "Ui/Palette.h"
 
@@ -145,9 +145,9 @@ namespace Ui
         {
             const float phase = TurnsAt(frame + static_cast<u32>(FramesOf(headStartSeconds)), SWAY_SECONDS);
 
-            if (phase < 0.5f) return Ease(EASE_IN_OUT, phase * 2.0f);
+            if (phase < 0.5f) return Motion::Ease(Motion::EASE_IN_OUT, phase * 2.0f);
 
-            return 1.0f - Ease(EASE_IN_OUT, phase * 2.0f - 1.0f);
+            return 1.0f - Motion::Ease(Motion::EASE_IN_OUT, phase * 2.0f - 1.0f);
         }
 
         void DrawShaft(Gs::DrawList& list, const Shaft& shaft, const u32 frame)

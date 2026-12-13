@@ -63,6 +63,18 @@ namespace Platform
 
             close(file);
         }
+
+        void PatchIop()
+        {
+            // The IOP rejects SifExecModuleBuffer until this patch is applied.
+            if (sbv_patch_enable_lmb() != 0) Core::Log("Iop: Failed to enable module loads from memory");
+
+            // The remove call of the file service on the IOP also makes a folder with the name of the file.
+            if (sbv_patch_fileio() != 0) Core::Log("Iop: Failed to patch the file service");
+
+            // The ELF loader library needs this patch before it loads a program.
+            if (sbv_patch_disable_prefix_check() != 0) Core::Log("Iop: Failed to disable the module prefix check");
+        }
     }
 
     void ResetIop()
@@ -80,21 +92,22 @@ namespace Platform
         SifInitRpc(0);
         SifLoadFileInit();
         BindFileIo();
-
-        // The IOP rejects SifExecModuleBuffer until this patch is applied.
-        if (sbv_patch_enable_lmb() != 0) Core::Log("Iop: Failed to enable module loads from memory");
-
-        // The remove call of the file service on the IOP also makes a folder with the name of the file.
-        if (sbv_patch_fileio() != 0) Core::Log("Iop: Failed to patch the file service");
-
-        // The ELF loader library needs this patch before it loads a program.
-        if (sbv_patch_disable_prefix_check() != 0) Core::Log("Iop: Failed to disable the module prefix check");
+        PatchIop();
     }
 
-    void LoadControllerModules()
+    void KeepIop()
     {
-        LoadRomModule("rom0:SIO2MAN");
-        LoadRomModule("rom0:PADMAN");
+        SifInitRpc(0);
+        SifLoadFileInit();
+        BindFileIo();
+    }
+
+    bool LoadControllerModules()
+    {
+        const bool isManagerLoaded = LoadRomModule("rom0:SIO2MAN");
+        const bool isPadLoaded = LoadRomModule("rom0:PADMAN");
+
+        return isManagerLoaded && isPadLoaded;
     }
 
     void LoadMemoryCardModules()

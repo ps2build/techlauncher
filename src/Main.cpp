@@ -1,7 +1,7 @@
 #include "Core/Log.h"
-#include "Gs/ConsoleStandard.h"
 #include "Gs/Display.h"
 #include "Gs/DrawList.h"
+#include "Gs/VideoFollower.h"
 #include "Gs/VideoSelect.h"
 #include "Gs/Vif1Channel.h"
 #include "Launch/Launch.h"
@@ -15,7 +15,9 @@
 #include "Storage/InputScriptLoad.h"
 #include "Storage/Monitor.h"
 #include "Storage/Path.h"
+#include "Storage/RomRegion.h"
 #include "Storage/Settings.h"
+#include "Storage/StoredVideo.h"
 #include "Storage/Worker.h"
 #include "Ui/Backdrop.h"
 #include "Ui/Fonts.h"
@@ -27,111 +29,68 @@
 
 namespace
 {
+    constexpr u32 TRACE_FRAME_INTERVAL = 120;
+
     std::unique_ptr<Gs::DrawList> drawList;
+    bool isTraced = false;
 
-    // The IOP has the controller modules only. The worker loads the memory card and USB modules after the first frame.
-    void StartPlatform()
+    // One line for each boot stage of a run with "keep-iop". The lines show how far the boot went on a console.
+    void TraceBoot(const char* const stage, const char* const detail = "")
     {
-        Platform::ResetIop();
-        Platform::MarkBoot(Platform::Milestone::IOP_RESET_DONE);
-
-        Platform::LoadControllerModules();
-        Platform::SetCurrentPriority(Platform::FRAME_PRIORITY);
-        Platform::StartVblankSignal();
-        Platform::StartPad();
+        if (isTraced) Core::Log("Boot: %s%s%s", stage, detail[0] == '\0' ? "" : " ", detail);
     }
 
-    bool IsModeArgument(const int argc, char** const argv)
+    // The mode of the launch argument, else the mode in the config file of a program on "host:", else the default mode.
+    // The read must come before the IOP reset, because the reset removes the "host:" device of a network loader.
+    Gs::VideoModeId StartModeOf(const Gs::BootOptions& options, const char* const program)
     {
-        Gs::VideoModeId id = Gs::VideoModeId::HD_1080I;
+        Gs::VideoModeId id = Gs::DEFAULT_VIDEO_MODE;
 
-        return argc > 1 && Gs::ModeOfArgument(argv[1], id);
-    }
-
-    // The mode of the launch argument, or the default mode.
-    Gs::VideoModeId StartModeOf(const int argc, char** const argv)
-    {
-        Gs::VideoModeId id = Gs::VideoModeId::HD_1080I;
-
-        if (argc > 1 && !Gs::ModeOfArgument(argv[1], id)) id = Gs::VideoModeId::HD_1080I;
+        if (options.HasMode) return options.Mode;
+        if (!Storage::ReadStoredVideoMode(program, id)) return Gs::DEFAULT_VIDEO_MODE;
 
         return id;
+    }
+
+    // The IOP has the controller modules only. The worker loads the memory card and USB modules after the first frame.
+    void StartPlatform(const bool isIopKept)
+    {
+        if (isIopKept) Platform::KeepIop();
+        else Platform::ResetIop();
+
+        Platform::MarkBoot(Platform::Milestone::IOP_RESET_DONE);
+        TraceBoot("iop");
+
+        const bool hasPad = Platform::LoadControllerModules();
+        Platform::SetCurrentPriority(Platform::FRAME_PRIORITY);
+        Platform::StartVblankSignal();
+
+        if (hasPad) Platform::StartPad();
+        else Core::Log("Launcher: The controller modules did not start, the pad is off");
+
+        TraceBoot("pad");
     }
 
     void StartVideo(const Gs::VideoModeId id)
     {
         drawList = std::make_unique<Gs::DrawList>();
         Gs::StartVif1();
+        TraceBoot("vif1");
+
         Gs::StartDisplay(*drawList, id);
         Platform::MarkBoot(Platform::Milestone::GS_READY);
+        TraceBoot("display", Gs::ModeOf(id).Name.data());
     }
 
-    // Follows the video mode setting. The mode of the launch argument stays until the user changes the setting: the
-    // mode in the config file does not replace it. The buttons of a safe mode change the setting once, when the pad
-    // is ready.
-    class VideoFollower
+    // The worker reads the region. A run without the worker takes the NTSC region.
+    Gs::ConsoleRegion RegionOf(const bool isWorkerUsed)
     {
-    public:
-        VideoFollower(const Gs::VideoModeId start, const bool isArgument)
-            : _applied(start), _seen(Storage::CurrentSettings().Video), _isArgument(isArgument)
-        {
-        }
+        if (!isWorkerUsed) return Gs::ConsoleRegion::NTSC;
+        if (!Storage::IsRomRegionPublished()) return Gs::ConsoleRegion::PENDING;
 
-        // Returns true if the output changed to another mode. Both frame buffers are black then.
-        bool Update(const Platform::PadState pad)
-        {
-            ApplyHeldButtons(pad);
-            SkipFileMode();
-
-            const Gs::VideoModeId wanted = Storage::CurrentSettings().Video;
-            if (wanted == _seen) return false;
-
-            _seen = wanted;
-            return Switch(wanted);
-        }
-
-    private:
-        void ApplyHeldButtons(const Platform::PadState pad)
-        {
-            if (_isHeldRead || !Platform::IsPadReady()) return;
-
-            _isHeldRead = true;
-
-            Gs::VideoModeId id = Gs::VideoModeId::HD_1080I;
-            if (!Gs::ModeOfHeldButtons(pad, Gs::IsPalConsole(), id)) return;
-
-            Storage::Settings settings = Storage::CurrentSettings();
-
-            settings.Video = id;
-            Storage::ChangeSettings(settings);
-            _isArgument = false;
-            Core::Log("Launcher: Video mode %s from the held button", Gs::ModeOf(id).Name.data());
-        }
-
-        void SkipFileMode()
-        {
-            if (_isFileRead || !Storage::AreSettingsLoaded()) return;
-
-            _isFileRead = true;
-            if (_isArgument) _seen = Storage::CurrentSettings().Video;
-        }
-
-        bool Switch(const Gs::VideoModeId id)
-        {
-            if (id == _applied) return false;
-
-            _applied = id;
-            Gs::SwitchDisplay(*drawList, id);
-            Core::Log("Launcher: Video mode %s", Gs::ModeOf(id).Name.data());
-            return true;
-        }
-
-        Gs::VideoModeId _applied;
-        Gs::VideoModeId _seen;
-        bool _isArgument;
-        bool _isHeldRead = false;
-        bool _isFileRead = false;
-    };
+        return Storage::PublishedRomRegion() == Storage::RomRegion::EUROPE ? Gs::ConsoleRegion::PAL
+                                                                          : Gs::ConsoleRegion::NTSC;
+    }
 
     // Returns only if the program did not start.
     void LaunchChosenProgram(Ui::ShellState& shell, Ui::FrameDirty& dirty)
@@ -178,13 +137,21 @@ namespace
 int main(const int argc, char** const argv)
 {
     Platform::StartBootTimer();
-    StartPlatform();
-    const Gs::VideoModeId startMode = StartModeOf(argc, argv);
+
+    const Gs::BootOptions options = Gs::ParseBootArguments(argc, argv);
+    const char* const program = argc > 0 ? argv[0] : nullptr;
+    isTraced = options.KeepIop;
+
+    const Gs::VideoModeId startMode = StartModeOf(options, program);
+    StartPlatform(options.KeepIop);
     StartVideo(startMode);
 
-    const char* const program = argc > 0 ? argv[0] : nullptr;
     const Ui::Fonts fonts = Ui::LoadFonts();
+    TraceBoot("fonts");
+
     Ui::LoadBackdrop();
+    TraceBoot("backdrop");
+
     Storage::StartConfig(program);
     Storage::StartAppCache(program);
     Storage::StartInputScript(program);
@@ -193,17 +160,22 @@ int main(const int argc, char** const argv)
     Ui::ShellState shell;
     Ui::StartShell(shell);
     Ui::FrameDirty dirty;
+    Gs::VideoFollower video(options.HasMode);
     u32 backBuffer = 1;
-    bool isWorkerStarted = false;
-    VideoFollower video(startMode, IsModeArgument(argc, argv));
+    bool isShown = false;
 
-    for (;;)
+    for (u32 frame = 0;; frame++)
     {
-        const Platform::PadState pad = Platform::ReadPad();
+        if (isTraced && frame % TRACE_FRAME_INTERVAL == 0) Core::Log("Boot: frame %u", static_cast<unsigned>(frame));
+
+        const Platform::PadState read = Platform::ReadPad();
+        const Gs::VideoUpdate update = video.Update(*drawList, read, RegionOf(!options.KeepIop));
+        const Platform::PadState pad = update.UsedButtons ? Platform::PadState() : read;
+
         Ui::UpdateShell(shell, pad);
         if (!shell.Launch.IsEmpty()) LaunchChosenProgram(shell, dirty);
 
-        if (video.Update(pad))
+        if (update.Switched)
         {
             backBuffer = 1;
             dirty.Invalidate();
@@ -221,12 +193,12 @@ int main(const int argc, char** const argv)
             Platform::WaitVblank();
         }
 
-        if (isDrawn && !isWorkerStarted)
+        if (isDrawn && !isShown)
         {
-            Storage::StartWorker();
-            isWorkerStarted = true;
+            isShown = true;
+            if (!options.KeepIop) Storage::StartWorker();
         }
 
-        MarkBootProgress(program, isWorkerStarted);
+        MarkBootProgress(program, isShown);
     }
 }

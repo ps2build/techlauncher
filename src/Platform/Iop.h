@@ -2,8 +2,17 @@
 
 namespace Platform
 {
+    // Resets the IOP and applies the patches that the module loads need. Any module that the loader of the program put on
+    // the IOP is gone after the call, also the "host:" device of a network loader.
     void ResetIop();
-    void LoadControllerModules();
+
+    // Starts the file and module services of the IOP that runs now. Use it instead of `ResetIop` to keep the modules of
+    // a network loader. The patches are not applied.
+    void KeepIop();
+
+    // Returns false if a module did not start. The pad cannot start then.
+    [[nodiscard]] bool LoadControllerModules();
+
     void LoadMemoryCardModules();
     void LoadUsbModules();
 

@@ -10,7 +10,6 @@ namespace Ui
     namespace
     {
         constexpr float MIN_WEIGHT = 1e-4f;
-        constexpr float MIN_DEPTH_GAP = 1.0f;
         constexpr float COLOUR_MAXIMUM = 255.0f;
         constexpr float ALPHA_OPAQUE = 128.0f;
 
@@ -60,7 +59,8 @@ namespace Ui
             return time < 0.0f ? time + header.FrameLength : time;
         }
 
-        // The icon turned to the view: `view = Matrix * (file position, blended) + Offset`.
+        // The icon turned about the vertical axis: `view = Matrix * (file position, blended) + Offset`. The projection
+        // is parallel: the screen position is the view position times `Scale`.
         struct Transform
         {
             float Matrix[3][3];
@@ -73,13 +73,12 @@ namespace Ui
             float NormalDepth[3];
 
             float Centre[2];
-            float Perspective;
-            float ScaleBase;
+            float Scale;
         };
 
         Transform MakeTransform(const Storage::IconAssetHeader& header, const IconPlacement& placement)
         {
-            const CubeBasis basis = MakeBasis(placement.Shape, placement.Pose);
+            const CubeBasis basis = MakeTurnBasis(placement.Pose);
             const float radius = placement.Shape.HalfEdge * ICON_RADIUS_PER_HALF_EDGE;
             const Vec3 axes[3] = {basis.AxisX, basis.AxisY, basis.AxisZ};
 
@@ -114,8 +113,7 @@ namespace Ui
 
             transform.Centre[0] = static_cast<float>(placement.Pose.Centre.X);
             transform.Centre[1] = static_cast<float>(placement.Pose.Centre.Y);
-            transform.Perspective = placement.Shape.Perspective;
-            transform.ScaleBase = placement.Pose.Scale * placement.Shape.Perspective * fine;
+            transform.Scale = placement.Pose.Scale * fine;
             return transform;
         }
 
@@ -147,13 +145,8 @@ namespace Ui
                 const float y = m[1][0] * blended[0] + m[1][1] * blended[1] + m[1][2] * blended[2] + transform.Offset[1];
                 const float z = m[2][0] * blended[0] + m[2][1] * blended[1] + m[2][2] * blended[2] + transform.Offset[2];
 
-                const float distance = transform.Perspective - z;
-                if (distance < MIN_DEPTH_GAP) return false;
-
-                const float scale = transform.ScaleBase / distance;
-
-                scratch.X[v] = transform.Centre[0] + x * scale;
-                scratch.Y[v] = transform.Centre[1] + y * scale;
+                scratch.X[v] = transform.Centre[0] + x * transform.Scale;
+                scratch.Y[v] = transform.Centre[1] + y * transform.Scale;
                 scratch.Z[v] = z;
 
                 isInside = isInside && scratch.X[v] >= 0.0f && scratch.X[v] < maxX && scratch.Y[v] >= 0.0f && scratch.Y[v] < maxY;
@@ -246,6 +239,8 @@ namespace Ui
                 lit[1] += cosine * header.LightColour[light][1];
                 lit[2] += cosine * header.LightColour[light][2];
             }
+
+            for (float& channel : lit) channel = std::min(channel, 1.0f);
 
             const Storage::IcnColour& colour = icon.Colours[v];
             const Storage::IcnUv& uv = icon.Uvs[v];

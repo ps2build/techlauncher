@@ -148,15 +148,16 @@ namespace
         std::memcpy(bytes.data() + at, &value, sizeof(value));
     }
 
-    // Light 0 shines along +z in white-orange. Light 1 shines along -z. Ambient is 0.1.
+    // Light 0 is white-orange and has the direction -z of the file, to the viewer. Light 1 has the direction +z. Ambient
+    // is 0.1.
     Bytes MakeIconSys()
     {
         Bytes bytes(Storage::ICON_SYS_SIZE, 0);
         std::memcpy(bytes.data(), "PS2D", 4);
         std::memcpy(bytes.data() + 260, "list.icn", 8);
 
-        PutFloat(bytes, 80 + 8, 1.0f);
-        PutFloat(bytes, 96 + 8, -1.0f);
+        PutFloat(bytes, 80 + 8, -1.0f);
+        PutFloat(bytes, 96 + 8, 1.0f);
         PutFloat(bytes, 128, 1.0f);
         PutFloat(bytes, 132, 0.5f);
         PutFloat(bytes, 136, 0.25f);
@@ -204,6 +205,7 @@ namespace
     {
         IconSpec spec;
         spec.Shapes = {{{-1000, -1000, 0}, {1000, -1000, 0}, {0, 1000, 0}}};
+        spec.NormalZ = -4096;
         spec.Colours = {{128, 128, 128, 128}, {255, 255, 255, 128}, {100, 0, 50, 128}};
         spec.Uvs = {{0, 0}, {4096, 0}, {2048, 4096}};
         return spec;
@@ -264,11 +266,54 @@ namespace
         CHECK(mesh.TriangleCount == 1 && mesh.Source[0] == 0);
 
         const Gs::MeshVertex* const v = mesh.Vertices.get();
-        CHECK(v[0].Position.X == 7393 && v[0].Position.Y == 4604);
-        CHECK(v[1].Position.X == 7967 && v[1].Position.Y == 4604);
-        CHECK(v[2].Position.X == 7680 && v[2].Position.Y == 4021);
-        CHECK_NEAR(scratch.Z[0], -2.5587, 0.001);
-        CHECK_NEAR(scratch.Z[2], 2.5587, 0.001);
+        CHECK(v[0].Position.X == 7386 && v[0].Position.Y == 4026);
+        CHECK(v[1].Position.X == 7974 && v[1].Position.Y == 4026);
+        CHECK(v[2].Position.X == 7680 && v[2].Position.Y == 4614);
+        CHECK(scratch.Z[0] == 0.0f && scratch.Z[1] == 0.0f && scratch.Z[2] == 0.0f);
+    }
+
+    void TestAxes()
+    {
+        IconSpec spec;
+        spec.Shapes = {{{-1000, -1000, 0}, {1000, -1000, 0}, {0, 1000, 0}, {0, 0, -1000}, {0, 0, 1000}, {0, 500, 500}}};
+
+        PackedIcon packed;
+        Pack(spec, packed);
+
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+        CHECK(scratch.X[0] < scratch.X[1]);
+        CHECK(scratch.Y[0] < scratch.Y[2]);
+        CHECK(scratch.Z[3] > scratch.Z[4]);
+    }
+
+    void TestTurnOnly()
+    {
+        PackedIcon packed;
+        Pack(TriangleSpec(), packed);
+
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+        const i32 top = mesh.Vertices[0].Position.Y;
+        const i32 bottom = mesh.Vertices[2].Position.Y;
+
+        const float turns[3] = {0.125f, 0.5f, 0.875f};
+        for (const float turn : turns)
+        {
+            CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(turn, 0.0f), scratch, mesh));
+            CHECK(mesh.TriangleCount == 1);
+            CHECK(mesh.Vertices[0].Position.Y == top && mesh.Vertices[1].Position.Y == top);
+            CHECK(mesh.Vertices[2].Position.Y == bottom);
+        }
+
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.5f, 0.0f), scratch, mesh));
+        CHECK(mesh.Vertices[0].Position.X == 7974 && mesh.Vertices[1].Position.X == 7386);
+
+        Ui::IconPlacement far = PlacementAt(0.125f, 0.0f);
+        far.Shape.Perspective = 10000.0f;
+        CHECK(Ui::BuildIconMesh(packed.View, far, scratch, mesh));
+        const i32 farLeft = mesh.Vertices[0].Position.X;
+
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.125f, 0.0f), scratch, mesh));
+        CHECK(mesh.Vertices[0].Position.X == farLeft);
     }
 
     void TestLighting()
@@ -278,15 +323,21 @@ namespace
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
 
         const Gs::MeshVertex* const v = mesh.Vertices.get();
-        CHECK_NEAR(v[0].Tint.R, 140, 1);
-        CHECK_NEAR(v[0].Tint.G, 76, 1);
-        CHECK_NEAR(v[0].Tint.B, 44, 1);
+        CHECK(v[0].Tint.R == 128);
+        CHECK_NEAR(v[0].Tint.G, 77, 1);
+        CHECK_NEAR(v[0].Tint.B, 45, 1);
         CHECK(v[1].Tint.R == 255);
-        CHECK_NEAR(v[1].Tint.G, 152, 1);
+        CHECK_NEAR(v[1].Tint.G, 153, 1);
         CHECK_NEAR(v[1].Tint.B, 89, 1);
-        CHECK_NEAR(v[2].Tint.R, 109, 1);
+        CHECK_NEAR(v[2].Tint.R, 100, 1);
         CHECK(v[2].Tint.G == 0);
-        CHECK_NEAR(v[2].Tint.B, 17, 1);
+        CHECK_NEAR(v[2].Tint.B, 18, 1);
+
+        const u8 sources[3][3] = {{128, 128, 128}, {255, 255, 255}, {100, 0, 50}};
+        for (usize i = 0; i < 3; i++)
+        {
+            CHECK(v[i].Tint.R <= sources[i][0] && v[i].Tint.G <= sources[i][1] && v[i].Tint.B <= sources[i][2]);
+        }
 
         for (usize i = 0; i < 3; i++) CHECK(v[i].Tint.A == 128);
 
@@ -358,13 +409,13 @@ namespace
         CHECK(reversed.View.Header->Orientation == 1);
 
         CHECK(Ui::BuildIconMesh(outward.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
-        CHECK(mesh.TriangleCount == 2 && IsSource(1) && IsSource(2));
+        CHECK(mesh.TriangleCount == 2 && IsSource(0) && IsSource(3));
 
         CHECK(Ui::BuildIconMesh(reversed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
-        CHECK(mesh.TriangleCount == 2 && IsSource(1) && IsSource(2));
+        CHECK(mesh.TriangleCount == 2 && IsSource(0) && IsSource(3));
 
         CHECK(Ui::BuildIconMesh(outward.View, PlacementAt(0.5f, 0.0f), scratch, mesh));
-        CHECK(mesh.TriangleCount == 2 && IsSource(0) && IsSource(3));
+        CHECK(mesh.TriangleCount == 2 && IsSource(1) && IsSource(2));
     }
 
     void TestOpenMesh()
@@ -398,10 +449,10 @@ namespace
         Pack(spec, packed);
 
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
-        CHECK(mesh.TriangleCount == 2 && mesh.Source[0] == 1 && mesh.Source[1] == 0);
+        CHECK(mesh.TriangleCount == 2 && mesh.Source[0] == 0 && mesh.Source[1] == 1);
 
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.5f, 0.0f), scratch, mesh));
-        CHECK(mesh.TriangleCount == 2 && mesh.Source[0] == 0 && mesh.Source[1] == 1);
+        CHECK(mesh.TriangleCount == 2 && mesh.Source[0] == 1 && mesh.Source[1] == 0);
     }
 
     IconSpec AnimatedSpec()
@@ -432,19 +483,19 @@ namespace
         CHECK(start.Count == 1 && start.Shape[0] == 0 && start.Weight[0] == 1.0f);
 
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 3.0f), scratch, mesh));
-        CHECK_NEAR(mesh.Vertices[0].Position.X, 7454, 1);
-        CHECK_NEAR(mesh.Vertices[1].Position.X, 7906, 1);
+        CHECK_NEAR(mesh.Vertices[0].Position.X, 7449, 1);
+        CHECK_NEAR(mesh.Vertices[1].Position.X, 7911, 1);
         CHECK_NEAR(mesh.Vertices[2].Position.X, 7680, 1);
-        CHECK_NEAR(mesh.Vertices[0].Position.Y, 4544, 1);
-        CHECK_NEAR(mesh.Vertices[2].Position.Y, 4087, 1);
+        CHECK_NEAR(mesh.Vertices[0].Position.Y, 4089, 1);
+        CHECK_NEAR(mesh.Vertices[2].Position.Y, 4551, 1);
 
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 8.0f), scratch, mesh));
-        CHECK_NEAR(mesh.Vertices[0].Position.X, 7431, 1);
+        CHECK_NEAR(mesh.Vertices[0].Position.X, 7426, 1);
         CHECK_NEAR(mesh.Vertices[2].Position.X, 7656, 1);
 
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
-        CHECK_NEAR(mesh.Vertices[0].Position.X, 7341, 1);
-        CHECK_NEAR(mesh.Vertices[2].Position.X, 7562, 1);
+        CHECK_NEAR(mesh.Vertices[0].Position.X, 7334, 1);
+        CHECK_NEAR(mesh.Vertices[2].Position.X, 7565, 1);
     }
 
     void TestOutsideFrame()
@@ -522,6 +573,8 @@ int main()
 {
     TestSlotPool();
     TestTransform();
+    TestAxes();
+    TestTurnOnly();
     TestLighting();
     TestTextureCoordinates();
     TestSolidCulling();

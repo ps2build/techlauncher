@@ -60,6 +60,10 @@ namespace Ui
     // The cube turns by `Turns` about its vertical axis, and then tilts 8 degrees toward the viewer.
     [[nodiscard]] CubeBasis MakeBasis(const CubeShape& shape, const CubePose& pose);
 
+    // The axes of a model that turns by `Turns` about the vertical axis of the view and has no other rotation. The
+    // `Shift` is 0.
+    [[nodiscard]] CubeBasis MakeTurnBasis(const CubePose& pose);
+
     // The cosine of the angle between the normal of the floor and the line from the viewer through the screen point
     // (`x`, `y`), in pixels. The normal of the floor is the vertical axis of the cube after the tilt.
     [[nodiscard]] float FloorIncidenceCosine(const CubeShape& shape, const CubePose& pose, float x, float y);

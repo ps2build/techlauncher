@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <new>
 
 namespace Storage
 {
@@ -90,12 +91,13 @@ namespace Storage
         {
             const u64 perVertex = static_cast<u64>(model.ShapeCount) * POSITION_SIZE + NORMAL_SIZE + UV_SIZE + COLOUR_SIZE;
             if (perVertex * model.VertexCount > reader.Remaining()) return IcnResult::TOO_SHORT;
+            if (!model.Reserve(model.ShapeCount, model.VertexCount)) return IcnResult::NO_MEMORY;
 
             for (u32 v = 0; v < model.VertexCount; v++)
             {
                 for (u32 s = 0; s < model.ShapeCount; s++)
                 {
-                    IcnPosition& position = model.Positions[s][v];
+                    IcnPosition& position = model.Positions[static_cast<usize>(s) * model.VertexCount + v];
                     position.X = reader.ReadI16();
                     position.Y = reader.ReadI16();
                     position.Z = reader.ReadI16();
@@ -217,6 +219,27 @@ namespace Storage
         }
     }
 
+    bool IcnModel::Reserve(const u32 shapes, const u32 vertices)
+    {
+        const usize positions = static_cast<usize>(shapes) * vertices;
+
+        if (positions > PositionCapacity)
+        {
+            Positions.reset(new (std::nothrow) IcnPosition[positions]);
+            PositionCapacity = Positions ? positions : 0;
+        }
+
+        if (vertices > VertexCapacity)
+        {
+            Normals.reset(new (std::nothrow) IcnNormal[vertices]);
+            Uvs.reset(new (std::nothrow) IcnUv[vertices]);
+            Colours.reset(new (std::nothrow) IcnColour[vertices]);
+            VertexCapacity = Normals && Uvs && Colours ? vertices : 0;
+        }
+
+        return positions <= PositionCapacity && vertices <= VertexCapacity;
+    }
+
     IcnResult ParseIcn(const std::span<const u8> bytes, IcnModel& model, const std::span<u16> texture)
     {
         Reader reader(bytes);
@@ -248,6 +271,7 @@ namespace Storage
         case IcnResult::BAD_ANIMATION: return "the animation data is not valid";
         case IcnResult::BAD_TEXTURE: return "the texture data is not valid";
         case IcnResult::TEXTURE_BUFFER_TOO_SMALL: return "the texture buffer is too small";
+        case IcnResult::NO_MEMORY: return "not enough memory";
         }
 
         return "unknown";

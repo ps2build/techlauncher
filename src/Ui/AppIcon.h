@@ -20,7 +20,8 @@ namespace Ui
 
     // Draws the lit and animated icon of the folder of `program` in place of a cube with `shape` and `pose`. Returns false
     // if the icon is not ready, is not valid, or does not fit in the budget of the frame. Then the caller draws the cube.
-    // The pose must not be mirrored.
+    // An icon with more than 2048 vertices is drawn only if `isFocused` is true. The icon that has the focus can use
+    // more of the budget of the frame. The pose must not be mirrored.
     [[nodiscard]] bool DrawAppIcon(Gs::DrawList& list, const Storage::Path& program, const CubeShape& shape,
-                                   const CubePose& pose, float opacity);
+                                   const CubePose& pose, float opacity, bool isFocused);
 }

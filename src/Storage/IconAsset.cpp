@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <new>
 
 namespace Storage
 {
@@ -70,7 +71,7 @@ namespace Storage
             {
                 for (u32 v = 0; v < model.VertexCount; v++)
                 {
-                    const IcnPosition& position = model.Positions[s][v];
+                    const IcnPosition& position = model.PositionAt(s, v);
                     const float values[3] = {static_cast<float>(position.X), static_cast<float>(position.Y) * AXIS_SIGNS[1],
                                              static_cast<float>(position.Z)};
 
@@ -89,7 +90,7 @@ namespace Storage
             {
                 for (u32 v = 0; v < model.VertexCount; v++)
                 {
-                    const IcnPosition& position = model.Positions[s][v];
+                    const IcnPosition& position = model.PositionAt(s, v);
                     const float x = static_cast<float>(position.X) - bounds.Centre[0];
                     const float y = static_cast<float>(position.Y) * AXIS_SIGNS[1] - bounds.Centre[1];
                     const float z = static_cast<float>(position.Z) - bounds.Centre[2];
@@ -123,7 +124,7 @@ namespace Storage
             return left.Low != right.Low ? left.Low < right.Low : left.High < right.High;
         }
 
-        usize CollectEdges(const IcnModel& model, Edge (&edges)[ICN_MAX_VERTICES])
+        usize CollectEdges(const IcnModel& model, Edge* const edges)
         {
             usize count = 0;
 
@@ -131,8 +132,8 @@ namespace Storage
             {
                 for (u32 k = 0; k < 3; k++)
                 {
-                    const u64 from = PositionKey(model.Positions[0][v + k]);
-                    const u64 to = PositionKey(model.Positions[0][v + (k + 1) % 3]);
+                    const u64 from = PositionKey(model.PositionAt(0, v + k));
+                    const u64 to = PositionKey(model.PositionAt(0, v + (k + 1) % 3));
 
                     if (from == to) continue;
 
@@ -146,8 +147,10 @@ namespace Storage
         // True if each edge belongs to two triangles that go along it in opposite directions.
         bool IsClosedSolid(const IcnModel& model)
         {
-            static Edge edges[ICN_MAX_VERTICES];
+            const std::unique_ptr<Edge[]> edgeStorage(new (std::nothrow) Edge[model.VertexCount]);
+            if (!edgeStorage) return false;
 
+            Edge* const edges = edgeStorage.get();
             const usize count = CollectEdges(model, edges);
             std::sort(edges, edges + count, EdgeComesBefore);
 
@@ -177,7 +180,7 @@ namespace Storage
                 float corner[3][3];
                 for (u32 k = 0; k < 3; k++)
                 {
-                    const IcnPosition& position = model.Positions[0][v + k];
+                    const IcnPosition& position = model.PositionAt(0, v + k);
                     const float values[3] = {static_cast<float>(position.X), static_cast<float>(position.Y),
                                              static_cast<float>(position.Z)};
 
@@ -256,7 +259,7 @@ namespace Storage
             {
                 for (u32 v = 0; v < model.VertexCount; v++)
                 {
-                    const IcnPosition& position = model.Positions[s][v];
+                    const IcnPosition& position = model.PositionAt(s, v);
 
                     positions[s * model.VertexCount + v] = {position.X, position.Y, position.Z};
                 }
@@ -267,8 +270,8 @@ namespace Storage
                 normals[v] = {model.Normals[v].X, model.Normals[v].Y, model.Normals[v].Z};
             }
 
-            std::memcpy(out + layout.UvsAt, model.Uvs, sizeof(IcnUv) * model.VertexCount);
-            std::memcpy(out + layout.ColoursAt, model.Colours, sizeof(IcnColour) * model.VertexCount);
+            std::memcpy(out + layout.UvsAt, model.Uvs.get(), sizeof(IcnUv) * model.VertexCount);
+            std::memcpy(out + layout.ColoursAt, model.Colours.get(), sizeof(IcnColour) * model.VertexCount);
         }
 
         void WriteAnimation(const IcnModel& model, u8* const out, const Layout& layout)
@@ -290,6 +293,18 @@ namespace Storage
         {
             return at <= size && count <= (size - at) / elementSize;
         }
+    }
+
+    IconBytes IconBytes::Allocate(const usize size)
+    {
+        IconBytes bytes;
+        bytes._owner.reset(new (std::nothrow) u8[size + ICON_ASSET_ALIGNMENT - 1]);
+        if (!bytes._owner) return bytes;
+
+        const std::uintptr_t address = reinterpret_cast<std::uintptr_t>(bytes._owner.get());
+        bytes._data = bytes._owner.get() + (Aligned(address) - address);
+        bytes._size = size;
+        return bytes;
     }
 
     usize IconAssetSize(const IcnModel& model)

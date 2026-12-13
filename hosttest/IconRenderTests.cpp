@@ -172,7 +172,7 @@ namespace
     // The packed icon and the bytes that it points into. The bytes need 16 byte alignment.
     struct PackedIcon
     {
-        alignas(16) u8 Storage[Storage::ICON_ASSET_MAX_SIZE];
+        Storage::IconBytes Bytes;
         usize Size = 0;
         Storage::IconView View;
         Storage::IcnResult Parsed = Storage::IcnResult::OK;
@@ -191,9 +191,12 @@ namespace
 
         packed.Parsed = Storage::ParseIcn(std::span<const u8>(icn), model, texture);
         CHECK(packed.Parsed == Storage::IcnResult::OK);
-        CHECK(Storage::PackIconAsset(model, system, texture, std::span<u8>(packed.Storage, sizeof(packed.Storage)), packed.Size));
+        packed.Bytes = Storage::IconBytes::Allocate(Storage::IconAssetSize(model));
+        CHECK(static_cast<bool>(packed.Bytes));
+        CHECK(Storage::PackIconAsset(model, system, texture, packed.Bytes.Span(), packed.Size));
+        CHECK(packed.Size == packed.Bytes.Size());
 
-        packed.View = Storage::ViewIconAsset(std::span<const u8>(packed.Storage, packed.Size));
+        packed.View = Storage::ViewIconAsset(packed.Bytes.Span());
         CHECK(static_cast<bool>(packed.View));
     }
 
@@ -260,7 +263,7 @@ namespace
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
         CHECK(mesh.TriangleCount == 1 && mesh.Source[0] == 0);
 
-        const Gs::MeshVertex* const v = mesh.Vertices;
+        const Gs::MeshVertex* const v = mesh.Vertices.get();
         CHECK(v[0].Position.X == 7393 && v[0].Position.Y == 4604);
         CHECK(v[1].Position.X == 7967 && v[1].Position.Y == 4604);
         CHECK(v[2].Position.X == 7680 && v[2].Position.Y == 4021);
@@ -274,7 +277,7 @@ namespace
         Pack(TriangleSpec(), packed);
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
 
-        const Gs::MeshVertex* const v = mesh.Vertices;
+        const Gs::MeshVertex* const v = mesh.Vertices.get();
         CHECK_NEAR(v[0].Tint.R, 140, 1);
         CHECK_NEAR(v[0].Tint.G, 76, 1);
         CHECK_NEAR(v[0].Tint.B, 44, 1);
@@ -299,7 +302,7 @@ namespace
         Pack(TriangleSpec(), packed);
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
 
-        const Gs::MeshVertex* const v = mesh.Vertices;
+        const Gs::MeshVertex* const v = mesh.Vertices.get();
         CHECK(v[0].U == 0 && v[0].V == 0);
         CHECK(v[1].U == 2048 && v[1].V == 0);
         CHECK(v[2].U == 1024 && v[2].V == 2048);
@@ -456,17 +459,62 @@ namespace
         CHECK(mesh.TriangleCount == 0);
     }
 
+    // `triangles` small triangles side by side that do not touch.
+    IconSpec ManyTrianglesSpec(const u32 triangles)
+    {
+        IconSpec spec;
+        spec.Shapes.resize(1);
+
+        for (u32 t = 0; t < triangles; t++)
+        {
+            const i16 x = static_cast<i16>(-1000 + static_cast<i32>(t % 64) * 30);
+            const i16 y = static_cast<i16>(-1000 + static_cast<i32>(t / 64) * 30);
+
+            spec.Shapes[0].push_back({x, y, 0});
+            spec.Shapes[0].push_back({static_cast<i16>(x + 20), y, 0});
+            spec.Shapes[0].push_back({x, static_cast<i16>(y + 20), 0});
+        }
+
+        return spec;
+    }
+
+    void TestLargeIcon()
+    {
+        const u32 limit = Storage::ICN_MAX_VERTICES;
+
+        PackedIcon packed;
+        Pack(ManyTrianglesSpec(limit / 3), packed);
+
+        CHECK(packed.View.Header->VertexCount == limit);
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+        CHECK(mesh.TriangleCount == limit / 3 && scratch.Capacity >= limit && mesh.Capacity >= limit / 3);
+
+        PackedIcon small;
+        Pack(TriangleSpec(), small);
+        CHECK(Ui::BuildIconMesh(small.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+        CHECK(mesh.TriangleCount == 1 && scratch.Capacity >= limit);
+
+        Storage::IconAssetHeader header;
+        std::memcpy(&header, packed.Bytes.Data(), sizeof(header));
+        header.VertexCount = limit + 3;
+        std::memcpy(packed.Bytes.Data(), &header, sizeof(header));
+        CHECK(!Storage::ViewIconAsset(packed.Bytes.Span()));
+
+        const Bytes tooMany = MakeIcn(ManyTrianglesSpec(limit / 3 + 1));
+        CHECK(Storage::ParseIcn(std::span<const u8>(tooMany), model, texture) == Storage::IcnResult::TOO_MANY_VERTICES);
+    }
+
     void TestAssetValidation()
     {
         PackedIcon packed;
         Pack(TetrahedronSpec(false), packed);
 
         Storage::IconAssetHeader header;
-        std::memcpy(&header, packed.Storage, sizeof(header));
+        std::memcpy(&header, packed.Bytes.Data(), sizeof(header));
         header.Orientation = 2;
-        std::memcpy(packed.Storage, &header, sizeof(header));
+        std::memcpy(packed.Bytes.Data(), &header, sizeof(header));
 
-        CHECK(!Storage::ViewIconAsset(std::span<const u8>(packed.Storage, packed.Size)));
+        CHECK(!Storage::ViewIconAsset(packed.Bytes.Span()));
     }
 }
 
@@ -482,6 +530,7 @@ int main()
     TestAnimation();
     TestOutsideFrame();
     TestAssetValidation();
+    TestLargeIcon();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

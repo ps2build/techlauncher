@@ -76,13 +76,19 @@ namespace
         TraceBoot("display", Gs::ModeOf(id).Name.data());
     }
 
-    // The config file of a program on "host:" gives the mode, if no argument does. The read must come before the IOP
-    // reset, because the reset removes the "host:" device of a network loader. The picture is on screen before the read.
+    // The config file of a program on "host:" gives the picture position, and the mode if no argument does. The read
+    // must come before the IOP reset, because the reset removes the "host:" device of a network loader. The picture is
+    // on screen before the read.
     void ShowStoredMode(const char* const program)
     {
-        Gs::VideoModeId id = Gs::DEFAULT_VIDEO_MODE;
+        Storage::Settings stored;
 
-        if (!Storage::ReadStoredVideoMode(program, id) || id == Gs::ActiveModeId()) return;
+        if (!Storage::ReadStoredDisplay(program, stored)) return;
+
+        Gs::SetPicturePosition({stored.Position.X, stored.Position.Y});
+        if (stored.Video == Gs::ActiveModeId()) return;
+
+        const Gs::VideoModeId id = stored.Video;
 
         Gs::SwitchDisplay(*drawList, id);
         Motion::SetFieldRate(Gs::ModeOf(id).FieldsPerSecond);

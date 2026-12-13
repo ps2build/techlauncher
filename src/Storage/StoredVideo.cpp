@@ -9,7 +9,7 @@
 
 namespace Storage
 {
-    bool ReadStoredVideoMode(const char* const program, Gs::VideoModeId& id)
+    bool ReadStoredDisplay(const char* const program, Settings& settings)
     {
         if (program == nullptr || !IsHostProgram(program)) return false;
 
@@ -22,8 +22,9 @@ namespace Storage
 
         if (ReadTextFile(file.CStr(), buffer, MAX_CONFIG_BYTES, size, error) != ReadResult::OK) return false;
 
-        id = ParseConfigSettings({buffer, size}).Video;
-        Core::Log("Boot: Stored video mode %s", Gs::ModeOf(id).Name.data());
+        settings = ParseConfigSettings({buffer, size});
+        Core::Log("Boot: Stored video mode %s, picture position %d,%d", Gs::ModeOf(settings.Video).Name.data(),
+                  static_cast<int>(settings.Position.X), static_cast<int>(settings.Position.Y));
         return true;
     }
 }

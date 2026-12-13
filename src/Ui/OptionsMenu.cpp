@@ -10,6 +10,7 @@
 #include "Ui/Widgets.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace Ui
 {
@@ -79,19 +80,25 @@ namespace Ui
             return {PANEL_LEFT + shift + ROWS_INSET, y, PANEL_WIDTH - ROWS_INSET * 2, ROW_HEIGHT};
         }
 
-        // The row that has the centre of the pane: the text of this row has the colour for the solid pane. The value is
-        // `menu.Count` if the pane is between two rows.
+        // The row that the pane covers most: the text of this row has the colour for the solid pane.
         usize RowUnder(const OptionsMenu& menu, const Gs::Rect pane)
         {
             const i32 paneCentre = pane.Y + pane.Height / 2;
+            usize nearest = 0;
+            i32 nearestDistance = Gs::FRAME_HEIGHT;
 
             for (usize i = 0; i < menu.Count; i++)
             {
                 const Gs::Rect row = RowRect(menu, i);
-                if (paneCentre >= row.Y && paneCentre < row.Y + row.Height) return i;
+                const i32 distance = std::abs(row.Y + row.Height / 2 - paneCentre);
+
+                if (distance >= nearestDistance) continue;
+
+                nearest = i;
+                nearestDistance = distance;
             }
 
-            return menu.Count;
+            return nearest;
         }
 
         i32 StepOf(const Platform::PadState pad)

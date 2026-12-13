@@ -201,6 +201,25 @@ namespace Ui
             if (state.Current == Section::FILES) ShowRailFolder(state);
         }
 
+        // The result of the last operation, on Files and while no operation runs. Empty if the screen shows none.
+        Core::FixedString<48> ResultTextShown(const ShellState& state, const Storage::OperationProgress& operation)
+        {
+            Core::FixedString<48> text;
+            if (state.Current != Section::FILES || operation.IsActive) return text;
+
+            const Core::FixedString<48> reason = Storage::ReasonOfLastOperation();
+
+            text.Assign(ResultTextOf(Storage::ResultOfLastOperation(), reason.View()));
+            return text;
+        }
+
+        void UpdateReadout(ShellState& state)
+        {
+            const Storage::OperationProgress operation = Storage::ProgressOfOperation();
+
+            UpdateOperationReadout(state.Readout, operation, ResultTextShown(state, operation).View());
+        }
+
         void CoverHexChange(ShellState& state)
         {
             if (state.Files.Hex.IsOpen == state.WasHexOpen) return;
@@ -422,6 +441,7 @@ namespace Ui
         OpenRequestedMenu(state);
         CoverHexChange(state);
         UpdateContentDim(state.Dim, state.Help.IsOpen || state.Confirm.IsOpen || state.Entry.IsOpen);
+        UpdateReadout(state);
     }
 
     void DrawShell(Gs::DrawList& list, const ShellState& state, const Fonts& fonts)
@@ -454,12 +474,8 @@ namespace Ui
         const bool isActivityHidden = operation.IsActive || IsLaunchNoticeShown(state.Notice);
         DrawButtonStrip(list, StripOf(state), isActivityHidden ? "" : ActivityText().View(), fonts);
         DrawLaunchNotice(list, state.Notice, fonts);
-        DrawOperationReadout(list, operation, fonts);
-        if (state.Current == Section::FILES && !operation.IsActive)
-        {
-            const Core::FixedString<48> reason = Storage::ReasonOfLastOperation();
-            DrawOperationResult(list, Storage::ResultOfLastOperation(), reason.View(), fonts);
-        }
+        DrawOperationReadout(list, state.Readout, operation, fonts);
+        DrawOperationResult(list, state.Readout, ResultTextShown(state, operation).View(), fonts);
         DrawOverlay(list);
         DrawVeil(list, state.Fade);
     }

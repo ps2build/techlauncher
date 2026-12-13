@@ -15,6 +15,7 @@
 #include "Ui/HelpOverlay.h"
 #include "Ui/HomeScreen.h"
 #include "Ui/LaunchNotice.h"
+#include "Ui/OperationReadout.h"
 #include "Ui/OptionsMenu.h"
 #include "Ui/TextEntry.h"
 #include "Ui/SettingsScreen.h"
@@ -103,6 +104,9 @@ namespace Ui
 
         // The notice that a program did not open.
         LaunchNotice Notice;
+
+        // The fades of the progress text and of the result text of a file operation.
+        OperationReadoutState Readout;
 
         // The program to start now. Empty if there is none. The caller starts it and then calls `ResumeShell`.
         Storage::Path Launch;

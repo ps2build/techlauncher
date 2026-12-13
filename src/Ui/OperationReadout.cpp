@@ -22,25 +22,6 @@ namespace Ui
         // The text and the hints at the left end of the strip must not meet. The text has this width at most.
         constexpr i32 TEXT_MAX_WIDTH = 250;
 
-        // The bar fill follows the percent in steps. The text comes in when an operation starts.
-        Motion::Tween<1> fill;
-        Motion::Tween<1> shown;
-        Motion::Tween<1> resultShown;
-        bool wasActive = false;
-
-        void FollowOperation(const u8 percent)
-        {
-            if (!wasActive)
-            {
-                Motion::Settle(fill, Motion::Values<1>{0.0f});
-                Motion::Settle(shown, Motion::Values<1>{0.0f});
-                Motion::Start(shown, Motion::Token::NOTICE_IN, Motion::Values<1>{1.0f});
-                wasActive = true;
-            }
-
-            Motion::Start(fill, Motion::Token::PROGRESS_FILL, Motion::Values<1>{static_cast<float>(percent) / 100.0f});
-        }
-
         const char* VerbOf(const Storage::OperationKind kind)
         {
             if (kind == Storage::OperationKind::COPY) return "Copying ";
@@ -75,30 +56,55 @@ namespace Ui
         }
     }
 
-    void DrawOperationResult(Gs::DrawList& list, const Storage::OperationResult result, const std::string_view reason,
-                             const Fonts& fonts)
+    std::string_view ResultTextOf(const Storage::OperationResult result, const std::string_view reason)
     {
-        const bool isKept = result == Storage::OperationResult::TEMPORARY_KEPT;
-        const std::string_view text = isKept ? "Temp file kept" : reason;
-
-        if (text.empty())
-        {
-            Motion::Settle(resultShown, Motion::Values<1>{0.0f});
-            return;
-        }
-
-        Motion::Start(resultShown, Motion::Token::NOTICE_IN, Motion::Values<1>{1.0f});
-        DrawTextRight(list, fonts.Detail, Layout::SAFE_RIGHT, Layout::STRIP_CENTRE, text,
-                      Faded(Palette::TEXT, Motion::ValueOf(resultShown)[0]));
+        return result == Storage::OperationResult::TEMPORARY_KEPT ? "Temp file kept" : reason;
     }
 
-    void DrawOperationReadout(Gs::DrawList& list, const Storage::OperationProgress& progress, const Fonts& fonts)
+    void UpdateOperationReadout(OperationReadoutState& state, const Storage::OperationProgress& progress,
+                                const std::string_view resultText)
     {
+        if (!resultText.empty())
+        {
+            Motion::Start(state.ResultShown, Motion::Token::NOTICE_IN, Motion::Values<1>{1.0f});
+        }
+        else
+        {
+            Motion::Settle(state.ResultShown, Motion::Values<1>{0.0f});
+        }
+
         if (!progress.IsActive)
         {
-            wasActive = false;
+            state.WasActive = false;
             return;
         }
+
+        if (!state.WasActive)
+        {
+            Motion::Settle(state.Fill, Motion::Values<1>{0.0f});
+            Motion::Settle(state.Shown, Motion::Values<1>{0.0f});
+            Motion::Start(state.Shown, Motion::Token::NOTICE_IN, Motion::Values<1>{1.0f});
+            state.WasActive = true;
+        }
+
+        const float percent = static_cast<float>(Storage::PercentOf(progress.BytesDone, progress.BytesTotal));
+
+        Motion::Start(state.Fill, Motion::Token::PROGRESS_FILL, Motion::Values<1>{percent / 100.0f});
+    }
+
+    void DrawOperationResult(Gs::DrawList& list, const OperationReadoutState& state, const std::string_view text,
+                             const Fonts& fonts)
+    {
+        if (text.empty()) return;
+
+        DrawTextRight(list, fonts.Detail, Layout::SAFE_RIGHT, Layout::STRIP_CENTRE, text,
+                      Faded(Palette::TEXT, Motion::ValueOf(state.ResultShown)[0]));
+    }
+
+    void DrawOperationReadout(Gs::DrawList& list, const OperationReadoutState& state,
+                              const Storage::OperationProgress& progress, const Fonts& fonts)
+    {
+        if (!progress.IsActive) return;
 
         const u8 percent = Storage::PercentOf(progress.BytesDone, progress.BytesTotal);
         char percentText[8];
@@ -107,13 +113,10 @@ namespace Ui
         const i32 percentWidth = Gs::MeasureText(*fonts.Detail.Data, "100%");
         const Gs::Rect bar = {Layout::SAFE_RIGHT - percentWidth - GAP - BAR_WIDTH,
                               Layout::STRIP_CENTRE - BAR_HEIGHT / 2, BAR_WIDTH, BAR_HEIGHT};
-
-        FollowOperation(percent);
-
-        const Gs::Color text = Faded(Palette::TEXT, Motion::ValueOf(shown)[0]);
+        const Gs::Color text = Faded(Palette::TEXT, Motion::ValueOf(state.Shown)[0]);
 
         DrawTextRight(list, fonts.Detail, Layout::SAFE_RIGHT, Layout::STRIP_CENTRE, percentText, text);
-        DrawProgressBar(list, bar, Motion::ValueOf(fill)[0]);
+        DrawProgressBar(list, bar, Motion::ValueOf(state.Fill)[0]);
         DrawLabel(list, progress, bar.X - GAP, text, fonts);
     }
 }

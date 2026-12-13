@@ -30,7 +30,7 @@ namespace Ui
 
         constexpr HelpRow SETTINGS_ROWS[] = {
             {"Up / Down", "Move"},
-            {"Cross", "Open group, apply video mode"},
+            {"Cross", "Open group / Apply"},
             {"Left / Right", "Change value"},
             {"Triangle", "Reset value"},
             {"Circle", "Back"},

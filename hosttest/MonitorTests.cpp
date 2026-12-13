@@ -285,6 +285,7 @@ namespace
         CHECK(monitor_classify_card_status(-MONITOR_ERROR_NO_DEVICE_ADDRESS) == MONITOR_PROBE_MISSING);
         CHECK(monitor_classify_card_status(-MONITOR_ERROR_NO_DEVICE) == MONITOR_PROBE_MISSING);
         CHECK(monitor_classify_card_status(-MONITOR_ERROR_NO_FORMAT) == MONITOR_PROBE_MISSING);
+        CHECK(monitor_classify_card_status(-MONITOR_ERROR_NO_CARD) == MONITOR_PROBE_MISSING);
 
         // -24 is "no free handle". It says nothing about the card.
         CHECK(monitor_classify_card_status(-24) == MONITOR_PROBE_UNKNOWN);

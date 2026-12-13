@@ -35,6 +35,9 @@ namespace Storage
     // Removes the pin with this file. Returns false if there is no such pin.
     bool RemovePin(std::string_view file);
 
+    // Removes each pin whose file is `folder` or is below it. Returns the number of pins that it removed.
+    usize RemovePinsInside(std::string_view folder);
+
     // Moves the pin at `from` to `to`, and the pins between them by one place. Returns false if a place is not valid or
     // the places are the same.
     bool MovePin(usize from, usize to);

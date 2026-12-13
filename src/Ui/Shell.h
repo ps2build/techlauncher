@@ -53,6 +53,9 @@ namespace Ui
         // The dark layer over the area between the bands while an overlay is open.
         ContentDim Dim;
 
+        // True if the hex view was open in the last loop. A change covers the content area.
+        bool WasHexOpen = false;
+
         // The black layer over the whole frame.
         Veil Fade;
 

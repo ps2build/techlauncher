@@ -197,7 +197,16 @@ namespace Ui
             if (state.Current == sectionBefore) return;
 
             RestartMarquees(state);
+            CoverContent(state.Dim);
             if (state.Current == Section::FILES) ShowRailFolder(state);
+        }
+
+        void CoverHexChange(ShellState& state)
+        {
+            if (state.Files.Hex.IsOpen == state.WasHexOpen) return;
+
+            state.WasHexOpen = state.Files.Hex.IsOpen;
+            CoverContent(state.Dim);
         }
 
         void SyncDeviceSection(ShellState& state)
@@ -410,6 +419,7 @@ namespace Ui
         UpdateCurrentSection(state, screenInput);
         ScheduleLaunch(state);
         OpenRequestedMenu(state);
+        CoverHexChange(state);
         UpdateContentDim(state.Dim, state.Help.IsOpen || state.Confirm.IsOpen || state.Entry.IsOpen);
     }
 

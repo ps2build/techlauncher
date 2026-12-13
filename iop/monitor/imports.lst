@@ -26,6 +26,12 @@ I_CreateThread
 I_StartThread
 I_DelayThread
 I_GetSystemTime
+I_SleepThread
+I_WakeupThread
+I_iWakeupThread
+I_SetAlarm
+I_CancelAlarm
+I_USec2SysClock
 I_ExitDeleteThread
 I_GetThreadId
 thbase_IMPORTS_end

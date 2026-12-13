@@ -97,6 +97,9 @@ static uint32_t table_sequence = 0;
 
 static volatile int usb_connected = 0;
 
+static volatile int card_poll_thread_id = 0;
+static volatile int is_card_poll_woken = 0;
+
 static uint32_t now_ticks(void)
 {
     iop_sys_clock_t clock;
@@ -265,11 +268,37 @@ static void answer_refresh(const uint32_t port, const int is_present)
     publish_device(port);
 }
 
-static void card_poll_thread(void* const argument)
+static unsigned int wake_thread_alarm(void* const thread)
+{
+    iWakeupThread((int)thread);
+    return 0;
+}
+
+// Returns 1 if the time of one tick ended. Returns 0 if a request woke the thread. A wake-up that arrives while the
+// thread runs stays counted, thus the thread does not sleep after it.
+static int sleep_until_tick_or_request(void)
+{
+    iop_sys_clock_t interval;
+    USec2SysClock(POLL_MICROSECONDS, &interval);
+
+    const int thread = card_poll_thread_id;
+    SetAlarm(&interval, wake_thread_alarm, (void*)thread);
+    SleepThread();
+    CancelAlarm(wake_thread_alarm, (void*)thread);
+
+    const int is_request = is_card_poll_woken;
+    is_card_poll_woken = 0;
+
+    return !is_request;
+}
+
+static void card_poll_thread_main(void* const argument)
 {
     (void)argument;
 
-    for (uint32_t tick = 0;; tick++)
+    card_poll_thread_id = GetThreadId();
+
+    for (uint32_t tick = 0;;)
     {
         for (uint32_t port = 0; port < 2; port++)
         {
@@ -285,7 +314,7 @@ static void card_poll_thread(void* const argument)
             if (is_requested) answer_refresh(port, is_present);
         }
 
-        DelayThread(POLL_MICROSECONDS);
+        tick += sleep_until_tick_or_request();
     }
 }
 
@@ -486,6 +515,9 @@ static void request_refresh(const uint32_t device, const uint32_t token)
     if (device >= MONITOR_DEVICE_USB) return;
 
     monitor_size_accept(&devices[device].size, token, now_ms());
+
+    is_card_poll_woken = 1;
+    if (card_poll_thread_id > 0) WakeupThread(card_poll_thread_id);
 }
 
 static void* serve(const int command, void* const data, const int size)
@@ -584,7 +616,7 @@ int _start(const int argc, char* argv[])
     bdm_RegisterCallback(usb_callback);
 
     const int isStarted = start_thread(rpc_thread, &card_server) && start_thread(rpc_thread, &usb_server) &&
-                          start_thread(card_poll_thread, NULL) && start_thread(usb_poll_thread, NULL);
+                          start_thread(card_poll_thread_main, NULL) && start_thread(usb_poll_thread, NULL);
     if (!isStarted) return MODULE_NO_RESIDENT_END;
 
     printf("launcher_monitor: started\n");

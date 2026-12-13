@@ -474,7 +474,8 @@ namespace Ui
 
         const Storage::OperationProgress operation = Storage::ProgressOfOperation();
         const bool isActivityHidden = operation.IsActive || IsLaunchNoticeShown(state.Notice);
-        DrawButtonStrip(list, StripOf(state), isActivityHidden ? "" : ActivityText().View(), fonts);
+        DrawButtonStrip(list, StripOf(state), isActivityHidden ? "" : ActivityText().View(),
+                        MeasureOperationReadout(operation, fonts), fonts);
         DrawLaunchNotice(list, state.Notice, fonts);
         DrawOperationReadout(list, state.Readout, operation, fonts);
         DrawOperationResult(list, state.Readout, ResultTextShown(state, operation).View(), fonts);

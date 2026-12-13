@@ -366,12 +366,18 @@ namespace Ui
         list.FillRect({x, y, width, UNDERLINE_HEIGHT}, Palette::FOCUS);
     }
 
+    i32 MeasureBadge(const Gs::LoadedFont& font, const std::string_view text, const BadgeShape shape)
+    {
+        const i32 inset = BORDER + BADGE_PADDING_X;
+
+        return std::max(Gs::MeasureText(*font.Data, text) + inset * 2, shape.MinWidth);
+    }
+
     i32 DrawBadge(Gs::DrawList& list, const Gs::LoadedFont& font, const i32 x, const i32 centreY,
                   const std::string_view text, const Gs::Color color, const BadgeShape shape)
     {
         const i32 textWidth = Gs::MeasureText(*font.Data, text);
-        const i32 inset = BORDER + BADGE_PADDING_X;
-        const i32 width = std::max(textWidth + inset * 2, shape.MinWidth);
+        const i32 width = MeasureBadge(font, text, shape);
         const i32 height = font.Data->LineHeight + (BORDER + shape.PaddingY) * 2;
 
         DrawRoundedFrame(list, {x, centreY - height / 2, width, height}, color);

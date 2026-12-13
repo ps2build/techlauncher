@@ -78,7 +78,7 @@ namespace Storage
             bool isClosed = true;
 
             if (input >= 0) close(input);
-            if (output >= 0) isClosed = close(output) == 0;
+            if (output >= 0) isClosed = IsCloseSuccessful(close(output));
 
             input = -1;
             output = -1;

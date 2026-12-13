@@ -99,6 +99,10 @@ namespace Storage
     // The progress from 0 to 100. The result is 0 if `total` is 0.
     [[nodiscard]] u8 PercentOf(u64 done, u64 total);
 
+    // True if a close of a file worked. The memory card driver returns a positive number from a close that worked, thus
+    // only a negative `result` is an error.
+    [[nodiscard]] bool IsCloseSuccessful(i32 result);
+
     // True if the device has room for `needed` bytes, or if the device cannot tell.
     [[nodiscard]] bool HasRoom(u64 needed, bool isFreeKnown, u64 free);
 

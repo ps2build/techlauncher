@@ -2,6 +2,7 @@
 
 #include "Core/FixedString.h"
 #include "Core/Log.h"
+#include "Storage/FileTree.h"
 #include "Storage/Path.h"
 #include "Storage/TransferRules.h"
 
@@ -67,7 +68,7 @@ namespace Storage
         {
             ReportTransfer(transfer, path);
 
-            if (!RemoveFileEntry(path.CStr()))
+            if (!RemoveFileEntry(path.CStr()) && PathExists(path))
             {
                 Core::Log("Storage: Failed to remove %s", path.CStr());
                 return TreeResult::FAILED;

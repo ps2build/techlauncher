@@ -113,6 +113,11 @@ namespace Storage
         return static_cast<u8>(done * 100 / total);
     }
 
+    bool IsCloseSuccessful(const i32 result)
+    {
+        return result >= 0;
+    }
+
     bool HasRoom(const u64 needed, const bool isFreeKnown, const u64 free)
     {
         return !isFreeKnown || needed <= free;

@@ -5,6 +5,7 @@
 #include "Storage/CopyResume.h"
 #include "Storage/HexWindow.h"
 #include "Storage/ItemList.h"
+#include "Storage/OperationPlan.h"
 #include "Storage/Path.h"
 #include "Storage/ReplaceFlow.h"
 #include "Storage/SettingsMerge.h"
@@ -19,6 +20,7 @@
 #include "Ui/HexViewText.h"
 #include "Ui/KeyGrid.h"
 #include "Ui/MarkSet.h"
+#include "Ui/StripFit.h"
 
 #include <cstdio>
 #include <cstring>
@@ -81,6 +83,57 @@ namespace
         CHECK(Storage::ReplaceRoomNeeded(0, 50) == 0);
         CHECK(Storage::HasRoom(Storage::ReplaceRoomNeeded(1000000, 100000), true, 1900000));
         CHECK(!Storage::HasRoom(Storage::ReplaceRoomNeeded(1000000, 100000), true, 1500000));
+    }
+
+    void TestClose()
+    {
+        CHECK(Storage::IsCloseSuccessful(0));
+        CHECK(Storage::IsCloseSuccessful(2));
+        CHECK(Storage::IsCloseSuccessful(256));
+        CHECK(!Storage::IsCloseSuccessful(-1));
+        CHECK(!Storage::IsCloseSuccessful(-5));
+    }
+
+    void TestResetPlan()
+    {
+        static Storage::OperationPlan plan;
+
+        plan.Verdicts[0] = Storage::Verdict::EXISTS;
+        plan.Verdicts[Storage::MAX_ITEMS - 1] = Storage::Verdict::NOT_A_FILE;
+        plan.Replaces[5] = true;
+        plan.Stats[7].Bytes = 99;
+        plan.Stats[Storage::MAX_ITEMS - 1].Files = 3;
+        plan.TotalBytes = 10;
+        plan.RoomBytes = 20;
+        plan.Skipped = 2;
+
+        Storage::ResetPlan(plan);
+
+        bool isReset = true;
+        for (usize i = 0; i < Storage::MAX_ITEMS; i++)
+        {
+            isReset = isReset && plan.Verdicts[i] == Storage::Verdict::OK && !plan.Replaces[i] &&
+                      plan.Stats[i].Bytes == 0 && plan.Stats[i].Files == 0;
+        }
+
+        CHECK(isReset);
+        CHECK(plan.TotalBytes == 0 && plan.RoomBytes == 0 && plan.Skipped == 0);
+    }
+
+    void TestStripFit()
+    {
+        const i32 widths[] = {80, 100, 80, 60};
+
+        CHECK(Ui::CountFittingItems(widths, 18, 1000) == 4);
+        CHECK(Ui::CountFittingItems(widths, 18, 80 + 18 + 100 + 18 + 80 + 18 + 60) == 4);
+        CHECK(Ui::CountFittingItems(widths, 18, 80 + 18 + 100 + 18 + 80 + 18 + 59) == 3);
+        CHECK(Ui::CountFittingItems(widths, 18, 80 + 18 + 100) == 2);
+        CHECK(Ui::CountFittingItems(widths, 18, 80 + 18 + 99) == 1);
+        CHECK(Ui::CountFittingItems(widths, 18, 80) == 1);
+        CHECK(Ui::CountFittingItems(widths, 18, 79) == 0);
+        CHECK(Ui::CountFittingItems(widths, 18, 0) == 0);
+        CHECK(Ui::CountFittingItems(widths, 18, -5) == 0);
+        CHECK(Ui::CountFittingItems({}, 18, 100) == 0);
     }
 
     void TestPaths()
@@ -900,6 +953,9 @@ int main()
 {
     TestPercent();
     TestRoom();
+    TestClose();
+    TestStripFit();
+    TestResetPlan();
     TestPaths();
     TestVerdicts();
     TestSourceRules();

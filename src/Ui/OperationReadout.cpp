@@ -19,8 +19,17 @@ namespace Ui
         constexpr i32 BAR_HEIGHT = 6;
         constexpr i32 GAP = 10;
 
-        // The text and the hints at the left end of the strip must not meet. The text has this width at most.
-        constexpr i32 TEXT_MAX_WIDTH = 250;
+        // The text has this width at most. The name gives up width first.
+        constexpr i32 TEXT_MAX_WIDTH = 330;
+
+        struct Label
+        {
+            std::string_view Verb;
+            char Suffix[48] = "";
+            i32 VerbWidth = 0;
+            i32 SuffixWidth = 0;
+            i32 NameWidth = 0;
+        };
 
         const char* VerbOf(const Storage::OperationKind kind)
         {
@@ -31,34 +40,55 @@ namespace Ui
             return kind == Storage::OperationKind::MAKE_FOLDER ? "Making " : "Deleting ";
         }
 
-        // Draws "Verb NAME to DEVICE". The name gives up width first.
-        void DrawLabel(Gs::DrawList& list, const Storage::OperationProgress& progress, const i32 right,
-                      const Gs::Color text, const Fonts& fonts)
+        // The label is "Verb NAME to DEVICE".
+        Label MeasureLabel(const Storage::OperationProgress& progress, const Fonts& fonts)
         {
             const Gs::Font& font = *fonts.Detail.Data;
             const bool isTransfer = progress.Kind == Storage::OperationKind::COPY || progress.Kind == Storage::OperationKind::MOVE;
-            const bool hasTarget = progress.HasDevice && isTransfer;
 
-            char suffix[48] = "";
-            if (hasTarget) std::snprintf(suffix, sizeof(suffix), " to %s", Storage::Describe(progress.Device).Label);
+            Label label;
+            label.Verb = VerbOf(progress.Kind);
+            if (progress.HasDevice && isTransfer)
+            {
+                std::snprintf(label.Suffix, sizeof(label.Suffix), " to %s", Storage::Describe(progress.Device).Label);
+            }
 
-            const std::string_view verb = VerbOf(progress.Kind);
-            const i32 suffixWidth = Gs::MeasureText(font, suffix);
-            const i32 nameWidth = std::min(Gs::MeasureText(font, progress.Name.View()),
-                                           std::max(0, TEXT_MAX_WIDTH - Gs::MeasureText(font, verb) - suffixWidth));
+            label.VerbWidth = Gs::MeasureText(font, label.Verb);
+            label.SuffixWidth = Gs::MeasureText(font, label.Suffix);
+            label.NameWidth = std::min(Gs::MeasureText(font, progress.Name.View()),
+                                       std::max(0, TEXT_MAX_WIDTH - label.VerbWidth - label.SuffixWidth));
+            return label;
+        }
 
-            DrawTextRight(list, fonts.Detail, right, Layout::STRIP_CENTRE, suffix, text);
+        i32 PercentWidth(const Fonts& fonts)
+        {
+            return Gs::MeasureText(*fonts.Detail.Data, "100%");
+        }
 
-            const i32 nameX = right - suffixWidth - nameWidth;
-            DrawTextFitted(list, fonts.Detail, nameX, Layout::STRIP_CENTRE, nameWidth, progress.Name.View(),
+        void DrawLabel(Gs::DrawList& list, const Storage::OperationProgress& progress, const Label& label,
+                       const i32 right, const Gs::Color text, const Fonts& fonts)
+        {
+            DrawTextRight(list, fonts.Detail, right, Layout::STRIP_CENTRE, label.Suffix, text);
+
+            const i32 nameX = right - label.SuffixWidth - label.NameWidth;
+            DrawTextFitted(list, fonts.Detail, nameX, Layout::STRIP_CENTRE, label.NameWidth, progress.Name.View(),
                            text);
-            DrawTextRight(list, fonts.Detail, nameX, Layout::STRIP_CENTRE, verb, text);
+            DrawTextRight(list, fonts.Detail, nameX, Layout::STRIP_CENTRE, label.Verb, text);
         }
     }
 
     std::string_view ResultTextOf(const Storage::OperationResult result, const std::string_view reason)
     {
         return result == Storage::OperationResult::TEMPORARY_KEPT ? "Temp file kept" : reason;
+    }
+
+    i32 MeasureOperationReadout(const Storage::OperationProgress& progress, const Fonts& fonts)
+    {
+        if (!progress.IsActive) return 0;
+
+        const Label label = MeasureLabel(progress, fonts);
+
+        return label.VerbWidth + label.NameWidth + label.SuffixWidth + GAP + BAR_WIDTH + GAP + PercentWidth(fonts);
     }
 
     void UpdateOperationReadout(OperationReadoutState& state, const Storage::OperationProgress& progress,
@@ -110,13 +140,12 @@ namespace Ui
         char percentText[8];
         std::snprintf(percentText, sizeof(percentText), "%u%%", static_cast<unsigned>(percent));
 
-        const i32 percentWidth = Gs::MeasureText(*fonts.Detail.Data, "100%");
-        const Gs::Rect bar = {Layout::SAFE_RIGHT - percentWidth - GAP - BAR_WIDTH,
+        const Gs::Rect bar = {Layout::SAFE_RIGHT - PercentWidth(fonts) - GAP - BAR_WIDTH,
                               Layout::STRIP_CENTRE - BAR_HEIGHT / 2, BAR_WIDTH, BAR_HEIGHT};
         const Gs::Color text = Faded(Palette::TEXT, Motion::ValueOf(state.Shown)[0]);
 
         DrawTextRight(list, fonts.Detail, Layout::SAFE_RIGHT, Layout::STRIP_CENTRE, percentText, text);
         DrawProgressBar(list, bar, Motion::ValueOf(state.Fill)[0]);
-        DrawLabel(list, progress, bar.X - GAP, text, fonts);
+        DrawLabel(list, progress, MeasureLabel(progress, fonts), bar.X - GAP, text, fonts);
     }
 }

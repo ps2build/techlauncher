@@ -33,6 +33,9 @@ namespace Ui
     void UpdateOperationReadout(OperationReadoutState& state, const Storage::OperationProgress& progress,
                                 std::string_view resultText);
 
+    // The width of the readout while an operation is active. It is 0 if no operation is active.
+    [[nodiscard]] i32 MeasureOperationReadout(const Storage::OperationProgress& progress, const Fonts& fonts);
+
     // The right end of the button strip while the worker copies, moves or removes files: the text, a bar and the
     // percent. Draws nothing if no operation is active.
     void DrawOperationReadout(Gs::DrawList& list, const OperationReadoutState& state,

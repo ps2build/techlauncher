@@ -135,9 +135,10 @@ static uint32_t operation_age_ms(const struct server* const server)
 
 // region Table
 
-static void send_table(void)
+// Returns 1 if the table went into the SIF queue.
+static int send_table(void)
 {
-    if (table_destination == 0) return;
+    if (table_destination == 0) return 0;
 
     SifDmaTransfer_t transfer;
     transfer.src = &table_image;
@@ -150,9 +151,11 @@ static void send_table(void)
     const int id = sceSifSetDma(&transfer, 1);
     CpuResumeIntr(old_state);
 
-    if (id == 0) return;
+    if (id == 0) return 0;
 
     for (uint32_t waits = 0; waits < 200 && sceSifDmaStat(id) >= 0; waits++) DelayThread(100);
+
+    return 1;
 }
 
 static void fill_slot(const uint32_t index)
@@ -168,7 +171,7 @@ static void fill_slot(const uint32_t index)
     slot->size_token = device->size.token;
 }
 
-static void publish_device(const uint32_t index)
+static int publish_device(const uint32_t index)
 {
     WaitSema(table_lock);
 
@@ -176,9 +179,11 @@ static void publish_device(const uint32_t index)
     table_sequence++;
     table_image.sequence_head = table_sequence;
     table_image.sequence_tail = table_sequence;
-    send_table();
+    const int is_queued = send_table();
 
     SignalSema(table_lock);
+
+    return is_queued;
 }
 
 static void bind_table(const uint32_t destination)
@@ -259,9 +264,8 @@ static void answer_refresh(const uint32_t port, const int is_present)
     if (is_query)
     {
         monitor_size_start(&device->size);
-        publish_device(port);
 
-        device->free_kib = card_space_read(port);
+        if (publish_device(port)) device->free_kib = card_space_read(port);
     }
 
     monitor_size_finish(&device->size);
@@ -282,7 +286,12 @@ static int sleep_until_tick_or_request(void)
     USec2SysClock(POLL_MICROSECONDS, &interval);
 
     const int thread = card_poll_thread_id;
-    SetAlarm(&interval, wake_thread_alarm, (void*)thread);
+    if (SetAlarm(&interval, wake_thread_alarm, (void*)thread) < 0)
+    {
+        DelayThread(POLL_MICROSECONDS);
+        return 1;
+    }
+
     SleepThread();
     CancelAlarm(wake_thread_alarm, (void*)thread);
 

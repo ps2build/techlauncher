@@ -5,6 +5,8 @@
 #include "Core/Log.h"
 
 #include "Platform/Broker.h"
+#include "Platform/BootTimeline.h"
+#include "Platform/Deadline.h"
 
 #include "Platform/Iop.h"
 #include "Platform/Lock.h"
@@ -249,9 +251,15 @@ namespace Storage
             SizeWait wait;
             wait.Token = token;
 
-            for (u32 waited = 0;; waited += SIZE_POLL_MILLISECONDS)
+            Platform::BootTimeline clock;
+            clock.Start(Platform::ReadCycleCount());
+
+            for (;;)
             {
-                const SizeWaitResult result = StepSizeWait(wait, ReadSlot(id), waited);
+                clock.Advance(Platform::ReadCycleCount());
+
+                const u32 waitedMs = static_cast<u32>(clock.ElapsedMilliseconds());
+                const SizeWaitResult result = StepSizeWait(wait, ReadSlot(id), waitedMs);
                 if (result == SizeWaitResult::DONE) return;
 
                 if (result != SizeWaitResult::WAITING)

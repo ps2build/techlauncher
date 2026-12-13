@@ -47,9 +47,11 @@ targets:
       - pad
       - patches
       - elf-loader2
+      - poweroff
     embed_irx:
       - iomanx
       - mmceman
+      - poweroff
       - usbd
       - bdm
       - bdmfs_fatfs

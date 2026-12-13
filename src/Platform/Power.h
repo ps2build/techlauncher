@@ -2,7 +2,12 @@
 
 namespace Platform
 {
-    // Asks the CD/DVD controller to switch the console off. Returns false if the controller did not accept the command.
-    // Call it on the worker thread, after the CD/DVD library has started.
-    [[nodiscard]] bool PowerOffConsole();
+    using PowerButtonHandler = void (*)();
+
+    // Starts the power service of the IOP. The service calls `onButton` on its own thread when the power button of the
+    // console is pressed. Call it on the worker thread, after `LoadPowerModule`.
+    void StartPowerService(PowerButtonHandler onButton);
+
+    // Switches the network adapter and then the console off. Returns only if the console stayed on.
+    void PowerOffConsole();
 } // namespace Platform

@@ -1,15 +1,36 @@
 #include "Platform/Power.h"
 
-#include "Core/Types.h"
+#include "Core/Log.h"
 
-#include <libcdvd.h>
+#include <libpwroff.h>
 
 namespace Platform
 {
-    bool PowerOffConsole()
+    namespace
     {
-        u32 result = 0;
+        PowerButtonHandler buttonHandler = nullptr;
 
-        return sceCdPowerOff(&result) != 0;
+        void OnPowerButton(void*)
+        {
+            if (buttonHandler != nullptr) buttonHandler();
+        }
+    }
+
+    void StartPowerService(const PowerButtonHandler onButton)
+    {
+        buttonHandler = onButton;
+
+        if (poweroffInit() < 0)
+        {
+            Core::Log("Power: Failed to start the power service");
+            return;
+        }
+
+        poweroffSetCallback(OnPowerButton, nullptr);
+    }
+
+    void PowerOffConsole()
+    {
+        poweroffShutdown();
     }
 } // namespace Platform

@@ -17,6 +17,7 @@
 #include "iomanx_irx.h"
 #include "mmceman_irx.h"
 #include "monitor_irx.h"
+#include "poweroff_irx.h"
 #include "usbd_irx.h"
 #include "usbmass_bd_irx.h"
 
@@ -116,6 +117,11 @@ namespace Platform
     void LoadMemoryCardModules()
     {
         LoadRomModule("rom0:MCMAN");
+    }
+
+    void LoadPowerModule()
+    {
+        LoadEmbeddedModule("poweroff", poweroff_irx, size_poweroff_irx);
     }
 
     void LoadFileManagerModule()

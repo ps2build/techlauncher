@@ -14,6 +14,9 @@ namespace Platform
     [[nodiscard]] bool LoadControllerModules();
 
     void LoadMemoryCardModules();
+    // The power service switches the network adapter off before the console, and reports the power button.
+    void LoadPowerModule();
+
     // iomanX loads before the USB and MMCE drivers. With it, the ROM ioman gives every device in its own entry layout.
     void LoadFileManagerModule();
 

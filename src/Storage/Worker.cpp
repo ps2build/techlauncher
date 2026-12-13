@@ -4,6 +4,7 @@
 #include "Platform/Clock.h"
 #include "Platform/Event.h"
 #include "Platform/Iop.h"
+#include "Platform/Power.h"
 #include "Platform/Thread.h"
 
 #include "Storage/AppCacheStore.h"
@@ -42,6 +43,9 @@ namespace Storage
         void LoadDeviceModules()
         {
             if (isBooted) return;
+
+            Platform::LoadPowerModule();
+            Platform::StartPowerService(RequestPowerOff);
 
             Platform::LoadMemoryCardModules();
             Platform::LoadFileManagerModule();

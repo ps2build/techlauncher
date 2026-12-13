@@ -35,6 +35,22 @@ namespace Gs
         [[nodiscard]] explicit operator bool() const { return Address != 0; }
     };
 
+    // An 8-bit texture in VRAM with a 256-entry colour table. The colour of an entry is white. Its alpha value is the
+    // index of the entry, from 0 to 128. The index 128 and all higher indexes give the alpha value 128.
+    struct AlphaMap
+    {
+        // VRAM addresses in blocks of 256 bytes. The value 0 shows that the map is not in VRAM.
+        u16 Address = 0;
+        u16 ClutAddress = 0;
+
+        // The buffer width in units of 64 pixels.
+        u8 BufferWidth = 0;
+        u8 WidthLog2 = 0;
+        u8 HeightLog2 = 0;
+
+        [[nodiscard]] explicit operator bool() const { return Address != 0; }
+    };
+
     struct LoadedFont
     {
         const Font* Data = nullptr;
@@ -52,6 +68,11 @@ namespace Gs
     // Takes VRAM for a 16-bit image without a copy. The VRAM stays in use until the launcher stops. Fill it with
     // `ReloadImage16`. The result is not valid if the VRAM is full.
     [[nodiscard]] Image ReserveImage16(u32 width, u32 height);
+
+    // Copies a map of alpha levels to VRAM. The VRAM stays in use until the launcher stops. `levels` must have 16-byte
+    // alignment. Each value is at most 128. `width` and `height` must be powers of 2, and `width` must be at least 128.
+    // The result is not valid if the VRAM is full.
+    [[nodiscard]] AlphaMap LoadAlphaMap(const u8* levels, u32 width, u32 height);
 
     // Copies new pixels to the VRAM of `image`. `pixels` has the same size and alignment as in `LoadImage16`. Call it
     // when no frame is in the GS.

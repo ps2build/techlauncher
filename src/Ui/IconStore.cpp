@@ -20,8 +20,8 @@ namespace Ui
         constexpr usize CACHE_SLOTS = 40;
         constexpr usize CACHE_BYTES = 4 * 1024 * 1024;
 
-        // One texture is 128x128 pixels with 16 bits: 4 pages. The VRAM has 159 free pages after the fonts and the
-        // backdrop, so 39 textures fit. The store keeps 3 pages for other users and takes at most 32 textures.
+        // One texture is 128x128 pixels with 16 bits: 4 pages. The VRAM has 157 free pages after the fonts, the
+        // backdrop and the vignette map, so 39 textures fit. The store takes at most 32 textures.
         constexpr usize VRAM_SLOTS = 32;
 
         constexpr usize RECORD_COUNT = 192;

@@ -1,0 +1,58 @@
+#pragma once
+
+#include "Storage/Device.h"
+
+#include "Protocol.h"
+
+#include <string_view>
+
+namespace Storage
+{
+    // The worker thread calls this function after the memory card and USB modules are on the IOP. It loads the IOP
+    // monitor, starts one broker for each of its RPC servers and gives the monitor the address of the status table.
+    // Returns false if the monitor does not run. The devices stay absent then.
+    [[nodiscard]] bool StartMonitor();
+
+    [[nodiscard]] bool IsMonitorRunning();
+
+    // True if the IOP monitor runs and serves the device. A device that the monitor does not watch uses the C library.
+    [[nodiscard]] bool IsServedByMonitor(DeviceId id);
+
+    // The worker thread calls this function about once each second. It logs the state changes and reads the free space
+    // of the memory cards.
+    void ServiceMonitor();
+
+    // The frame thread calls this function before the worker starts. The device "host:" is registered if `program` is a
+    // path on it. The device is not probed. A path on "host:" is never opened to test it, because the open can wait
+    // without end if no host answers.
+    void NoteBootProgram(const char* program);
+
+    // Reads the status table without a call to the IOP. Any thread can call this function.
+    [[nodiscard]] DeviceState StateOf(DeviceId id);
+
+    // True if the rail shows the device: an optional device only while it is readable.
+    [[nodiscard]] bool IsListed(DeviceId id);
+
+    // The free space of a readable memory card. Returns false if the monitor did not read it. The monitor reads the
+    // space when the card becomes ready and again every few seconds.
+    [[nodiscard]] bool FreeBytesOf(DeviceId id, u32& bytes);
+
+    enum class BatchResult : u8
+    {
+        OK,
+
+        // The device did not open the folder, or the monitor refused the request.
+        FAILED,
+
+        // The device or its broker is quarantined, or the monitor does not run.
+        UNAVAILABLE,
+    };
+
+    // The worker thread calls this function. It reads the next batch of entries of a folder. `cursor` is the number of
+    // entries that earlier batches of the same listing carried. The broker thread makes the call, the worker waits.
+    [[nodiscard]] BatchResult ReadBatch(DeviceId id, std::string_view folder, u32 generation, u32 cursor,
+                                        monitor_batch& batch);
+
+    // The worker thread calls this function. It tells the monitor to close the folder that a listing left open.
+    void AbandonListing(DeviceId id);
+}

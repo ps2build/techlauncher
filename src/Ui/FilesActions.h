@@ -1,0 +1,25 @@
+#pragma once
+
+#include "Storage/Pins.h"
+#include "Ui/ConfirmDialog.h"
+#include "Ui/FilesScreen.h"
+#include "Ui/OptionsMenu.h"
+#include "Ui/TextEntry.h"
+
+namespace Ui
+{
+    // Opens the options of the focused row in Files. The menu has only the actions that work now: Copy, Move, Paste
+    // here, Rename (one file), Delete, New folder, and the pin action if `pin` is a program. The actions use the marked rows, or the focused row if no
+    // row is marked. The menu keeps those items and the open folder while it is open, also if the listing changes.
+    void OpenFilesMenu(OptionsMenu& menu, const FilesState& state, const Storage::Pin& pin);
+
+    // Does the action that the menu returned. An action of another screen is ignored. Delete, and Paste here over names
+    // that exist, open `confirm` with a title and two buttons. Rename and New folder open `entry`.
+    void RunFilesAction(MenuAction action, ConfirmDialog& confirm, TextEntry& entry);
+
+    // Does the delete or the replace if the user accepted. Call it with the choice that `UpdateConfirm` returned.
+    void AnswerFilesConfirm(ConfirmChoice choice);
+
+    // Starts the rename or the new folder if the user accepted. Call it with the result that `UpdateEntry` returned.
+    void AnswerFilesEntry(EntryResult result, const TextEntry& entry);
+}

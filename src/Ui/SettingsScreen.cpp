@@ -1,0 +1,211 @@
+#include "Ui/SettingsScreen.h"
+
+#include "Storage/Settings.h"
+#include "Ui/Layout.h"
+#include "Ui/Palette.h"
+#include "Ui/SettingsRows.h"
+#include "Ui/StepperArrow.h"
+#include "Ui/Swatch.h"
+#include "Ui/Widgets.h"
+
+#include <algorithm>
+
+namespace Ui
+{
+    namespace
+    {
+        constexpr Hint HINTS[] = {
+            {"T", "Reset"},
+            {"O", "Back"},
+        };
+
+        constexpr std::string_view CHANGE_BUTTONS[] = {"Left / Right"};
+
+        constexpr i32 RAIL_HEADER_HEIGHT = 22;
+        constexpr i32 RAIL_ROW_HEIGHT = 30;
+        constexpr i32 RAIL_ROW_GAP = 4;
+        constexpr i32 RAIL_PADDING = 11;
+        constexpr std::string_view RAIL_HEADER = "Sections";
+
+        constexpr i32 LEFT = Layout::MAIN_LEFT;
+        constexpr i32 RIGHT = Layout::SAFE_RIGHT;
+
+        // The title has a box of 44 pixels, with the line of 24 pixels at its bottom.
+        constexpr i32 TITLE_HEIGHT = 44;
+        constexpr i32 TITLE_CENTRE = Layout::CONTENT_TOP + TITLE_HEIGHT - 12;
+        constexpr i32 ROWS_TOP = Layout::CONTENT_TOP + TITLE_HEIGHT + 6 + 4;
+        constexpr i32 ROW_HEIGHT = 30;
+        constexpr i32 ROW_GAP = 2;
+
+        // The label starts 13 pixels from the row edge. The border of the current row is part of the 13.
+        constexpr i32 ROW_PADDING = 13;
+
+        // The value has a box of 170 pixels, 33 pixels from the right edge of the row. The arrows are 10 pixels from
+        // the box, and their boxes are 10 pixels wide.
+        constexpr i32 VALUE_WIDTH = 170;
+        constexpr i32 VALUE_RIGHT = RIGHT - 33;
+        constexpr i32 VALUE_CENTRE = VALUE_RIGHT - VALUE_WIDTH / 2;
+        constexpr i32 ARROW_GAP = 10;
+        constexpr i32 LEFT_ARROW_X = VALUE_RIGHT - VALUE_WIDTH - ARROW_GAP - STEPPER_ARROW_SIZE;
+        constexpr i32 RIGHT_ARROW_X = VALUE_RIGHT + ARROW_GAP;
+
+        constexpr i32 SWATCH_COUNT = static_cast<i32>(Storage::ColourSet::COUNT);
+        constexpr i32 SWATCHES_WIDTH = SWATCH_COUNT * SWATCH_SIZE + (SWATCH_COUNT - 1) * SWATCH_GAP;
+
+        std::span<const SettingRow> RowsOf(const SettingsState& state)
+        {
+            return SettingGroups()[static_cast<usize>(state.Group)].Rows;
+        }
+
+        void UpdateRail(SettingsState& state, const Platform::PadState pad)
+        {
+            const i32 groupCount = static_cast<i32>(SettingGroups().size());
+
+            if (pad.DidRepeat(Platform::Button::UP)) state.Group = (state.Group + groupCount - 1) % groupCount;
+            if (pad.DidRepeat(Platform::Button::DOWN)) state.Group = (state.Group + 1) % groupCount;
+
+            const bool entersRows = pad.WasPressed(Platform::Button::RIGHT) || pad.WasPressed(Platform::Button::CROSS);
+            if (!entersRows || RowsOf(state).empty()) return;
+
+            state.Row = 0;
+            state.IsInRows = true;
+        }
+
+        void ChangeValue(const SettingRow& row, const i32 direction)
+        {
+            Storage::ChangeSettings(Stepped(Storage::CurrentSettings(), row.Id, direction));
+        }
+
+        void UpdateRows(SettingsState& state, const Platform::PadState pad)
+        {
+            const std::span<const SettingRow> rows = RowsOf(state);
+            const i32 last = static_cast<i32>(rows.size()) - 1;
+
+            if (pad.DidRepeat(Platform::Button::UP)) state.Row = std::max(0, state.Row - 1);
+            if (pad.DidRepeat(Platform::Button::DOWN)) state.Row = std::min(last, state.Row + 1);
+
+            const SettingRow& row = rows[static_cast<usize>(state.Row)];
+
+            if (pad.WasPressed(Platform::Button::LEFT)) ChangeValue(row, -1);
+            if (pad.WasPressed(Platform::Button::RIGHT)) ChangeValue(row, 1);
+            if (pad.WasPressed(Platform::Button::TRIANGLE))
+            {
+                Storage::ChangeSettings(Reset(Storage::CurrentSettings(), row.Id));
+            }
+
+            if (pad.WasPressed(Platform::Button::CIRCLE)) state.IsInRows = false;
+        }
+
+        void DrawRailRow(Gs::DrawList& list, const i32 y, const std::string_view name, const RowLook look,
+                         const Fonts& fonts)
+        {
+            const Gs::Rect rect = {Layout::SAFE_LEFT, y, Layout::RAIL_WIDTH, RAIL_ROW_HEIGHT};
+            const Gs::LoadedFont& font = look == RowLook::GLASS ? fonts.Body : fonts.BodyStrong;
+
+            DrawRowPane(list, rect, look);
+            DrawTextMiddle(list, font, rect.X + RAIL_PADDING, y + RAIL_ROW_HEIGHT / 2, name, Palette::TEXT);
+        }
+
+        void DrawRail(Gs::DrawList& list, const SettingsState& state, const Fonts& fonts)
+        {
+            const std::span<const SettingGroup> groups = SettingGroups();
+            const RowLook currentLook = state.IsInRows ? RowLook::SELECTED : RowLook::FOCUSED;
+            i32 y = Layout::CONTENT_TOP + RAIL_HEADER_HEIGHT + RAIL_ROW_GAP;
+
+            DrawTextMiddle(list, fonts.Small, Layout::SAFE_LEFT, Layout::CONTENT_TOP + RAIL_HEADER_HEIGHT / 2,
+                           RAIL_HEADER, Palette::DIM);
+
+            for (usize i = 0; i < groups.size(); i++)
+            {
+                DrawRailRow(list, y, groups[i].Name, static_cast<i32>(i) == state.Group ? currentLook : RowLook::GLASS,
+                            fonts);
+                y += RAIL_ROW_HEIGHT + RAIL_ROW_GAP;
+            }
+        }
+
+        void DrawSwatchRow(Gs::DrawList& list, const i32 centreY, const i32 chosen)
+        {
+            i32 x = VALUE_CENTRE - SWATCHES_WIDTH / 2;
+
+            for (i32 i = 0; i < SWATCH_COUNT; i++)
+            {
+                const Gs::Color color = SwatchOf(static_cast<Storage::ColourSet>(i));
+
+                x += DrawSwatch(list, x, centreY, color, i == chosen) + SWATCH_GAP;
+            }
+        }
+
+        void DrawValue(Gs::DrawList& list, const SettingRow& row, const i32 centreY, const RowLook look,
+                       const Fonts& fonts)
+        {
+            const Storage::Settings& settings = Storage::CurrentSettings();
+            const bool isFocused = look == RowLook::FOCUSED;
+
+            if (row.Kind == ValueKind::SWATCHES)
+            {
+                DrawSwatchRow(list, centreY, ChosenSwatchOf(settings, row.Id));
+            }
+            else
+            {
+                DrawTextFittedCentred(list, isFocused ? fonts.BodyStrong : fonts.Body, VALUE_CENTRE, centreY,
+                                      VALUE_WIDTH, ValueTextOf(settings, row.Id),
+                                      isFocused ? Palette::TEXT : Palette::DIM);
+            }
+
+            if (!isFocused) return;
+
+            DrawStepperArrow(list, LEFT_ARROW_X, centreY, ArrowSide::LEFT, Palette::FOCUS);
+            DrawStepperArrow(list, RIGHT_ARROW_X, centreY, ArrowSide::RIGHT, Palette::FOCUS);
+        }
+
+        void DrawRow(Gs::DrawList& list, const i32 y, const SettingRow& row, const RowLook look, const Fonts& fonts)
+        {
+            const i32 centreY = y + ROW_HEIGHT / 2;
+            const Gs::LoadedFont& font = look == RowLook::PLAIN ? fonts.Body : fonts.BodyStrong;
+
+            DrawRowPane(list, {LEFT, y, RIGHT - LEFT, ROW_HEIGHT}, look);
+            DrawTextMiddle(list, font, LEFT + ROW_PADDING, centreY, row.Label, Palette::TEXT);
+            DrawValue(list, row, centreY, look, fonts);
+        }
+
+        void DrawRows(Gs::DrawList& list, const SettingsState& state, const Fonts& fonts)
+        {
+            const std::span<const SettingRow> rows = RowsOf(state);
+            const RowLook currentLook = state.IsInRows ? RowLook::FOCUSED : RowLook::SELECTED;
+
+            DrawTextMiddle(list, fonts.Title, LEFT, TITLE_CENTRE, SettingGroups()[static_cast<usize>(state.Group)].Name,
+                           Palette::TEXT);
+
+            for (usize i = 0; i < rows.size(); i++)
+            {
+                const RowLook look = static_cast<i32>(i) == state.Row ? currentLook : RowLook::PLAIN;
+
+                DrawRow(list, ROWS_TOP + static_cast<i32>(i) * (ROW_HEIGHT + ROW_GAP), rows[i], look, fonts);
+            }
+        }
+    }
+
+    void UpdateSettingsScreen(SettingsState& state, const Platform::PadState pad)
+    {
+        if (state.IsInRows)
+        {
+            UpdateRows(state, pad);
+            return;
+        }
+
+        UpdateRail(state, pad);
+    }
+
+    void DrawSettingsScreen(Gs::DrawList& list, const SettingsState& state, const Fonts& fonts)
+    {
+        DrawRail(list, state, fonts);
+        DrawRows(list, state, fonts);
+    }
+
+    Strip SettingsStrip(const SettingsState& state)
+    {
+        if (!state.IsInRows) return {{}, {}, false};
+
+        return {HINTS, {CHANGE_BUTTONS, "Change"}, false};
+    }
+}

@@ -1,0 +1,52 @@
+project: launcher
+toolchain: llvm
+
+targets:
+  - name: monitor
+    type: iop
+    sources:
+      - iop/monitor/*.c
+    include_dirs:
+      - iop/monitor
+    imports_lst: iop/monitor/imports.lst
+    headers:
+      - sifcmd
+      - sifman
+      - threadman
+    libs:
+      - bdm
+
+  - name: launcher
+    type: ee
+    include_dirs:
+      - src
+      - iop/monitor
+    cflags:
+      - -std=c++20
+      - -fno-exceptions
+      - -fno-rtti
+      - -Wall
+      - -Wextra
+      - -fdata-sections
+      - -fno-threadsafe-statics
+    sources:
+      - src/*.cpp
+      - src/Assets/*.cpp
+      - src/Core/*.cpp
+      - src/Launch/*.cpp
+      - src/Platform/*.cpp
+      - src/Gs/*.cpp
+      - src/Storage/*.cpp
+      - src/Ui/*.cpp
+    libs:
+      - cdvd
+      - mc
+      - pad
+      - patches
+      - elf-loader2
+    embed_irx:
+      - usbd
+      - bdm
+      - bdmfs_fatfs
+      - usbmass_bd
+      - monitor

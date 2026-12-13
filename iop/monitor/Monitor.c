@@ -1,0 +1,479 @@
+#include "irx_imports.h"
+
+#include "BatchPack.h"
+#include "DeviceState.h"
+#include "Protocol.h"
+
+#include <string.h>
+
+IRX_ID("launcher_monitor", 1, 1);
+
+#define THREAD_PRIORITY 0x28
+#define STACK_BYTES 0x2000
+#define POLL_MICROSECONDS 250000u
+#define CARD_POLL_TICKS 4u
+#define USB_PROBE_TICKS 8u
+#define TICKS_PER_MILLISECOND 36864u
+#define BATCH_ENTRY_LIMIT 64u
+
+struct device
+{
+    struct monitor_machine machine;
+    const char* root;
+    uint32_t free_kib;
+    uint32_t latency_ms;
+};
+
+struct list_cursor
+{
+    int fd;
+    uint32_t generation;
+    uint32_t position;
+    int has_pending;
+    char path[MONITOR_PATH_BYTES];
+    io_dirent_t pending;
+};
+
+struct server
+{
+    uint32_t id;
+    SifRpcDataQueue_t queue;
+    SifRpcServerData_t data;
+    struct monitor_request request __attribute__((aligned(64)));
+    struct monitor_batch batch __attribute__((aligned(64)));
+    struct list_cursor cursor;
+    volatile uint32_t operation_start;
+    volatile int operation_active;
+};
+
+static struct device devices[MONITOR_DEVICE_COUNT] = {
+    {{0}, "mc0:/", MONITOR_FREE_UNKNOWN, 0},
+    {{0}, "mc1:/", MONITOR_FREE_UNKNOWN, 0},
+    {{0}, "mass:/", MONITOR_FREE_UNKNOWN, 0},
+};
+
+static struct server card_server = {.id = MONITOR_SERVER_CARDS};
+static struct server usb_server = {.id = MONITOR_SERVER_USB};
+
+static struct monitor_table table_image __attribute__((aligned(64)));
+static volatile uint32_t table_destination = 0;
+static int table_lock = -1;
+static uint32_t table_sequence = 0;
+
+static volatile int usb_connected = 0;
+
+static uint32_t now_ticks(void)
+{
+    iop_sys_clock_t clock;
+    GetSystemTime(&clock);
+    return clock.lo;
+}
+
+static uint32_t elapsed_ms(const uint32_t start)
+{
+    return (now_ticks() - start) / TICKS_PER_MILLISECOND;
+}
+
+static void operation_begin(struct server* const server)
+{
+    server->operation_start = now_ticks();
+    server->operation_active = 1;
+}
+
+static void operation_end(struct server* const server)
+{
+    server->operation_active = 0;
+}
+
+static uint32_t operation_age_ms(const struct server* const server)
+{
+    return server->operation_active ? elapsed_ms(server->operation_start) : 0;
+}
+
+// region Table
+
+static void send_table(void)
+{
+    if (table_destination == 0) return;
+
+    SifDmaTransfer_t transfer;
+    transfer.src = &table_image;
+    transfer.dest = (void*)table_destination;
+    transfer.size = sizeof table_image;
+    transfer.attr = 0;
+
+    const int id = sceSifSetDma(&transfer, 1);
+    if (id == 0) return;
+
+    for (uint32_t waits = 0; waits < 200 && sceSifDmaStat(id) >= 0; waits++) DelayThread(100);
+}
+
+static void fill_slot(const uint32_t index)
+{
+    const struct device* const device = &devices[index];
+    struct monitor_slot* const slot = &table_image.slots[index];
+
+    slot->state = device->machine.state;
+    slot->error = 0;
+    slot->generation = device->machine.generation;
+    slot->free_kib = device->free_kib;
+    slot->latency_ms = device->latency_ms;
+    slot->reserved = 0;
+}
+
+static void publish_device(const uint32_t index)
+{
+    WaitSema(table_lock);
+
+    fill_slot(index);
+    table_sequence++;
+    table_image.sequence_head = table_sequence;
+    table_image.sequence_tail = table_sequence;
+    send_table();
+
+    SignalSema(table_lock);
+}
+
+static void bind_table(const uint32_t destination)
+{
+    table_destination = destination;
+
+    for (uint32_t i = 0; i < MONITOR_DEVICE_COUNT; i++) publish_device(i);
+}
+
+// endregion
+
+// region Probing
+
+static int is_directory_mode(const unsigned int mode)
+{
+    return (mode & FIO_S_IFDIR) != 0 || (mode & FIO_SO_IFMT) == FIO_SO_IFDIR;
+}
+
+static uint8_t probe_root(struct server* const server, const char* const root)
+{
+    operation_begin(server);
+    const int fd = dopen(root, 0);
+    operation_end(server);
+
+    if (fd < 0) return 0;
+
+    dclose(fd);
+    return 1;
+}
+
+static void apply_observation(const uint32_t index, const uint8_t media, const uint32_t age)
+{
+    struct monitor_observation observation;
+    observation.media = media;
+    observation.operation_age_ms = age;
+
+    struct device* const device = &devices[index];
+    if (device->machine.state != MONITOR_STATE_READY && media != MONITOR_MEDIA_OPENABLE) device->free_kib = MONITOR_FREE_UNKNOWN;
+
+    if (monitor_machine_observe(&device->machine, &observation)) publish_device(index);
+}
+
+static void begin_probe(const uint32_t index)
+{
+    if (monitor_machine_begin_probe(&devices[index].machine)) publish_device(index);
+}
+
+static void card_poll_thread(void* const argument)
+{
+    (void)argument;
+
+    for (uint32_t tick = 0;; tick++)
+    {
+        for (uint32_t port = 0; port < 2; port++)
+        {
+            const uint32_t age = operation_age_ms(&card_server);
+            const int is_busy = age != 0;
+            const int is_due = tick % CARD_POLL_TICKS == 0;
+
+            if (is_busy)
+            {
+                apply_observation(port, MONITOR_MEDIA_OPENABLE, age);
+                continue;
+            }
+
+            if (!is_due) continue;
+
+            begin_probe(port);
+            const uint8_t media = probe_root(&card_server, devices[port].root) ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_NONE;
+            apply_observation(port, media, 0);
+        }
+
+        DelayThread(POLL_MICROSECONDS);
+    }
+}
+
+static void usb_callback(const int event)
+{
+    usb_connected = event;
+}
+
+static uint8_t usb_media(void)
+{
+    if (probe_root(&usb_server, devices[MONITOR_DEVICE_USB].root)) return MONITOR_MEDIA_OPENABLE;
+
+    return usb_connected ? MONITOR_MEDIA_DETECTED : MONITOR_MEDIA_NONE;
+}
+
+static void usb_poll_thread(void* const argument)
+{
+    (void)argument;
+
+    for (uint32_t tick = 0;; tick++)
+    {
+        const uint32_t age = operation_age_ms(&usb_server);
+        const int is_connecting = devices[MONITOR_DEVICE_USB].machine.state == MONITOR_STATE_MOUNTING;
+        const int is_due = tick % USB_PROBE_TICKS == 0 || is_connecting || usb_connected != 0;
+
+        if (age != 0)
+        {
+            apply_observation(MONITOR_DEVICE_USB, MONITOR_MEDIA_OPENABLE, age);
+        }
+        else if (is_due)
+        {
+            begin_probe(MONITOR_DEVICE_USB);
+            apply_observation(MONITOR_DEVICE_USB, usb_media(), 0);
+        }
+
+        DelayThread(POLL_MICROSECONDS);
+    }
+}
+
+// endregion
+
+// region Listing
+
+static void unpack_date(const io_dirent_t* const item, struct monitor_entry_fields* const fields)
+{
+    const unsigned char* const mtime = item->stat.mtime;
+
+    fields->day = mtime[4];
+    fields->month = mtime[5];
+    fields->year = (uint16_t)(mtime[6] | (mtime[7] << 8));
+}
+
+static void fill_fields(const io_dirent_t* const item, struct monitor_entry_fields* const fields)
+{
+    fields->name = item->name;
+    fields->size = item->stat.size;
+    fields->is_directory = is_directory_mode(item->stat.mode) ? 1 : 0;
+    unpack_date(item, fields);
+}
+
+static int is_navigation_name(const char* const name)
+{
+    return strcmp(name, ".") == 0 || strcmp(name, "..") == 0;
+}
+
+static void close_cursor(struct list_cursor* const cursor)
+{
+    if (cursor->fd >= 0) dclose(cursor->fd);
+
+    cursor->fd = -1;
+    cursor->has_pending = 0;
+}
+
+static int cursor_matches(const struct list_cursor* const cursor, const struct monitor_request* const request)
+{
+    return cursor->fd >= 0 && cursor->generation == request->generation && cursor->position == request->cursor &&
+           strcmp(cursor->path, request->path) == 0;
+}
+
+// Returns 1 if the next listed entry is in `item`. Returns 0 at the end of the folder.
+static int read_next(struct server* const server, struct list_cursor* const cursor, io_dirent_t* const item)
+{
+    if (cursor->has_pending)
+    {
+        memcpy(item, &cursor->pending, sizeof *item);
+        cursor->has_pending = 0;
+        return 1;
+    }
+
+    for (;;)
+    {
+        operation_begin(server);
+        const int result = dread(cursor->fd, item);
+        operation_end(server);
+
+        if (result <= 0) return 0;
+        if (!is_navigation_name(item->name)) return 1;
+    }
+}
+
+static int open_cursor(struct server* const server, struct list_cursor* const cursor,
+                       const struct monitor_request* const request)
+{
+    close_cursor(cursor);
+
+    operation_begin(server);
+    cursor->fd = dopen(request->path, 0);
+    operation_end(server);
+    if (cursor->fd < 0) return 0;
+
+    cursor->generation = request->generation;
+    cursor->position = 0;
+    strncpy(cursor->path, request->path, MONITOR_PATH_BYTES - 1);
+    cursor->path[MONITOR_PATH_BYTES - 1] = 0;
+
+    static io_dirent_t skipped;
+    while (cursor->position < request->cursor)
+    {
+        if (!read_next(server, cursor, &skipped)) break;
+
+        cursor->position++;
+    }
+
+    return 1;
+}
+
+static void fill_batch(struct server* const server, struct list_cursor* const cursor)
+{
+    struct monitor_batch* const batch = &server->batch;
+    static io_dirent_t item;
+
+    while (batch->count < BATCH_ENTRY_LIMIT)
+    {
+        if (!read_next(server, cursor, &item))
+        {
+            batch->is_last = 1;
+            return;
+        }
+
+        struct monitor_entry_fields fields;
+        fill_fields(&item, &fields);
+
+        if (!monitor_batch_add(batch, &fields))
+        {
+            memcpy(&cursor->pending, &item, sizeof item);
+            cursor->has_pending = 1;
+            return;
+        }
+
+        cursor->position++;
+    }
+}
+
+static void list_folder(struct server* const server)
+{
+    const struct monitor_request* const request = &server->request;
+    struct list_cursor* const cursor = &server->cursor;
+    struct monitor_batch* const batch = &server->batch;
+
+    monitor_batch_begin(batch, request->generation, request->cursor);
+
+    if (!cursor_matches(cursor, request) && !open_cursor(server, cursor, request))
+    {
+        batch->status = MONITOR_STATUS_OPEN_FAILED;
+        batch->is_last = 1;
+        return;
+    }
+
+    fill_batch(server, cursor);
+    batch->next_cursor = cursor->position;
+
+    if (batch->is_last) close_cursor(cursor);
+}
+
+// endregion
+
+// region Rpc
+
+static void* serve(const int command, void* const data, const int size)
+{
+    (void)command;
+    (void)size;
+
+    struct server* const server = (struct server*)((char*)data - offsetof(struct server, request));
+    const struct monitor_request* const request = &server->request;
+
+    if (request->command == MONITOR_COMMAND_BIND_TABLE)
+    {
+        bind_table(request->table_address);
+        monitor_batch_begin(&server->batch, 0, 0);
+        server->batch.is_last = 1;
+    }
+    else if (request->command == MONITOR_COMMAND_CLOSE)
+    {
+        close_cursor(&server->cursor);
+        monitor_batch_begin(&server->batch, request->generation, 0);
+        server->batch.is_last = 1;
+    }
+    else if (request->command == MONITOR_COMMAND_LIST)
+    {
+        list_folder(server);
+    }
+    else
+    {
+        monitor_batch_begin(&server->batch, request->generation, 0);
+        server->batch.status = MONITOR_STATUS_BAD_REQUEST;
+    }
+
+    return &server->batch;
+}
+
+static void rpc_thread(void* const argument)
+{
+    struct server* const server = argument;
+
+    sceSifInitRpc(0);
+    sceSifSetRpcQueue(&server->queue, GetThreadId());
+    sceSifRegisterRpc(&server->data, server->id, serve, &server->request, NULL, NULL, &server->queue);
+    sceSifRpcLoop(&server->queue);
+}
+
+// endregion
+
+static int start_thread(void (*const entry)(void*), void* const argument)
+{
+    iop_thread_t description;
+    description.attr = TH_C;
+    description.option = 0;
+    description.thread = entry;
+    description.stacksize = STACK_BYTES;
+    description.priority = THREAD_PRIORITY;
+
+    const int id = CreateThread(&description);
+    if (id <= 0) return 0;
+
+    StartThread(id, argument);
+    return 1;
+}
+
+static int create_lock(void)
+{
+    iop_sema_t description;
+    description.attr = 0;
+    description.option = 0;
+    description.initial = 1;
+    description.max = 1;
+
+    table_lock = CreateSema(&description);
+    return table_lock > 0;
+}
+
+int _start(const int argc, char* argv[])
+{
+    (void)argc;
+    (void)argv;
+
+    for (uint32_t i = 0; i < MONITOR_DEVICE_COUNT; i++) monitor_machine_init(&devices[i].machine);
+
+    card_server.cursor.fd = -1;
+    usb_server.cursor.fd = -1;
+
+    if (!create_lock()) return MODULE_NO_RESIDENT_END;
+
+    bdm_RegisterCallback(usb_callback);
+
+    const int isStarted = start_thread(rpc_thread, &card_server) && start_thread(rpc_thread, &usb_server) &&
+                          start_thread(card_poll_thread, NULL) && start_thread(usb_poll_thread, NULL);
+    if (!isStarted) return MODULE_NO_RESIDENT_END;
+
+    printf("launcher_monitor: started\n");
+    return MODULE_RESIDENT_END;
+}

@@ -1,0 +1,449 @@
+#include "Ui/Shell.h"
+
+#include "Core/FixedString.h"
+#include "Core/Log.h"
+#include "Storage/AppCatalogue.h"
+#include "Storage/AppDiscovery.h"
+#include "Storage/Config.h"
+#include "Storage/FileOps.h"
+#include "Storage/LaunchCheck.h"
+#include "Storage/Pins.h"
+#include "Storage/RomRegion.h"
+#include "Storage/Worker.h"
+#include "Ui/AppIcon.h"
+#include "Ui/Backdrop.h"
+#include "Ui/Appearance.h"
+#include "Ui/AppsMenu.h"
+#include "Ui/ButtonMap.h"
+#include "Ui/ButtonStrip.h"
+#include "Ui/DeviceRail.h"
+#include "Ui/FilesActions.h"
+#include "Ui/HomeScene.h"
+#include "Ui/Motion.h"
+#include "Ui/OperationReadout.h"
+#include "Ui/PinMenu.h"
+#include "Ui/ToolsScreen.h"
+#include "Ui/TopBar.h"
+
+#include <cstdio>
+
+namespace Ui
+{
+    namespace
+    {
+        constexpr i32 SECTION_COUNT = static_cast<i32>(Section::COUNT);
+
+        // The longest time that the first screen waits for the config file, counted from the load of the device modules.
+        constexpr float CONFIG_WAIT_SECONDS = 1.5f;
+
+        // The longest time that the first screen waits for the worker to load the device modules and to read the ROM
+        // region.
+        constexpr float WORKER_WAIT_SECONDS = 10.0f;
+
+        bool IsWorkerReady()
+        {
+            return Storage::IsWorkerBooted() && Storage::IsRomRegionPublished();
+        }
+
+        // Returns true while the worker loads the modules. The input map depends on the ROM region, thus the shell does
+        // not accept input before the worker has read it.
+        bool IsWaitingForWorker(ShellState& state)
+        {
+            if (IsWorkerReady()) return false;
+
+            state.BootFrames++;
+            if (state.BootFrames < FramesOf(WORKER_WAIT_SECONDS)) return true;
+
+            Core::Log("Shell: The worker did not start in time");
+            return false;
+        }
+
+        i32 Wrap(const i32 value, const i32 count)
+        {
+            return (value + count) % count;
+        }
+
+        Section StepSection(const Section section, const i32 direction)
+        {
+            return static_cast<Section>(Wrap(static_cast<i32>(section) + direction, SECTION_COUNT));
+        }
+
+        // Returns -1 for `previous`, 1 for `next`, and 0 if neither repeated.
+        i32 StepOf(const Platform::PadState pad, const Platform::Button previous, const Platform::Button next)
+        {
+            if (pad.DidRepeat(previous)) return -1;
+
+            return pad.DidRepeat(next) ? 1 : 0;
+        }
+
+        // The text is empty if the worker is not reading a device.
+        Core::FixedString<64> ActivityText()
+        {
+            const Storage::AppScanProgress progress = Storage::ProgressOfAppScan();
+            if (!progress.IsScanning) return Core::FixedString<64>();
+
+            char text[64];
+            std::snprintf(text, sizeof(text),
+                          progress.Folders == 1 ? "Reading %s, %u folder" : "Reading %s, %u folders",
+                          Storage::Describe(progress.Device).Label, static_cast<unsigned>(progress.Folders));
+            return Core::FixedString<64>(text);
+        }
+
+        // The devices are the left column of Files only.
+        bool HasDeviceRail(const Section section)
+        {
+            return section == Section::FILES;
+        }
+
+        void RestartMarquees(ShellState& state)
+        {
+            RestartHomeMarquee(state.Home);
+            RestartAppsMarquee(state.Apps);
+            RestartFilesMarquee(state.Files);
+        }
+
+        void UpdateRail(ShellState& state, const Platform::PadState pad)
+        {
+            RestartMarquees(state);
+
+            const i32 step = StepOf(pad, Platform::Button::UP, Platform::Button::DOWN);
+            if (step != 0)
+            {
+                state.RailFocus = Wrap(state.RailFocus + step, DeviceRailRowCount());
+                OpenRailRow(state.Files, state.RailFocus);
+            }
+
+            const bool entersMain = pad.WasPressed(Platform::Button::RIGHT) || pad.WasPressed(Platform::Button::CROSS);
+            if (entersMain) state.Focus = Pane::MAIN;
+        }
+
+        void UpdateFilesPane(ShellState& state, const Platform::PadState pad)
+        {
+            if (pad.WasPressed(Platform::Button::LEFT))
+            {
+                state.Focus = Pane::RAIL;
+                return;
+            }
+
+            UpdateFiles(state.Files, pad, state.Chosen, state.OptionsFor);
+            state.RailFocus = RailRowOf(state.Files);
+        }
+
+        void UpdateAppsPane(ShellState& state, const Platform::PadState pad)
+        {
+            UpdateApps(state.Apps, pad, state.Chosen, state.OptionsFor);
+        }
+
+        void UpdatePanes(ShellState& state, const Platform::PadState pad)
+        {
+            if (state.Current == Section::APPS)
+            {
+                UpdateAppsPane(state, pad);
+                return;
+            }
+
+            if (state.Focus == Pane::RAIL)
+            {
+                UpdateRail(state, pad);
+                return;
+            }
+
+            UpdateFilesPane(state, pad);
+        }
+
+        Strip StripOf(const ShellState& state)
+        {
+            if (state.Entry.IsOpen) return EntryStrip();
+            if (state.Confirm.IsOpen) return {ConfirmHints(), {}, false};
+            if (state.Help.IsOpen) return HelpStrip();
+            if (state.Menu.IsOpen) return {MenuHints(), {}, false};
+
+            if (state.Current == Section::HOME) return HomeStrip(state.Home);
+            if (state.Current == Section::FILES) return {FilesHints(), {}, true};
+            if (state.Current == Section::SETTINGS) return SettingsStrip(state.Settings);
+            if (state.Current == Section::TOOLS) return ToolsStrip(state.Tools);
+
+            return {state.Current == Section::APPS ? AppsHints() : std::span<const Hint>(), {}, true};
+        }
+
+        // Files opens the first ready device when it is shown for the first time.
+        void ShowRailFolder(ShellState& state)
+        {
+            const bool isUnopened = state.Files.Folder.IsEmpty();
+
+            if (isUnopened) state.RailFocus = FirstReadyRailRow();
+            if (isUnopened || RailRowOf(state.Files) != state.RailFocus) OpenRailRow(state.Files, state.RailFocus);
+        }
+
+        void ChangeSection(ShellState& state, const Platform::PadState pad)
+        {
+            const Section sectionBefore = state.Current;
+
+            if (state.Home.Reorder.IsHeld || state.Tools.Hex.IsOpen) return;
+
+            if (pad.WasPressed(Platform::Button::L1)) state.Current = StepSection(state.Current, -1);
+            if (pad.WasPressed(Platform::Button::R1)) state.Current = StepSection(state.Current, 1);
+            if (pad.WasPressed(Platform::Button::START)) state.Current = Section::HOME;
+
+            if (state.Current == sectionBefore) return;
+
+            RestartMarquees(state);
+            if (state.Current == Section::FILES) ShowRailFolder(state);
+        }
+
+        void SyncDeviceSection(ShellState& state)
+        {
+            if (state.Current == Section::APPS) SyncApps(state.Apps);
+            if (state.Current == Section::FILES) SyncFiles(state.Files);
+        }
+
+        void UpdateDeviceSection(ShellState& state, const Platform::PadState pad)
+        {
+            SyncDeviceSection(state);
+            UpdatePanes(state, pad);
+            SyncDeviceSection(state);
+            if (state.Current == Section::APPS && !IsMotionReduced()) AdvanceAppCubes(state.Apps);
+        }
+
+        void UpdateCurrentSection(ShellState& state, const Platform::PadState pad)
+        {
+            if (state.Current == Section::HOME)
+            {
+                UpdateHome(state.Home, pad, state.Chosen, state.OptionsFor);
+                return;
+            }
+
+            if (HasDeviceRail(state.Current)) UpdateDeviceSection(state, pad);
+            if (state.Current == Section::SETTINGS) UpdateSettingsScreen(state.Settings, pad);
+            if (state.Current == Section::TOOLS) UpdateTools(state.Tools, pad, state.Files, state.Confirm);
+        }
+
+        // Returns true while the first screen waits for the config file. Chooses the first screen when the wait ends.
+        bool IsWaitingForConfig(ShellState& state)
+        {
+            if (!state.IsStarting) return false;
+            if (IsWaitingForWorker(state)) return true;
+
+            state.StartFrames++;
+
+            const bool isLoaded = Storage::IsConfigLoaded();
+            const bool isTimedOut = state.StartFrames >= FramesOf(CONFIG_WAIT_SECONDS);
+            if (!isLoaded && !isTimedOut) return true;
+
+            if (!isLoaded) Core::Log("Shell: The config file was not read in time, Apps is the first screen");
+
+            state.Current = Storage::PinCount() > 0 ? Section::HOME : Section::APPS;
+            state.IsStarting = false;
+            return false;
+        }
+
+        // Returns true if the worker published a new app catalogue.
+        bool SyncStorage()
+        {
+            Storage::UpdateConfig();
+
+            const bool hasNewApps = Storage::UpdateAppCatalogue();
+            Storage::UpdatePinDetails(Storage::CurrentApps(), hasNewApps);
+            return hasNewApps;
+        }
+
+        // The menu takes the input while it is open. Returns the input that the screens get.
+        Platform::PadState UpdateMenuInput(ShellState& state, const Platform::PadState input)
+        {
+            if (!state.Menu.IsOpen) return input;
+
+            const MenuAction action = UpdateMenu(state.Menu, input);
+
+            RunPinAction(action, state.MenuPin);
+            RunFilesAction(action, state.Confirm, state.Entry);
+            RunAppsAction(action, state.Apps, state.Menu);
+            return Platform::PadState{};
+        }
+
+        // The dialog takes the input while it is open. Returns the input that the menu and the screens get.
+        Platform::PadState UpdateConfirmInput(ShellState& state, const Platform::PadState input)
+        {
+            if (!state.Confirm.IsOpen) return input;
+
+            const ConfirmChoice choice = UpdateConfirm(state.Confirm, input);
+
+            if (!AnswerToolsConfirm(state.Tools, choice)) AnswerFilesConfirm(choice);
+            return Platform::PadState{};
+        }
+
+        // The entry takes the input while it is open. Returns the input that the dialog, the menu and the screens get.
+        Platform::PadState UpdateEntryInput(ShellState& state, const Platform::PadState input)
+        {
+            if (!state.Entry.IsOpen) return input;
+
+            AnswerFilesEntry(UpdateEntry(state.Entry, input), state.Entry);
+            return Platform::PadState{};
+        }
+
+        void OpenRequestedMenu(ShellState& state)
+        {
+            if (state.Current == Section::FILES && TakeFilesMenuRequest(state.Files))
+            {
+                state.MenuPin = state.OptionsFor;
+                OpenFilesMenu(state.Menu, state.Files, state.MenuPin);
+                state.OptionsFor = Storage::Pin();
+                return;
+            }
+
+            if (state.Current == Section::APPS && TakeAppsMenuRequest(state.Apps))
+            {
+                state.MenuPin = state.OptionsFor;
+                OpenAppsMenu(state.Menu, state.Apps, state.MenuPin);
+                state.OptionsFor = Storage::Pin();
+                return;
+            }
+
+            if (state.OptionsFor.File.IsEmpty()) return;
+
+            state.MenuPin = state.OptionsFor;
+            OpenPinMenu(state.Menu, state.MenuPin);
+            state.OptionsFor = Storage::Pin();
+        }
+
+        // The veil fades in while the worker opens the program and checks its headers.
+        void BeginLaunch(ShellState& state)
+        {
+            if (state.Chosen.IsEmpty()) return;
+
+            state.Pending = state.Chosen;
+            state.Chosen.Clear();
+            state.OptionsFor = Storage::Pin();
+            state.Files.IsMenuRequested = false;
+            state.Apps.IsMenuRequested = false;
+            state.Menu.IsOpen = false;
+
+            CoverVeil(state.Fade);
+            Storage::RequestLaunchCheck(state.Pending.View());
+        }
+
+        // The program starts when the veil has faded in and the check is done. The shell does not take a second program
+        // before that.
+        void FinishLaunch(ShellState& state)
+        {
+            if (state.Pending.IsEmpty() || !IsVeilCovered(state.Fade)) return;
+            if (Storage::StateOfLaunchCheck() != Storage::LaunchCheckState::DONE) return;
+
+            const Launch::ElfCheckResult result = Storage::ResultOfLaunchCheck();
+            Storage::ClearLaunchCheck();
+
+            if (result == Launch::ElfCheckResult::OK)
+            {
+                state.Launch = state.Pending;
+            }
+            else
+            {
+                // TODO: Show the reason on an error screen. The design does not have this screen yet.
+                if (result == Launch::ElfCheckResult::FILE_MISSING) ShowLaunchNotice(state.Notice, state.Pending.View());
+
+                Core::Log("Launch: Cannot start %s: %s", state.Pending.CStr(), Launch::DescribeElfCheck(result));
+                RevealVeil(state.Fade);
+            }
+
+            state.Pending.Clear();
+        }
+
+        void ScheduleLaunch(ShellState& state)
+        {
+            BeginLaunch(state);
+            FinishLaunch(state);
+        }
+
+        void DrawBackground(Gs::DrawList& list, const ShellState& state, const u32 animationFrame)
+        {
+            if (state.Current != Section::HOME || !HasHomeScene())
+            {
+                DrawBackdrop(list);
+                return;
+            }
+
+            DrawGround(list);
+            DrawHomeScene(list, animationFrame);
+            DrawBands(list);
+        }
+    }
+
+    void StartShell(ShellState& state)
+    {
+        state.Fade = StartVeil();
+    }
+
+    void ResumeShell(ShellState& state)
+    {
+        state.Launch.Clear();
+        Storage::ClearLaunchCheck();
+        RevealVeil(state.Fade);
+    }
+
+    void UpdateShell(ShellState& state, const Platform::PadState pad)
+    {
+        state.Frame++;
+        AdvanceLaunchNotice(state.Notice);
+        state.HasNewData = SyncStorage();
+        UpdateAppIcons();
+        ApplyAppearance();
+        ApplyButtonMap();
+        if (!state.Menu.IsOpen && !state.Confirm.IsOpen && !state.Entry.IsOpen) RefreshFilesAfterOperation(state.Files);
+
+        const bool isWaiting = IsWaitingForConfig(state);
+        if (isWaiting) HoldVeil(state.Fade);
+
+        AdvanceVeil(state.Fade);
+
+        const bool isAccepting = IsVeilAcceptingInput(state.Fade) && !isWaiting;
+        const Platform::PadState entryInput = UpdateEntryInput(state, isAccepting ? pad : Platform::PadState{});
+        const Platform::PadState dialogInput = UpdateConfirmInput(state, entryInput);
+        const Platform::PadState menuInput = UpdateMenuInput(state, dialogInput);
+        const Platform::PadState screenInput = UpdateHelp(state.Help, menuInput);
+
+        ChangeSection(state, screenInput);
+        UpdateCurrentSection(state, screenInput);
+        ScheduleLaunch(state);
+        OpenRequestedMenu(state);
+    }
+
+    void DrawShell(Gs::DrawList& list, const ShellState& state, const Fonts& fonts)
+    {
+        const u32 animationFrame = IsMotionReduced() ? 0 : state.Frame;
+
+        DrawBackground(list, state, animationFrame);
+        DrawTopBar(list, state.Current, fonts);
+
+        if (state.Current == Section::HOME) DrawHome(list, state.Home, animationFrame, fonts);
+        if (HasDeviceRail(state.Current))
+        {
+            DrawDeviceRail(list, state.RailFocus, state.Focus == Pane::RAIL, animationFrame, fonts);
+        }
+
+        if (state.Current == Section::APPS)
+        {
+            DrawApps(list, state.Apps, fonts);
+        }
+
+        if (state.Current == Section::FILES) DrawFiles(list, state.Files, state.Focus == Pane::MAIN, fonts);
+
+        if (state.Current == Section::SETTINGS) DrawSettingsScreen(list, state.Settings, fonts);
+        if (state.Current == Section::TOOLS) DrawTools(list, state.Tools, fonts);
+
+        DrawMenu(list, state.Menu, fonts);
+        DrawHelp(list, state.Help, fonts);
+        DrawConfirm(list, state.Confirm, fonts);
+        DrawEntry(list, state.Entry, fonts);
+
+        const Storage::OperationProgress operation = Storage::ProgressOfOperation();
+        const bool isActivityHidden = operation.IsActive || IsLaunchNoticeShown(state.Notice);
+        DrawButtonStrip(list, StripOf(state), isActivityHidden ? "" : ActivityText().View(), animationFrame, fonts);
+        DrawLaunchNotice(list, state.Notice, fonts);
+        DrawOperationReadout(list, operation, fonts);
+        if (state.Current == Section::FILES && !operation.IsActive)
+        {
+            DrawOperationResult(list, Storage::ResultOfLastOperation(), fonts);
+        }
+        DrawOverlay(list);
+        DrawVeil(list, state.Fade);
+    }
+}

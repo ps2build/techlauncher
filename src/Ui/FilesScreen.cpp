@@ -1,0 +1,385 @@
+#include "Ui/FilesScreen.h"
+
+#include "Core/ByteSize.h"
+#include "Storage/Directory.h"
+#include "Storage/FileOps.h"
+#include "Storage/FileName.h"
+#include "Storage/Pins.h"
+#include "Storage/Monitor.h"
+#include "Ui/DeviceRail.h"
+#include "Ui/Layout.h"
+#include "Ui/Palette.h"
+#include "Ui/Widgets.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+
+namespace Ui
+{
+    namespace
+    {
+        constexpr Hint HINTS[] = {
+            {"X", "Open"},
+            {"T", "Options"},
+            {"S", "Mark"},
+            {"O", "Back"},
+        };
+
+        constexpr i32 LEFT = Layout::MAIN_LEFT;
+        constexpr i32 RIGHT = Layout::SAFE_RIGHT;
+
+        constexpr i32 TRACK_HEIGHT = 40;
+        constexpr i32 TRACK_CENTRE = Layout::CONTENT_TOP + TRACK_HEIGHT / 2;
+
+        constexpr i32 HEADER_HEIGHT = 18;
+        constexpr i32 HEADER_CENTRE = Layout::CONTENT_TOP + TRACK_HEIGHT + HEADER_HEIGHT / 2;
+
+        constexpr i32 ROWS_TOP = Layout::CONTENT_TOP + TRACK_HEIGHT + HEADER_HEIGHT;
+        constexpr i32 ROW_HEIGHT = 24;
+        constexpr i32 VISIBLE_ROWS = (Layout::CONTENT_BOTTOM - ROWS_TOP) / ROW_HEIGHT;
+
+        // The columns of a row, from the row edges.
+        constexpr i32 ROW_PADDING = 11;
+        constexpr i32 MARK_X = LEFT + ROW_PADDING;
+        constexpr i32 ICON_X = MARK_X + 22;
+        constexpr i32 NAME_X = ICON_X + 22;
+        constexpr i32 DATE_RIGHT = RIGHT - ROW_PADDING;
+        constexpr i32 SIZE_RIGHT = DATE_RIGHT - 120;
+        constexpr i32 NAME_RIGHT = SIZE_RIGHT - 80;
+
+        // One row of the list: a folder or a file.
+        struct Row
+        {
+            std::string_view Name;
+            bool IsDirectory = false;
+            const Storage::Entry* Entry = nullptr;
+        };
+
+        bool IsListingReady()
+        {
+            return Storage::StateOfListing() == Storage::ListingState::READY;
+        }
+
+        // A listing that streams in shows its entries before it is ready. Only a ready listing takes actions.
+        bool IsListingShown()
+        {
+            return Storage::ListingHasEntries();
+        }
+
+        i32 RowCount(const FilesState& state)
+        {
+            return !state.Folder.IsEmpty() && IsListingShown() ? static_cast<i32>(Storage::CurrentListing().Count) : 0;
+        }
+
+        Row RowAt(const i32 index)
+        {
+            const Storage::Entry& entry = Storage::CurrentListing().Entries[index];
+            return {entry.Name.View(), entry.IsDirectory, &entry};
+        }
+
+        void OpenFolder(FilesState& state, const std::string_view folder)
+        {
+            state.Folder.Assign(folder);
+            state.Focus = 0;
+            state.FirstVisible = 0;
+            state.ActiveFrames = 0;
+            ClearMarks(state.Marks);
+
+            if (!folder.empty()) Storage::RequestListing(folder);
+        }
+
+        void OpenFocusedRow(FilesState& state, Storage::Path& launch)
+        {
+            if (state.Focus >= RowCount(state)) return;
+
+            const Row row = RowAt(state.Focus);
+            const Storage::Path path = Storage::JoinPath(state.Folder.View(), row.Name);
+
+            if (row.IsDirectory)
+            {
+                OpenFolder(state, path.View());
+                return;
+            }
+
+            if (Storage::IsProgram(row.Name)) launch = path;
+        }
+
+        void OpenFocusedOptions(const FilesState& state, Storage::Pin& options)
+        {
+            if (state.Focus >= RowCount(state)) return;
+
+            const Row row = RowAt(state.Focus);
+            if (row.IsDirectory || !Storage::IsProgram(row.Name)) return;
+
+            options.File = Storage::JoinPath(state.Folder.View(), row.Name);
+            options.Name.Assign(Storage::WithoutProgramEnding(row.Name));
+            options.Size = row.Entry->Size;
+
+            Storage::DeviceId device = {};
+            if (Storage::FindDevice(state.Folder.View(), device)) options.Device = device;
+
+            if (options.File.IsCut()) options.File.Clear();
+        }
+
+        void KeepFocusVisible(FilesState& state, const i32 count)
+        {
+            const i32 maxFirstVisible = std::max(0, count - VISIBLE_ROWS);
+
+            state.FirstVisible = std::clamp(state.FirstVisible, 0, maxFirstVisible);
+            if (state.Focus < state.FirstVisible) state.FirstVisible = state.Focus;
+            if (state.Focus >= state.FirstVisible + VISIBLE_ROWS) state.FirstVisible = state.Focus - VISIBLE_ROWS + 1;
+        }
+
+        void MoveFocus(FilesState& state, const i32 direction)
+        {
+            const i32 count = RowCount(state);
+            if (count == 0) return;
+
+            state.Focus = (state.Focus + direction + count) % count;
+            KeepFocusVisible(state, count);
+        }
+
+        // Returns a character of the icon font.
+        std::string_view IconOf(const Row& row)
+        {
+            if (row.IsDirectory) return "F";
+
+            return Storage::IsProgram(row.Name) ? "E" : "D";
+        }
+
+        void DrawRowDetails(Gs::DrawList& list, const i32 centreY, const Storage::Entry& entry, const Fonts& fonts)
+        {
+            if (!entry.IsDirectory)
+            {
+                DrawTextRight(list, fonts.Detail, SIZE_RIGHT, centreY, Core::FormatByteSize(entry.Size).View(),
+                              Palette::TEXT);
+            }
+
+            if (entry.Year == 0) return;
+
+            char text[16];
+
+            std::snprintf(text, sizeof(text), "%04u-%02u-%02u", static_cast<unsigned>(entry.Year),
+                          static_cast<unsigned>(entry.Month), static_cast<unsigned>(entry.Day));
+            DrawTextRight(list, fonts.Detail, DATE_RIGHT, centreY, text, Palette::TEXT);
+        }
+
+        void DrawRowName(Gs::DrawList& list, const Gs::LoadedFont& font, const i32 centreY, const std::string_view name,
+                          const bool isActive, const i32 activeFrames)
+        {
+            const i32 maxWidth = NAME_RIGHT - NAME_X;
+
+            if (isActive)
+            {
+                DrawTextMarquee(list, font, NAME_X, centreY, maxWidth, name, Palette::TEXT, activeFrames);
+                return;
+            }
+
+            DrawTextFitted(list, font, NAME_X, centreY, maxWidth, name, Palette::TEXT);
+        }
+
+        void DrawRow(Gs::DrawList& list, const i32 y, const Row& row, const bool isMarked, const RowLook look,
+                     const i32 activeFrames, const Fonts& fonts)
+        {
+            const i32 centreY = y + ROW_HEIGHT / 2;
+            const Gs::LoadedFont& nameFont = look == RowLook::PLAIN ? fonts.Body : fonts.BodyStrong;
+
+            DrawRowPane(list, {LEFT, y, RIGHT - LEFT, ROW_HEIGHT}, look);
+            DrawMarkBox(list, MARK_X, centreY, isMarked);
+            DrawTextMiddle(list, fonts.Icons, ICON_X, centreY, IconOf(row), Palette::DIM);
+            DrawRowName(list, nameFont, centreY, row.Name, look == RowLook::FOCUSED, activeFrames);
+
+            if (row.Entry != nullptr) DrawRowDetails(list, centreY, *row.Entry, fonts);
+        }
+
+        void DrawRows(Gs::DrawList& list, const FilesState& state, const bool hasFocus, const Fonts& fonts)
+        {
+            const i32 count = RowCount(state);
+            const RowLook currentLook = hasFocus ? RowLook::FOCUSED : RowLook::SELECTED;
+
+            for (i32 i = 0; i < VISIBLE_ROWS && state.FirstVisible + i < count; i++)
+            {
+                const i32 index = state.FirstVisible + i;
+                const RowLook look = index == state.Focus ? currentLook : RowLook::PLAIN;
+
+                DrawRow(list, ROWS_TOP + i * ROW_HEIGHT, RowAt(index), IsMarked(state.Marks, index), look,
+                        state.ActiveFrames, fonts);
+            }
+        }
+
+        i32 DrawTrackStep(Gs::DrawList& list, const i32 x, const std::string_view name, const bool isCurrent,
+                          const Fonts& fonts)
+        {
+            return DrawChip(list, isCurrent ? fonts.DetailStrong : fonts.Detail, x, TRACK_CENTRE, name, isCurrent);
+        }
+
+        // TODO: Cut the left end of the track when the path is wider than the main area.
+        void DrawTrack(Gs::DrawList& list, const FilesState& state, const Fonts& fonts)
+        {
+            if (state.Folder.IsEmpty()) return;
+
+            Storage::DeviceId device = {};
+            std::string_view folders = Storage::FoldersOf(state.Folder.View());
+            const std::string_view deviceLabel =
+                Storage::FindDevice(state.Folder.View(), device) ? Storage::Describe(device).Label : "?";
+
+            i32 x = LEFT;
+            x += DrawTrackStep(list, x, deviceLabel, folders.empty(), fonts);
+
+            while (!folders.empty())
+            {
+                const usize slash = folders.find('/');
+                const std::string_view name = folders.substr(0, slash);
+                folders = slash == std::string_view::npos ? std::string_view() : folders.substr(slash + 1);
+
+                x += DrawPathLink(list, x, TRACK_CENTRE);
+                x += DrawTrackStep(list, x, name, folders.empty(), fonts);
+            }
+        }
+
+        void DrawItemCount(Gs::DrawList& list, const FilesState& state, const Fonts& fonts)
+        {
+            char text[40];
+            const Storage::ListingState listing = Storage::StateOfListing();
+
+            if (listing == Storage::ListingState::LOADING)
+            {
+                std::snprintf(text, sizeof(text), "Reading");
+            }
+            else if (listing == Storage::ListingState::PARTIAL)
+            {
+                std::snprintf(text, sizeof(text), "Reading %d", static_cast<int>(RowCount(state)));
+            }
+            else if (listing == Storage::ListingState::FAILED)
+            {
+                std::snprintf(text, sizeof(text), "Not readable");
+            }
+            else
+            {
+                const i32 count = RowCount(state);
+                std::snprintf(text, sizeof(text), count == 1 ? "%d item" : "%d items", static_cast<int>(count));
+
+                const usize used = std::strlen(text);
+                if (state.Marks.Count > 0)
+                {
+                    std::snprintf(text + used, sizeof(text) - used, ", %d marked", static_cast<int>(state.Marks.Count));
+                }
+            }
+
+            DrawTextRight(list, fonts.Small, RIGHT, TRACK_CENTRE, text, Palette::DIM);
+        }
+
+        void DrawColumnHeader(Gs::DrawList& list, const Fonts& fonts)
+        {
+            DrawTextMiddle(list, fonts.Caption, NAME_X, HEADER_CENTRE, "Name", Palette::DIM);
+            DrawTextRight(list, fonts.Caption, SIZE_RIGHT, HEADER_CENTRE, "Size", Palette::DIM);
+            DrawTextRight(list, fonts.Caption, DATE_RIGHT, HEADER_CENTRE, "Changed", Palette::DIM);
+        }
+    }
+
+    void OpenRailRow(FilesState& state, const i32 railRow)
+    {
+        Storage::DeviceId device = {};
+        if (DeviceOfRailRow(railRow, device)) OpenFolder(state, Storage::Describe(device).Root);
+    }
+
+    i32 RailRowOf(const FilesState& state)
+    {
+        Storage::DeviceId device = {};
+        if (!Storage::FindDevice(state.Folder.View(), device)) return 0;
+
+        const i32 row = RailRowOfDevice(device);
+        return row < 0 ? 0 : row;
+    }
+
+    i32 FirstReadyRailRow()
+    {
+        for (i32 row = 0; row < DeviceRailRowCount(); row++)
+        {
+            Storage::DeviceId device = {};
+            if (DeviceOfRailRow(row, device) && Storage::IsReadable(Storage::StateOf(device))) return row;
+        }
+
+        return 0;
+    }
+
+    void RestartFilesMarquee(FilesState& state)
+    {
+        state.ActiveFrames = 0;
+    }
+
+    bool HasFocusedFileRow(const FilesState& state)
+    {
+        return IsListingReady() && state.Focus < RowCount(state);
+    }
+
+    Storage::Path FocusedFilePath(const FilesState& state)
+    {
+        if (!HasFocusedFileRow(state)) return {};
+
+        const Row row = RowAt(state.Focus);
+        if (row.IsDirectory) return {};
+
+        const Storage::Path path = Storage::JoinPath(state.Folder.View(), row.Name);
+        return path.IsCut() ? Storage::Path() : path;
+    }
+
+    bool TakeFilesMenuRequest(FilesState& state)
+    {
+        const bool isRequested = state.IsMenuRequested;
+
+        state.IsMenuRequested = false;
+        return isRequested;
+    }
+
+    void RefreshFilesAfterOperation(FilesState& state)
+    {
+        if (!Storage::TakeFinishedOperation()) return;
+
+        ClearMarks(state.Marks);
+        if (!state.Folder.IsEmpty()) Storage::RequestListing(state.Folder.View());
+    }
+
+    void SyncFiles(FilesState& state)
+    {
+        Storage::UpdateListing();
+
+        if (!IsListingReady()) ClearMarks(state.Marks);
+        if (Storage::StateOfListing() == Storage::ListingState::LOADING) return;
+
+        const i32 count = RowCount(state);
+        state.Focus = std::clamp(state.Focus, 0, std::max(0, count - 1));
+        KeepFocusVisible(state, count);
+    }
+
+    void UpdateFiles(FilesState& state, const Platform::PadState pad, Storage::Path& launch, Storage::Pin& options)
+    {
+        const i32 focusBefore = state.Focus;
+
+        if (pad.DidRepeat(Platform::Button::UP)) MoveFocus(state, -1);
+        if (pad.DidRepeat(Platform::Button::DOWN)) MoveFocus(state, 1);
+        if (pad.WasPressed(Platform::Button::CROSS)) OpenFocusedRow(state, launch);
+        if (pad.WasPressed(Platform::Button::TRIANGLE)) OpenFocusedOptions(state, options);
+        if (pad.WasPressed(Platform::Button::TRIANGLE)) state.IsMenuRequested = IsListingReady() && !state.Folder.IsEmpty();
+        if (pad.WasPressed(Platform::Button::SQUARE) && HasFocusedFileRow(state)) ToggleMark(state.Marks, state.Focus);
+
+        const Storage::Path parent = Storage::ParentOf(state.Folder.View());
+        if (pad.WasPressed(Platform::Button::CIRCLE) && !parent.IsEmpty()) OpenFolder(state, parent.View());
+
+        state.ActiveFrames = state.Focus == focusBefore ? state.ActiveFrames + 1 : 0;
+    }
+
+    void DrawFiles(Gs::DrawList& list, const FilesState& state, const bool hasFocus, const Fonts& fonts)
+    {
+        DrawTrack(list, state, fonts);
+        DrawItemCount(list, state, fonts);
+        DrawColumnHeader(list, fonts);
+        DrawRows(list, state, hasFocus, fonts);
+    }
+
+    std::span<const Hint> FilesHints()
+    {
+        return HINTS;
+    }
+}

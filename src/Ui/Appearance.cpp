@@ -1,0 +1,42 @@
+#include "Ui/Appearance.h"
+
+#include "Core/Log.h"
+#include "Storage/Settings.h"
+#include "Ui/Backdrop.h"
+#include "Ui/Palette.h"
+
+namespace Ui
+{
+    namespace
+    {
+        // The state at the start: the Steel chrome that `LoadBackdrop` baked, and the full motion.
+        Storage::Settings applied;
+
+        void ApplyColours(const Storage::ColourSet colours)
+        {
+            SelectColourSet(colours);
+            ReloadBackdrop();
+            Core::Log("Appearance: Colour set %u", static_cast<unsigned>(colours));
+        }
+    }
+
+    void ApplyAppearance()
+    {
+        const Storage::Settings& wanted = Storage::CurrentSettings();
+        if (wanted == applied) return;
+
+        if (wanted.Colours != applied.Colours) ApplyColours(wanted.Colours);
+
+        if (wanted.Motion != applied.Motion)
+        {
+            Core::Log("Appearance: Motion %u", static_cast<unsigned>(wanted.Motion));
+        }
+
+        applied = wanted;
+    }
+
+    bool IsMotionReduced()
+    {
+        return applied.Motion == Storage::MotionMode::REDUCED;
+    }
+}

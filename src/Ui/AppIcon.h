@@ -1,0 +1,22 @@
+#pragma once
+
+#include "Gs/DrawList.h"
+#include "Storage/Path.h"
+#include "Ui/CubeView.h"
+#include "Ui/IconStore.h"
+
+namespace Ui
+{
+    // Call this function one time for each frame, before the screens draw. It moves the icon store on and the icon
+    // animation clock by one frame. The clock stands still if the motion setting is Reduced.
+    void UpdateAppIcons();
+
+    // Tells the store that the screen needs the icon of `program` in a short time.
+    void WantAppIcon(const Storage::Path& program, IconNeed need);
+
+    // Draws the lit and animated icon of the folder of `program` in place of a cube with `shape` and `pose`. Returns false
+    // if the icon is not ready, is not valid, or does not fit in the budget of the frame. Then the caller draws the cube.
+    // The pose must not be mirrored.
+    [[nodiscard]] bool DrawAppIcon(Gs::DrawList& list, const Storage::Path& program, const CubeShape& shape,
+                                   const CubePose& pose, float opacity);
+}

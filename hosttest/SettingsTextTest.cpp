@@ -1,0 +1,134 @@
+#include "Storage/ConfigText.h"
+#include "Storage/SettingsText.h"
+
+#include <cstdio>
+#include <string>
+
+namespace
+{
+    int failures = 0;
+
+    void Check(const bool condition, const char* const what)
+    {
+        if (condition) return;
+
+        std::printf("FAIL: %s\n", what);
+        failures++;
+    }
+
+    std::string Build(const std::string& original, const Storage::Settings& settings)
+    {
+        Storage::ConfigText text;
+        const bool fits = Storage::BuildSettingsText(original, settings, text);
+
+        Check(fits, "text fits");
+        return std::string(text.View());
+    }
+
+    Storage::Settings Make(const Storage::ColourSet colours, const Storage::MotionMode motion)
+    {
+        Storage::Settings settings;
+        settings.Colours = colours;
+        settings.Motion = motion;
+        return settings;
+    }
+
+    void ParseTests()
+    {
+        const Storage::Settings none = Storage::ParseConfigSettings("");
+        Check(none == Storage::Settings{}, "empty text gives the defaults");
+
+        const Storage::Settings both = Storage::ParseConfigSettings("pin=mc0:/A.ELF\ncolours=cobalt\nmotion=reduced\n");
+        Check(both.Colours == Storage::ColourSet::COBALT, "colours cobalt");
+        Check(both.Motion == Storage::MotionMode::REDUCED, "motion reduced");
+
+        const Storage::Settings bad = Storage::ParseConfigSettings("colours=pink\nmotion=\n");
+        Check(bad == Storage::Settings{}, "unknown values give the defaults");
+
+        const Storage::Settings twice = Storage::ParseConfigSettings("colours=ice\r\ncolours=cobalt\r\n");
+        Check(twice.Colours == Storage::ColourSet::ICE, "first line counts");
+
+        const Storage::Settings last = Storage::ParseConfigSettings("motion=reduced");
+        Check(last.Motion == Storage::MotionMode::REDUCED, "last line without line end");
+
+        const Storage::Settings prefix = Storage::ParseConfigSettings("xcolours=ice\n colours=ice\ncolour=ice\n");
+        Check(prefix == Storage::Settings{}, "other keys are not settings");
+
+        const Storage::Settings swapped = Storage::ParseConfigSettings("confirm=swapped\n");
+        Check(swapped.Confirm == Storage::ConfirmMode::SWAPPED, "confirm swapped");
+        Check(Storage::ParseConfigSettings("confirm=maybe\n") == Storage::Settings{}, "unknown confirm value");
+    }
+
+    void BuildTests()
+    {
+        const Storage::Settings reduced = Make(Storage::ColourSet::STEEL, Storage::MotionMode::REDUCED);
+
+        Check(Build("", Storage::Settings{}).empty(), "defaults add no line");
+        Check(Build("", reduced) == "motion=reduced\n", "non-default is added");
+        Check(Build("pin=mc0:/A.ELF\n", reduced) == "pin=mc0:/A.ELF\nmotion=reduced\n", "added after the pins");
+        Check(Build("pin=mc0:/A.ELF", reduced) == "pin=mc0:/A.ELF\nmotion=reduced\n", "last line gets an end first");
+        Check(Build("a\r\nb\r\n", reduced) == "a\r\nb\r\nmotion=reduced\r\n", "CRLF is kept");
+
+        const Storage::Settings ice = Make(Storage::ColourSet::ICE, Storage::MotionMode::FULL);
+        Check(Build("colours=cobalt\nx=1\n", ice) == "colours=ice\nx=1\n", "line replaced in place");
+        Check(Build("colours=ice\nx=1\n", ice) == "colours=ice\nx=1\n", "line that is right stays");
+        Check(Build("x=1\ncolours=ice\ncolours=cobalt\nmotion=full\n", ice) == "x=1\ncolours=ice\nmotion=full\n",
+              "duplicate lines are removed");
+        Check(Build("colours=ice\n", Storage::Settings{}) == "colours=steel\n", "line goes back to the default");
+        Check(Build("colours=ice", Storage::Settings{}) == "colours=steel", "no line end stays no line end");
+        Storage::Settings swapped;
+        swapped.Confirm = Storage::ConfirmMode::SWAPPED;
+        Check(Build("", swapped) == "confirm=swapped\n", "confirm is added");
+        Check(Build("confirm=swapped\n", Storage::Settings{}) == "confirm=region\n", "confirm goes back");
+
+        Check(Build("video=720p\nfuture=1\n# note\n", reduced) == "video=720p\nfuture=1\n# note\nmotion=reduced\n",
+              "unknown keys and comments survive");
+    }
+
+    void PinsAndSettingsTests()
+    {
+        Storage::PinFiles pins;
+        pins.Files[0].Assign("mc0:/A.ELF");
+        pins.Count = 1;
+
+        const Storage::Settings settings = Make(Storage::ColourSet::GUNMETAL, Storage::MotionMode::REDUCED);
+        const std::string original = "colours=ice\npin=mc0:/OLD.ELF\nunknown=7\nmotion=full\n";
+
+        Storage::ConfigText pinText;
+        Storage::ConfigText finalText;
+        Check(Storage::BuildConfigText(original, pins, pinText), "pins fit");
+        Check(Storage::BuildSettingsText(pinText.View(), settings, finalText), "settings fit");
+        Check(std::string(finalText.View()) == "colours=gunmetal\npin=mc0:/A.ELF\nunknown=7\nmotion=reduced\n",
+              "pins and settings together");
+
+        Storage::PinFiles reread;
+        Storage::ParseConfigPins(finalText.View(), reread);
+        Check(reread.Count == 1, "pin survives");
+        Check(Storage::ParseConfigSettings(finalText.View()) == settings, "settings survive");
+
+        Storage::ConfigText again;
+        Check(Storage::BuildSettingsText(finalText.View(), settings, again), "again fits");
+        Check(again.View() == finalText.View(), "second pass changes nothing");
+    }
+
+    void LimitTest()
+    {
+        std::string big(Storage::MAX_CONFIG_BYTES, 'x');
+        Storage::ConfigText text;
+
+        const bool fits =
+            Storage::BuildSettingsText(big, Make(Storage::ColourSet::ICE, Storage::MotionMode::FULL), text);
+        Check(!fits, "a full text reports that it does not fit");
+    }
+}
+
+int main()
+{
+    ParseTests();
+    BuildTests();
+    PinsAndSettingsTests();
+    LimitTest();
+
+    std::printf(failures == 0 ? "All tests passed\n" : "%d failures\n", failures);
+    return failures == 0 ? 0 : 1;
+}

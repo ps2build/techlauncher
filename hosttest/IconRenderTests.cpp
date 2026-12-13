@@ -1,0 +1,488 @@
+#include "Core/SlotPool.h"
+#include "Storage/IcnModel.h"
+#include "Storage/IconAsset.h"
+#include "Storage/IconSys.h"
+#include "Ui/IconMesh.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+namespace
+{
+    int failures = 0;
+    int checks = 0;
+
+    void Check(const bool condition, const char* const text, const int line)
+    {
+        checks++;
+        if (condition) return;
+
+        failures++;
+        std::printf("FAIL line %d: %s\n", line, text);
+    }
+
+#define CHECK(condition) Check((condition), #condition, __LINE__)
+#define CHECK_NEAR(value, expected, tolerance) \
+    Check(std::fabs(static_cast<double>(value) - static_cast<double>(expected)) <= (tolerance), #value " near " #expected, __LINE__)
+
+    using Bytes = std::vector<u8>;
+
+    struct Point3
+    {
+        i16 X, Y, Z;
+    };
+
+    struct Key
+    {
+        float Time;
+        float Value;
+    };
+
+    struct Track
+    {
+        u32 Shape;
+        std::vector<Key> Keys;
+    };
+
+    struct IconSpec
+    {
+        // `Shapes[s][v]` is the position of vertex `v` in shape `s`.
+        std::vector<std::vector<Point3>> Shapes;
+        i16 NormalZ = 4096;
+        std::vector<Storage::IcnColour> Colours;
+        std::vector<Storage::IcnUv> Uvs;
+        u32 FrameLength = 0;
+        float Speed = 1.0f;
+        std::vector<Track> Tracks;
+        bool HasTexture = false;
+    };
+
+    void AppendU16(Bytes& bytes, const u32 value)
+    {
+        bytes.push_back(static_cast<u8>(value));
+        bytes.push_back(static_cast<u8>(value >> 8));
+    }
+
+    void AppendU32(Bytes& bytes, const u32 value)
+    {
+        AppendU16(bytes, value & 0xFFFF);
+        AppendU16(bytes, value >> 16);
+    }
+
+    void AppendFloat(Bytes& bytes, const float value)
+    {
+        u32 bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        AppendU32(bytes, bits);
+    }
+
+    void AppendVertex(Bytes& bytes, const IconSpec& spec, const usize v)
+    {
+        for (const std::vector<Point3>& shape : spec.Shapes)
+        {
+            AppendU16(bytes, static_cast<u16>(shape[v].X));
+            AppendU16(bytes, static_cast<u16>(shape[v].Y));
+            AppendU16(bytes, static_cast<u16>(shape[v].Z));
+            AppendU16(bytes, 0);
+        }
+
+        AppendU16(bytes, 0);
+        AppendU16(bytes, 0);
+        AppendU16(bytes, static_cast<u16>(spec.NormalZ));
+        AppendU16(bytes, 0);
+
+        const Storage::IcnUv uv = v < spec.Uvs.size() ? spec.Uvs[v] : Storage::IcnUv{0, 0};
+        AppendU16(bytes, static_cast<u16>(uv.U));
+        AppendU16(bytes, static_cast<u16>(uv.V));
+
+        const Storage::IcnColour colour = v < spec.Colours.size() ? spec.Colours[v] : Storage::IcnColour{128, 128, 128, 128};
+        bytes.push_back(colour.R);
+        bytes.push_back(colour.G);
+        bytes.push_back(colour.B);
+        bytes.push_back(colour.A);
+    }
+
+    Bytes MakeIcn(const IconSpec& spec)
+    {
+        const usize vertices = spec.Shapes[0].size();
+
+        Bytes bytes;
+        AppendU32(bytes, 0x00010000);
+        AppendU32(bytes, static_cast<u32>(spec.Shapes.size()));
+        AppendU32(bytes, spec.HasTexture ? 0x04 : 0x00);
+        AppendU32(bytes, 0);
+        AppendU32(bytes, static_cast<u32>(vertices));
+
+        for (usize v = 0; v < vertices; v++) AppendVertex(bytes, spec, v);
+
+        AppendU32(bytes, 1);
+        AppendU32(bytes, spec.FrameLength);
+        AppendFloat(bytes, spec.Speed);
+        AppendU32(bytes, 0);
+        AppendU32(bytes, static_cast<u32>(spec.Tracks.size()));
+
+        for (const Track& track : spec.Tracks)
+        {
+            AppendU32(bytes, track.Shape);
+            AppendU32(bytes, static_cast<u32>(track.Keys.size()));
+
+            for (const Key& key : track.Keys)
+            {
+                AppendFloat(bytes, key.Time);
+                AppendFloat(bytes, key.Value);
+            }
+        }
+
+        if (spec.HasTexture)
+        {
+            for (usize i = 0; i < Storage::ICN_TEXTURE_PIXELS; i++) AppendU16(bytes, static_cast<u32>(i & 0x7FFF));
+        }
+
+        return bytes;
+    }
+
+    void PutFloat(Bytes& bytes, const usize at, const float value)
+    {
+        std::memcpy(bytes.data() + at, &value, sizeof(value));
+    }
+
+    // Light 0 shines along +z in white-orange. Light 1 shines along -z. Ambient is 0.1.
+    Bytes MakeIconSys()
+    {
+        Bytes bytes(Storage::ICON_SYS_SIZE, 0);
+        std::memcpy(bytes.data(), "PS2D", 4);
+        std::memcpy(bytes.data() + 260, "list.icn", 8);
+
+        PutFloat(bytes, 80 + 8, 1.0f);
+        PutFloat(bytes, 96 + 8, -1.0f);
+        PutFloat(bytes, 128, 1.0f);
+        PutFloat(bytes, 132, 0.5f);
+        PutFloat(bytes, 136, 0.25f);
+        PutFloat(bytes, 144, 1.0f);
+        PutFloat(bytes, 148, 1.0f);
+        PutFloat(bytes, 152, 1.0f);
+        PutFloat(bytes, 176, 0.1f);
+        PutFloat(bytes, 180, 0.1f);
+        PutFloat(bytes, 184, 0.1f);
+        return bytes;
+    }
+
+    // The packed icon and the bytes that it points into. The bytes need 16 byte alignment.
+    struct PackedIcon
+    {
+        alignas(16) u8 Storage[Storage::ICON_ASSET_MAX_SIZE];
+        usize Size = 0;
+        Storage::IconView View;
+        Storage::IcnResult Parsed = Storage::IcnResult::OK;
+    };
+
+    Storage::IcnModel model;
+    u16 texture[Storage::ICN_TEXTURE_PIXELS];
+
+    void Pack(const IconSpec& spec, PackedIcon& packed)
+    {
+        const Bytes icn = MakeIcn(spec);
+        const Bytes sysBytes = MakeIconSys();
+
+        Storage::IconSys system;
+        CHECK(Storage::ParseIconSys(std::span<const u8>(sysBytes), system) == Storage::IconSysResult::OK);
+
+        packed.Parsed = Storage::ParseIcn(std::span<const u8>(icn), model, texture);
+        CHECK(packed.Parsed == Storage::IcnResult::OK);
+        CHECK(Storage::PackIconAsset(model, system, texture, std::span<u8>(packed.Storage, sizeof(packed.Storage)), packed.Size));
+
+        packed.View = Storage::ViewIconAsset(std::span<const u8>(packed.Storage, packed.Size));
+        CHECK(static_cast<bool>(packed.View));
+    }
+
+    IconSpec TriangleSpec()
+    {
+        IconSpec spec;
+        spec.Shapes = {{{-1000, -1000, 0}, {1000, -1000, 0}, {0, 1000, 0}}};
+        spec.Colours = {{128, 128, 128, 128}, {255, 255, 255, 128}, {100, 0, 50, 128}};
+        spec.Uvs = {{0, 0}, {4096, 0}, {2048, 4096}};
+        return spec;
+    }
+
+    Ui::IconPlacement PlacementAt(const float turns, const float frames)
+    {
+        Ui::IconPlacement placement;
+        placement.Shape = {20.0f, 100.0f};
+        placement.Pose.Centre = {480 * Gs::SUBPIXELS, 270 * Gs::SUBPIXELS};
+        placement.Pose.Turns = turns;
+        placement.Frames = frames;
+        return placement;
+    }
+
+    Ui::IconScratch scratch;
+    Ui::IconMesh mesh;
+
+    void TestSlotPool()
+    {
+        Core::SlotPool<3> pool;
+        u32 evicted = 9;
+        const auto none = [](const u32) { return false; };
+
+        CHECK(pool.Acquire(10, 1, none, evicted) == 0 && evicted == 0);
+        CHECK(pool.Acquire(11, 2, none, evicted) == 1 && evicted == 0);
+        CHECK(pool.Acquire(12, 3, none, evicted) == 2 && evicted == 0);
+        CHECK(!pool.HasFree());
+
+        pool.Touch(0, 4);
+        CHECK(pool.Acquire(13, 5, none, evicted) == 1 && evicted == 11);
+        CHECK(pool.Find(13) == 1 && pool.Find(11) == Core::SlotPool<3>::NONE);
+
+        const auto lockOldest = [](const u32 owner) { return owner == 12; };
+        CHECK(pool.Acquire(14, 6, lockOldest, evicted) == 0 && evicted == 10);
+
+        const auto lockAll = [](const u32) { return true; };
+        CHECK(pool.Acquire(15, 7, lockAll, evicted) == Core::SlotPool<3>::NONE && evicted == 0);
+
+        pool.Release(2);
+        CHECK(pool.HasFree() && pool.Acquire(16, 8, lockAll, evicted) == 2);
+
+        Core::SlotPool<4> grown(1);
+        CHECK(grown.Usable() == 1 && grown.CanGrow());
+        CHECK(grown.Acquire(1, 1, none, evicted) == 0);
+        CHECK(!grown.HasFree() && grown.Acquire(2, 2, lockAll, evicted) == Core::SlotPool<4>::NONE);
+        grown.Grow();
+        CHECK(grown.HasFree() && grown.Acquire(2, 3, lockAll, evicted) == 1);
+    }
+
+    void TestTransform()
+    {
+        PackedIcon packed;
+        Pack(TriangleSpec(), packed);
+
+        CHECK(packed.View.Header->VertexCount == 3 && packed.View.Header->Orientation == 0);
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+        CHECK(mesh.TriangleCount == 1 && mesh.Source[0] == 0);
+
+        const Gs::MeshVertex* const v = mesh.Vertices;
+        CHECK(v[0].Position.X == 7393 && v[0].Position.Y == 4604);
+        CHECK(v[1].Position.X == 7967 && v[1].Position.Y == 4604);
+        CHECK(v[2].Position.X == 7680 && v[2].Position.Y == 4021);
+        CHECK_NEAR(scratch.Z[0], -2.5587, 0.001);
+        CHECK_NEAR(scratch.Z[2], 2.5587, 0.001);
+    }
+
+    void TestLighting()
+    {
+        PackedIcon packed;
+        Pack(TriangleSpec(), packed);
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+
+        const Gs::MeshVertex* const v = mesh.Vertices;
+        CHECK_NEAR(v[0].Tint.R, 140, 1);
+        CHECK_NEAR(v[0].Tint.G, 76, 1);
+        CHECK_NEAR(v[0].Tint.B, 44, 1);
+        CHECK(v[1].Tint.R == 255);
+        CHECK_NEAR(v[1].Tint.G, 152, 1);
+        CHECK_NEAR(v[1].Tint.B, 89, 1);
+        CHECK_NEAR(v[2].Tint.R, 109, 1);
+        CHECK(v[2].Tint.G == 0);
+        CHECK_NEAR(v[2].Tint.B, 17, 1);
+
+        for (usize i = 0; i < 3; i++) CHECK(v[i].Tint.A == 128);
+
+        Ui::IconPlacement faded = PlacementAt(0.0f, 0.0f);
+        faded.Opacity = 0.5f;
+        CHECK(Ui::BuildIconMesh(packed.View, faded, scratch, mesh));
+        CHECK(mesh.Vertices[0].Tint.A == 64 && mesh.Vertices[0].Tint.R == v[0].Tint.R);
+    }
+
+    void TestTextureCoordinates()
+    {
+        PackedIcon packed;
+        Pack(TriangleSpec(), packed);
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+
+        const Gs::MeshVertex* const v = mesh.Vertices;
+        CHECK(v[0].U == 0 && v[0].V == 0);
+        CHECK(v[1].U == 2048 && v[1].V == 0);
+        CHECK(v[2].U == 1024 && v[2].V == 2048);
+
+        IconSpec textured = TriangleSpec();
+        textured.HasTexture = true;
+        PackedIcon withTexture;
+        Pack(textured, withTexture);
+
+        CHECK(withTexture.View.Texture != nullptr);
+        CHECK(withTexture.View.Texture[0] == 0 && withTexture.View.Texture[1000] == 1000);
+        CHECK(reinterpret_cast<std::uintptr_t>(withTexture.View.Texture) % 16 == 0);
+        CHECK(packed.View.Texture == nullptr);
+    }
+
+    // The four faces of a tetrahedron. Face `i` is opposite corner `i`. `reversed` swaps the winding.
+    IconSpec TetrahedronSpec(const bool reversed)
+    {
+        const Point3 corner[4] = {{1000, 1000, 1000}, {1000, -1000, -1000}, {-1000, 1000, -1000}, {-1000, -1000, 1000}};
+        const int outward[4][3] = {{1, 3, 2}, {0, 2, 3}, {0, 3, 1}, {0, 1, 2}};
+
+        IconSpec spec;
+        spec.Shapes.resize(1);
+
+        for (const auto& face : outward)
+        {
+            spec.Shapes[0].push_back(corner[face[0]]);
+            spec.Shapes[0].push_back(corner[face[reversed ? 2 : 1]]);
+            spec.Shapes[0].push_back(corner[face[reversed ? 1 : 2]]);
+        }
+
+        return spec;
+    }
+
+    bool IsSource(const usize index)
+    {
+        for (usize i = 0; i < mesh.TriangleCount; i++)
+        {
+            if (mesh.Source[i] == index) return true;
+        }
+
+        return false;
+    }
+
+    void TestSolidCulling()
+    {
+        PackedIcon outward;
+        PackedIcon reversed;
+        Pack(TetrahedronSpec(false), outward);
+        Pack(TetrahedronSpec(true), reversed);
+
+        CHECK(outward.View.Header->Orientation == -1);
+        CHECK(reversed.View.Header->Orientation == 1);
+
+        CHECK(Ui::BuildIconMesh(outward.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+        CHECK(mesh.TriangleCount == 2 && IsSource(1) && IsSource(2));
+
+        CHECK(Ui::BuildIconMesh(reversed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+        CHECK(mesh.TriangleCount == 2 && IsSource(1) && IsSource(2));
+
+        CHECK(Ui::BuildIconMesh(outward.View, PlacementAt(0.5f, 0.0f), scratch, mesh));
+        CHECK(mesh.TriangleCount == 2 && IsSource(0) && IsSource(3));
+    }
+
+    void TestOpenMesh()
+    {
+        IconSpec quad;
+        quad.Shapes = {{{-1000, -1000, 0}, {1000, -1000, 0}, {1000, 1000, 0}, {-1000, -1000, 0}, {1000, 1000, 0}, {-1000, 1000, 0}}};
+
+        PackedIcon packed;
+        Pack(quad, packed);
+        CHECK(packed.View.Header->Orientation == 0);
+
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh) && mesh.TriangleCount == 2);
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.5f, 0.0f), scratch, mesh) && mesh.TriangleCount == 2);
+
+        IconSpec doubled = TetrahedronSpec(false);
+        doubled.Shapes[0].push_back({1, 2, 3});
+        doubled.Shapes[0].push_back({4, 5, 6});
+        doubled.Shapes[0].push_back({7, 8, 9});
+
+        PackedIcon withExtra;
+        Pack(doubled, withExtra);
+        CHECK(withExtra.View.Header->Orientation == 0);
+    }
+
+    void TestDepthOrder()
+    {
+        IconSpec spec;
+        spec.Shapes = {{{-900, -900, 900}, {-100, -900, 900}, {-500, -100, 900}, {100, 100, -900}, {900, 100, -900}, {500, 900, -900}}};
+
+        PackedIcon packed;
+        Pack(spec, packed);
+
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+        CHECK(mesh.TriangleCount == 2 && mesh.Source[0] == 1 && mesh.Source[1] == 0);
+
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.5f, 0.0f), scratch, mesh));
+        CHECK(mesh.TriangleCount == 2 && mesh.Source[0] == 0 && mesh.Source[1] == 1);
+    }
+
+    IconSpec AnimatedSpec()
+    {
+        IconSpec spec;
+        spec.Shapes = {{{-1000, -1000, 0}, {1000, -1000, 0}, {0, 1000, 0}}, {{0, -1000, 0}, {2000, -1000, 0}, {1000, 1000, 0}}};
+        spec.FrameLength = 11;
+        spec.Speed = 2.0f;
+        spec.Tracks = {{0, {{1.0f, 1.0f}, {11.0f, 0.0f}}}, {1, {{1.0f, 0.0f}, {11.0f, 1.0f}}}};
+        return spec;
+    }
+
+    void TestAnimation()
+    {
+        PackedIcon packed;
+        Pack(AnimatedSpec(), packed);
+
+        const Ui::ShapeWeights half = Ui::WeightsAt(packed.View, 3.0f);
+        CHECK(half.Count == 2 && half.Shape[0] == 0 && half.Shape[1] == 1);
+        CHECK_NEAR(half.Weight[0], 0.5, 1e-5);
+        CHECK_NEAR(half.Weight[1], 0.5, 1e-5);
+
+        const Ui::ShapeWeights later = Ui::WeightsAt(packed.View, 8.0f);
+        CHECK_NEAR(later.Weight[0], 0.6, 1e-5);
+        CHECK_NEAR(later.Weight[1], 0.4, 1e-5);
+
+        const Ui::ShapeWeights start = Ui::WeightsAt(packed.View, 0.0f);
+        CHECK(start.Count == 1 && start.Shape[0] == 0 && start.Weight[0] == 1.0f);
+
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 3.0f), scratch, mesh));
+        CHECK_NEAR(mesh.Vertices[0].Position.X, 7454, 1);
+        CHECK_NEAR(mesh.Vertices[1].Position.X, 7906, 1);
+        CHECK_NEAR(mesh.Vertices[2].Position.X, 7680, 1);
+        CHECK_NEAR(mesh.Vertices[0].Position.Y, 4544, 1);
+        CHECK_NEAR(mesh.Vertices[2].Position.Y, 4087, 1);
+
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 8.0f), scratch, mesh));
+        CHECK_NEAR(mesh.Vertices[0].Position.X, 7431, 1);
+        CHECK_NEAR(mesh.Vertices[2].Position.X, 7656, 1);
+
+        CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 0.0f), scratch, mesh));
+        CHECK_NEAR(mesh.Vertices[0].Position.X, 7341, 1);
+        CHECK_NEAR(mesh.Vertices[2].Position.X, 7562, 1);
+    }
+
+    void TestOutsideFrame()
+    {
+        PackedIcon packed;
+        Pack(TriangleSpec(), packed);
+
+        Ui::IconPlacement placement = PlacementAt(0.0f, 0.0f);
+        placement.Pose.Centre.X = -20 * Gs::SUBPIXELS;
+
+        CHECK(!Ui::BuildIconMesh(packed.View, placement, scratch, mesh));
+        CHECK(mesh.TriangleCount == 0);
+    }
+
+    void TestAssetValidation()
+    {
+        PackedIcon packed;
+        Pack(TetrahedronSpec(false), packed);
+
+        Storage::IconAssetHeader header;
+        std::memcpy(&header, packed.Storage, sizeof(header));
+        header.Orientation = 2;
+        std::memcpy(packed.Storage, &header, sizeof(header));
+
+        CHECK(!Storage::ViewIconAsset(std::span<const u8>(packed.Storage, packed.Size)));
+    }
+}
+
+int main()
+{
+    TestSlotPool();
+    TestTransform();
+    TestLighting();
+    TestTextureCoordinates();
+    TestSolidCulling();
+    TestOpenMesh();
+    TestDepthOrder();
+    TestAnimation();
+    TestOutsideFrame();
+    TestAssetValidation();
+
+    std::printf("%d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+}

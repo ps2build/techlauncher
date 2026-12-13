@@ -1,0 +1,192 @@
+#include "Ui/OptionsMenu.h"
+
+#include "Ui/Layout.h"
+#include "Ui/Palette.h"
+#include "Ui/StepperArrow.h"
+#include "Ui/Widgets.h"
+
+#include <algorithm>
+
+namespace Ui
+{
+    namespace
+    {
+        constexpr Hint HINTS[] = {
+            {"X", "Choose"},
+            {"O", "Close menu"},
+        };
+
+        constexpr i32 PANEL_WIDTH = 224;
+        constexpr i32 PANEL_TOP = Layout::CONTENT_TOP + 46;
+        constexpr i32 PANEL_LEFT = Layout::SAFE_RIGHT - PANEL_WIDTH;
+        constexpr i32 BORDER = 1;
+        constexpr i32 PANEL_PADDING = 8;
+        constexpr i32 ROW_HEIGHT = 26;
+        constexpr i32 ROW_GAP = 2;
+        constexpr i32 ROW_PADDING_X = 10;
+        constexpr i32 HEADER_HEIGHT = 22;
+
+        constexpr i32 ROWS_INSET = BORDER + PANEL_PADDING;
+
+        // The value box sits between two arrows. The label has the room to the left of the left arrow.
+        constexpr i32 ARROW_GAP = 4;
+        constexpr i32 VALUE_WIDTH = 84;
+
+        // The space that the header line takes above the first row.
+        i32 HeaderSpace(const OptionsMenu& menu)
+        {
+            return menu.Header.IsEmpty() ? 0 : HEADER_HEIGHT + ROW_GAP;
+        }
+
+        Gs::Rect PanelRect(const OptionsMenu& menu)
+        {
+            const i32 rows = static_cast<i32>(menu.Count);
+            const i32 height = ROWS_INSET * 2 + HeaderSpace(menu) + rows * ROW_HEIGHT + (rows - 1) * ROW_GAP;
+
+            return {PANEL_LEFT, PANEL_TOP, PANEL_WIDTH, height};
+        }
+
+        Gs::Rect RowRect(const OptionsMenu& menu, const usize index)
+        {
+            const i32 y = PANEL_TOP + ROWS_INSET + HeaderSpace(menu) + static_cast<i32>(index) * (ROW_HEIGHT + ROW_GAP);
+
+            return {PANEL_LEFT + ROWS_INSET, y, PANEL_WIDTH - ROWS_INSET * 2, ROW_HEIGHT};
+        }
+
+        i32 StepOf(const Platform::PadState pad)
+        {
+            if (pad.DidRepeat(Platform::Button::UP)) return -1;
+
+            return pad.DidRepeat(Platform::Button::DOWN) ? 1 : 0;
+        }
+
+        void MoveFocus(OptionsMenu& menu, const Platform::PadState pad)
+        {
+            const i32 focusBefore = menu.Focus;
+
+            menu.Focus = std::clamp(menu.Focus + StepOf(pad), 0, static_cast<i32>(menu.Count) - 1);
+            menu.ActiveFrames = menu.Focus == focusBefore ? menu.ActiveFrames + 1 : 0;
+        }
+
+        MenuAction ValueStepOf(const MenuRow& row, const Platform::PadState pad)
+        {
+            if (row.Value.empty()) return MenuAction::NONE;
+            if (pad.WasPressed(Platform::Button::LEFT)) return MenuAction::VALUE_PREVIOUS;
+
+            const bool isNext = pad.WasPressed(Platform::Button::RIGHT) || pad.WasPressed(Platform::Button::CROSS);
+            return isNext ? MenuAction::VALUE_NEXT : MenuAction::NONE;
+        }
+
+        void DrawValueRow(Gs::DrawList& list, const Gs::Rect rect, const MenuRow& row, const bool isFocus,
+                          const Fonts& fonts)
+        {
+            const i32 centreY = rect.Y + rect.Height / 2;
+            const i32 textX = rect.X + ROW_PADDING_X;
+            const i32 rightArrowX = rect.X + rect.Width - ROW_PADDING_X - STEPPER_ARROW_SIZE;
+            const i32 valueRight = rightArrowX - ARROW_GAP;
+            const i32 leftArrowX = valueRight - VALUE_WIDTH - ARROW_GAP - STEPPER_ARROW_SIZE;
+            const i32 labelWidth = leftArrowX - ARROW_GAP - textX;
+
+            if (!isFocus)
+            {
+                DrawTextFitted(list, fonts.Body, textX, centreY, labelWidth, row.Label, Palette::TEXT);
+                DrawTextRight(list, fonts.Small, valueRight, centreY, row.Value, Palette::DIM);
+                return;
+            }
+
+            DrawRowPane(list, rect, RowLook::SOLID);
+            DrawTextFitted(list, fonts.BodyStrong, textX, centreY, labelWidth, row.Label, Palette::INK);
+            DrawTextFittedCentred(list, fonts.Small, valueRight - VALUE_WIDTH / 2, centreY, VALUE_WIDTH, row.Value,
+                                  Palette::INK);
+            DrawStepperArrow(list, leftArrowX, centreY, ArrowSide::LEFT, Palette::INK);
+            DrawStepperArrow(list, rightArrowX, centreY, ArrowSide::RIGHT, Palette::INK);
+        }
+
+        void DrawRow(Gs::DrawList& list, const Gs::Rect rect, const MenuRow& row, const bool isFocus,
+                     const i32 activeFrames, const Fonts& fonts)
+        {
+            if (!row.Value.empty())
+            {
+                DrawValueRow(list, rect, row, isFocus, fonts);
+                return;
+            }
+
+            const i32 centreY = rect.Y + rect.Height / 2;
+            const i32 textWidth = rect.Width - ROW_PADDING_X * 2;
+            const i32 textX = rect.X + ROW_PADDING_X;
+
+            if (!isFocus)
+            {
+                DrawTextFitted(list, fonts.Body, textX, centreY, textWidth, row.Label, Palette::TEXT);
+                return;
+            }
+
+            DrawRowPane(list, rect, RowLook::SOLID);
+            DrawTextMarquee(list, fonts.BodyStrong, textX, centreY, textWidth, row.Label, Palette::INK, activeFrames);
+        }
+    }
+
+    void OpenMenu(OptionsMenu& menu, const std::span<const MenuRow> rows)
+    {
+        if (rows.empty()) return;
+
+        menu.Count = std::min(rows.size(), MAX_MENU_ROWS);
+        for (usize i = 0; i < menu.Count; i++)
+        {
+            menu.Rows[i] = rows[i];
+        }
+
+        menu.Focus = 0;
+        menu.ActiveFrames = 0;
+        menu.Header.Clear();
+        menu.IsOpen = true;
+    }
+
+    MenuAction UpdateMenu(OptionsMenu& menu, const Platform::PadState pad)
+    {
+        const MenuAction valueStep = ValueStepOf(menu.Rows[menu.Focus], pad);
+        if (valueStep != MenuAction::NONE) return valueStep;
+
+        if (pad.WasPressed(Platform::Button::CROSS))
+        {
+            menu.IsOpen = false;
+            return menu.Rows[menu.Focus].Action;
+        }
+
+        if (pad.WasPressed(Platform::Button::CIRCLE) || pad.WasPressed(Platform::Button::TRIANGLE))
+        {
+            menu.IsOpen = false;
+            return MenuAction::NONE;
+        }
+
+        MoveFocus(menu, pad);
+        return MenuAction::NONE;
+    }
+
+    void DrawMenu(Gs::DrawList& list, const OptionsMenu& menu, const Fonts& fonts)
+    {
+        if (!menu.IsOpen) return;
+
+        const Gs::Rect panel = PanelRect(menu);
+
+        DrawPanelShadow(list, panel);
+        DrawMetalPanel(list, panel);
+
+        if (!menu.Header.IsEmpty())
+        {
+            DrawTextFitted(list, fonts.Small, PANEL_LEFT + ROWS_INSET + ROW_PADDING_X,
+                           PANEL_TOP + ROWS_INSET + HEADER_HEIGHT / 2, PANEL_WIDTH - ROWS_INSET * 2 - ROW_PADDING_X * 2,
+                           menu.Header.View(), Palette::DIM);
+        }
+
+        for (usize i = 0; i < menu.Count; i++)
+        {
+            DrawRow(list, RowRect(menu, i), menu.Rows[i], static_cast<i32>(i) == menu.Focus, menu.ActiveFrames, fonts);
+        }
+    }
+
+    std::span<const Hint> MenuHints()
+    {
+        return HINTS;
+    }
+}

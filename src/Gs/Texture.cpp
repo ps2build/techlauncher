@@ -1,0 +1,179 @@
+#include "Gs/Texture.h"
+
+#include "Core/Log.h"
+#include "Gs/Display.h"
+#include "Gs/GifChannel.h"
+
+#include <gif_tags.h>
+#include <gs_gp.h>
+#include <gs_psm.h>
+
+#include <bit>
+
+namespace Gs
+{
+    namespace
+    {
+        constexpr u32 BLOCKS_PER_PAGE = 32;
+        constexpr u32 VRAM_BLOCKS = 512 * BLOCKS_PER_PAGE;
+        constexpr u32 PAGE_SIZE_4_BIT = 128;
+        constexpr u32 PAGE_SIZE_16_BIT = 64;
+        constexpr u32 PIXEL_BYTES_16_BIT = 2;
+        constexpr u32 QWORD_SIZE = 16;
+
+        constexpr u32 CLUT_ENTRIES = 16;
+        constexpr u32 CLUT_WIDTH = 8;
+        constexpr u32 CLUT_HEIGHT = 2;
+
+        // Textures start after the frame buffers. Each allocation starts on a page.
+        u32 nextBlock = BufferPage(BUFFER_COUNT) * BLOCKS_PER_PAGE;
+
+        // Returns 0 if the VRAM is full. Block 0 is always a frame buffer.
+        u16 AllocatePages(const u32 pages)
+        {
+            const u32 address = nextBlock;
+
+            if (address + pages * BLOCKS_PER_PAGE > VRAM_BLOCKS)
+            {
+                Core::Log("Gs: The VRAM is full");
+                return 0;
+            }
+
+            nextBlock += pages * BLOCKS_PER_PAGE;
+            return static_cast<u16>(address);
+        }
+
+        // The GS spreads the pixels of a 4-bit texture over whole pages of 128x128 pixels.
+        u32 PagesFor4Bit(const u32 width, const u32 height)
+        {
+            const u32 across = (width + PAGE_SIZE_4_BIT - 1) / PAGE_SIZE_4_BIT;
+            const u32 down = (height + PAGE_SIZE_4_BIT - 1) / PAGE_SIZE_4_BIT;
+
+            return across * down;
+        }
+
+        // A 16-bit page is 64x64 pixels.
+        u32 PagesFor16Bit(const u32 width, const u32 height)
+        {
+            const u32 across = (width + PAGE_SIZE_16_BIT - 1) / PAGE_SIZE_16_BIT;
+            const u32 down = (height + PAGE_SIZE_16_BIT - 1) / PAGE_SIZE_16_BIT;
+
+            return across * down;
+        }
+
+        // Layout: 1 register tag, 4 transfer registers, 1 image tag. The pixel data follows in a second transfer.
+        void SendTransferHeader(const u32 address, const u32 bufferWidth, const u32 format, const u32 width,
+                                const u32 height, const u32 qwordCount)
+        {
+            alignas(16) static u64 header[12];
+
+            header[0] = GIF_SET_TAG(4, 0, 0, 0, GIF_FLG_PACKED, 1);
+            header[1] = GIF_REG_AD;
+            header[2] = GS_SET_BITBLTBUF(0, 0, 0, address, bufferWidth, format);
+            header[3] = GS_REG_BITBLTBUF;
+            header[4] = GS_SET_TRXPOS(0, 0, 0, 0, 0);
+            header[5] = GS_REG_TRXPOS;
+            header[6] = GS_SET_TRXREG(width, height);
+            header[7] = GS_REG_TRXREG;
+            header[8] = GS_SET_TRXDIR(0);
+            header[9] = GS_REG_TRXDIR;
+            header[10] = GIF_SET_TAG(qwordCount, 1, 0, 0, GIF_FLG_IMAGE, 0);
+            header[11] = 0;
+
+            SendToGif(header, 6);
+        }
+
+        void Upload(const void* const pixels, const u32 byteCount, const u32 address, const u32 bufferWidth,
+                    const u32 format, const u32 width, const u32 height)
+        {
+            const u32 qwordCount = byteCount / QWORD_SIZE;
+
+            SendTransferHeader(address, bufferWidth, format, width, height, qwordCount);
+            SendToGif(pixels, qwordCount);
+            WaitGifIdle();
+        }
+
+        // All fonts share one colour table. The value 0 shows that the table is not in VRAM.
+        u16 alphaRampAddress = 0;
+
+        // Each entry is white with one of 16 alpha levels. The vertex colour gives the text its colour.
+        u16 AlphaRamp()
+        {
+            if (alphaRampAddress != 0) return alphaRampAddress;
+
+            alignas(16) static u32 entries[CLUT_ENTRIES];
+
+            for (u32 i = 0; i < CLUT_ENTRIES; i++)
+            {
+                const u32 alpha = i * 0x80 / (CLUT_ENTRIES - 1);
+                entries[i] = alpha << 24 | 0x808080;
+            }
+
+            alphaRampAddress = AllocatePages(1);
+            if (alphaRampAddress == 0) return 0;
+
+            Upload(entries, sizeof(entries), alphaRampAddress, 1, GS_PSM_32, CLUT_WIDTH, CLUT_HEIGHT);
+            return alphaRampAddress;
+        }
+    }
+
+    LoadedFont LoadFont(const Font& font)
+    {
+        const u32 atlasBytes = static_cast<u32>(font.AtlasWidth) * font.AtlasHeight / 2;
+
+        LoadedFont loaded;
+        loaded.Data = &font;
+        loaded.Atlas.Address = AllocatePages(PagesFor4Bit(font.AtlasWidth, font.AtlasHeight));
+        loaded.Atlas.ClutAddress = AlphaRamp();
+        loaded.Atlas.BufferWidth = static_cast<u8>(font.AtlasWidth / 64);
+        loaded.Atlas.WidthLog2 = static_cast<u8>(std::countr_zero(font.AtlasWidth));
+        loaded.Atlas.HeightLog2 = static_cast<u8>(std::countr_zero(font.AtlasHeight));
+
+        if (loaded.Atlas.Address == 0 || loaded.Atlas.ClutAddress == 0) return loaded;
+
+        Upload(font.Pixels, atlasBytes, loaded.Atlas.Address, loaded.Atlas.BufferWidth, GS_PSM_4, font.AtlasWidth,
+               font.AtlasHeight);
+        return loaded;
+    }
+
+    Image ReserveImage16(const u32 width, const u32 height)
+    {
+        const u32 byteCount = width * height * PIXEL_BYTES_16_BIT;
+
+        if (byteCount / QWORD_SIZE > GIF_BLOCK_SIZE)
+        {
+            Core::Log("Gs: The image is too large for one transfer");
+            return {};
+        }
+
+        Image image;
+        image.Address = AllocatePages(PagesFor16Bit(width, height));
+        if (image.Address == 0) return {};
+
+        image.BufferWidth = static_cast<u8>((width + PAGE_SIZE_16_BIT - 1) / PAGE_SIZE_16_BIT);
+        image.WidthLog2 = static_cast<u8>(std::bit_width(width - 1));
+        image.HeightLog2 = static_cast<u8>(std::bit_width(height - 1));
+        image.Width = static_cast<u16>(width);
+        image.Height = static_cast<u16>(height);
+
+        return image;
+    }
+
+    Image LoadImage16(const u16* const pixels, const u32 width, const u32 height)
+    {
+        const Image image = ReserveImage16(width, height);
+        if (!image) return {};
+
+        Upload(pixels, width * height * PIXEL_BYTES_16_BIT, image.Address, image.BufferWidth, GS_PSM_16, width, height);
+        return image;
+    }
+
+    void ReloadImage16(const Image& image, const u16* const pixels)
+    {
+        if (!image) return;
+
+        const u32 byteCount = image.Width * image.Height * PIXEL_BYTES_16_BIT;
+
+        Upload(pixels, byteCount, image.Address, image.BufferWidth, GS_PSM_16, image.Width, image.Height);
+    }
+}

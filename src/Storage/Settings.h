@@ -1,0 +1,67 @@
+#pragma once
+
+#include "Core/Types.h"
+
+namespace Storage
+{
+    enum class ColourSet : u8
+    {
+        STEEL,
+        ICE,
+        GUNMETAL,
+        COBALT,
+        COUNT,
+    };
+
+    enum class MotionMode : u8
+    {
+        FULL,
+        REDUCED,
+        COUNT,
+    };
+
+    // REGION: Circle confirms on a Japanese console and Cross confirms on every other console. SWAPPED: the other
+    // button confirms.
+    enum class ConfirmMode : u8
+    {
+        REGION,
+        SWAPPED,
+        COUNT,
+    };
+
+    // The value 0 of each field is the default.
+    struct Settings
+    {
+        ColourSet Colours = ColourSet::STEEL;
+        MotionMode Motion = MotionMode::FULL;
+        ConfirmMode Confirm = ConfirmMode::REGION;
+
+        [[nodiscard]] bool operator==(const Settings&) const = default;
+    };
+
+    // The frame thread calls these functions.
+
+    // The settings in use. They are the defaults until the config file is read.
+    [[nodiscard]] const Settings& CurrentSettings();
+
+    // Uses `settings` and sends them to the worker for the config file. The settings of the file do not replace a field
+    // that this call changed.
+    void ChangeSettings(const Settings& settings);
+
+    // Call this function one time for each frame. It takes each field of the settings that the worker read, except the
+    // fields that the user changed.
+    void UpdateSettings();
+
+    // The worker thread calls these functions.
+
+    // Gives the frame thread the settings of the file.
+    void PublishLoadedSettings(const Settings& settings);
+
+    // Returns true if the frame thread sent settings. `version` is the number of the settings that were taken.
+    [[nodiscard]] bool TakeRequestedSettings(Settings& settings, u32& version);
+
+    // True if the frame thread sent settings that `MarkSettingsWritten` did not mark.
+    [[nodiscard]] bool AreSettingsPending();
+
+    void MarkSettingsWritten(u32 version);
+}

@@ -24,8 +24,8 @@ namespace Ui
     void DrawCubeReflection(Gs::DrawList& list, const CubeShape& shape, const CubePose& pose, Gs::Color color,
                             float opacity, const ReflectionArea& area);
 
-    // The mirror image of textured triangles about the line `floorY`, in pixels, with the weight of the reflection
-    // of a cube that has `shape` and `pose`. Use a pose that is not mirrored. Changes the positions and the alpha
+    // The mirror image of opaque textured triangles about the line `floorY`, in pixels, as strong as the reflection
+    // of a glass face of a cube that has `shape` and `pose`. Use a pose that is not mirrored. Changes the positions and the alpha
     // values of `vertices`.
     void DrawTexturedReflection(Gs::DrawList& list, const Gs::Image& texture, std::span<Gs::MeshVertex> vertices,
                                 const CubeShape& shape, const CubePose& pose, float floorY, const ReflectionArea& area);

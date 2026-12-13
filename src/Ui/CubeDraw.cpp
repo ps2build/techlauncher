@@ -139,7 +139,7 @@ namespace Ui
         if (clip.Width <= 0 || clip.Height <= 0) return;
 
         const i32 mirrorY = static_cast<i32>(std::lround(2.0f * floorY * static_cast<float>(Gs::SUBPIXELS)));
-        const float reflectance = FloorReflectance(shape, pose);
+        const float reflectance = FloorReflectance(shape, pose) * GlassLook::OPAQUE_REFLECTION_ALPHA;
 
         for (Gs::MeshVertex& vertex : vertices)
         {

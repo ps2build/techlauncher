@@ -12,7 +12,7 @@ jobs:
 
       - uses: ps2build/setup-sdk@main
         with:
-          ps2dev: /opt/ps2dev
+          ps2dev: /opt/ps2build-sdk
           components: toolchain,sdk-core,sdk-world,tools,ninja,llvm-toolchain
 
       - name: Build

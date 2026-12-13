@@ -109,7 +109,7 @@ namespace Ui
 
             const bool hasTargets = menuTargets.Count > 0;
 
-            const std::string_view sortValue = SORT_VALUES[static_cast<usize>(Storage::CurrentSettings().FilesSort)];
+            const std::string_view sortValue = SORT_VALUES[static_cast<usize>(FilesSortOf(state))];
             rows[count++] = {MenuAction::VALUE_NEXT, SORT_LABEL, sortValue};
             if (hasTargets) rows[count++] = COPY_ROW;
             if (hasTargets) rows[count++] = MOVE_ROW;
@@ -125,14 +125,13 @@ namespace Ui
             return count;
         }
 
-        // Steps the sort order and shows the new value in the row. The listing sorts at once.
-        void StepSort(const MenuAction action, const FilesState& state, OptionsMenu& menu, const Storage::Pin& pin)
+        // Steps the sort order and shows the new value in the row.
+        void StepSort(const MenuAction action, FilesState& state, OptionsMenu& menu, const Storage::Pin& pin)
         {
             if (action != MenuAction::VALUE_PREVIOUS && action != MenuAction::VALUE_NEXT) return;
 
-            Storage::Settings settings = Storage::CurrentSettings();
-            settings.FilesSort = Storage::StepSortMode(settings.FilesSort, action == MenuAction::VALUE_NEXT ? 1 : -1);
-            Storage::ChangeSettings(settings);
+            state.SteppedSort = Storage::StepSortMode(FilesSortOf(state), action == MenuAction::VALUE_NEXT ? 1 : -1);
+            state.IsSortStepped = true;
 
             MenuRow rows[MAX_MENU_ROWS];
             menu.Count = AddRows(state, pin, rows);

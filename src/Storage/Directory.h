@@ -58,6 +58,9 @@ namespace Storage
     // the listing that `CurrentListing` gives.
     void SetListingSort(SortMode mode);
 
+    // True if the worker published a listing that `UpdateListing` did not take.
+    [[nodiscard]] bool IsListingUpdateWaiting();
+
     // The state of the last request, as `UpdateListing` last saw it.
     [[nodiscard]] ListingState StateOfListing();
 

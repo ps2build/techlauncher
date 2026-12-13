@@ -5,6 +5,7 @@
 #include "Platform/Pad.h"
 #include "Storage/Path.h"
 #include "Storage/Pins.h"
+#include "Storage/SortMode.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
@@ -34,12 +35,22 @@ namespace Ui
         // The focus and the marks that wait for the worker to sort the listing again.
         SortCarry Carry;
 
+        // The order that the user stepped in the options menu. `CommitFilesSort` saves it in the settings.
+        bool IsSortStepped = false;
+        Storage::SortMode SteppedSort = Storage::SortMode::NAME;
+
         // True if the user asked for the options of the focused row. `TakeFilesMenuRequest` clears it.
         bool IsMenuRequested = false;
 
         // The viewer of one file. While it is open, it takes the main area and the input of Files.
         HexViewState Hex;
     };
+
+    // The order of the rows: the order that the user stepped in the menu, or else the setting.
+    [[nodiscard]] Storage::SortMode FilesSortOf(const FilesState& state);
+
+    // Saves the order that the user stepped in the menu. Call it when the menu closes.
+    void CommitFilesSort(FilesState& state);
 
     // Starts the name marquee again. Call it if the list gains the focus.
     void RestartFilesMarquee(FilesState& state);

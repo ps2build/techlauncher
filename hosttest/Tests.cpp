@@ -434,6 +434,42 @@ namespace
         CHECK(carry.IsValid);
     }
 
+    void TestSortCarryTwoSteps()
+    {
+        const Storage::Entry orderA[] = {MakeEntry("a", false, 0, 0, 0, 0, 0), MakeEntry("b", false, 0, 0, 0, 0, 1),
+                                         MakeEntry("c", false, 0, 0, 0, 0, 2), MakeEntry("d", false, 0, 0, 0, 0, 3)};
+        const Storage::Entry orderB[] = {orderA[3], orderA[1], orderA[0], orderA[2]};
+        const Storage::Entry orderC[] = {orderA[1], orderA[2], orderA[3], orderA[0]};
+
+        Ui::MarkSet marks;
+        Ui::ToggleMark(marks, 0);
+        Ui::ToggleMark(marks, 2);
+
+        Ui::SortCarry carry;
+        i32 focus = 2;
+
+        Ui::BeginCarry(carry, orderA, focus, marks, true, false);
+        CHECK(!carry.IsValid);
+        Ui::FinishCarry(carry, orderA, focus, marks, true);
+        CHECK(focus == 2 && marks.Count == 2);
+
+        Ui::BeginCarry(carry, orderA, focus, marks, true, true);
+        Ui::FinishCarry(carry, orderB, focus, marks, true);
+        CHECK(focus == 3);
+        CHECK(marks.Count == 2 && Ui::IsMarked(marks, 2) && Ui::IsMarked(marks, 3));
+
+        Ui::BeginCarry(carry, orderB, focus, marks, true, true);
+        Ui::FinishCarry(carry, orderC, focus, marks, true);
+        CHECK(focus == 1);
+        CHECK(marks.Count == 2 && Ui::IsMarked(marks, 1) && Ui::IsMarked(marks, 3));
+
+        Ui::BeginCarry(carry, orderC, focus, marks, false, true);
+        CHECK(!carry.IsValid);
+        Ui::BeginCarry(carry, orderC, focus, marks, true, true);
+        Ui::FinishCarry(carry, orderC, focus, marks, false);
+        CHECK(!carry.IsValid);
+    }
+
     void TestMarks()
     {
         Ui::MarkSet marks;
@@ -1090,6 +1126,7 @@ int main()
     TestSortMode();
     TestEntryOrder();
     TestSortCarry();
+    TestSortCarryTwoSteps();
     TestCleanupBound();
     TestFileResume();
     TestFolderResume();

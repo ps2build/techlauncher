@@ -406,6 +406,11 @@ namespace Storage
         wantedSort = static_cast<u8>(mode);
     }
 
+    bool IsListingUpdateWaiting()
+    {
+        return !results.IsEmpty();
+    }
+
     ListingState StateOfListing()
     {
         return currentState;

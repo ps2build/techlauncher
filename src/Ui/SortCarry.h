@@ -26,4 +26,13 @@ namespace Ui
     // Sets `focus` to the row of `rows` that has the saved focused entry, and marks the rows of the saved marks. `focus`
     // does not change if the entry is not in `rows`. The carry is not valid after this call.
     void ApplyCarry(SortCarry& carry, std::span<const Storage::Entry> rows, i32& focus, MarkSet& marks);
+
+    // Call it before the frame thread takes the listing that the worker published. `rows` is the listing that is shown.
+    // The carry saves the focus and the marks if the shown listing is ready and the worker published a listing.
+    void BeginCarry(SortCarry& carry, std::span<const Storage::Entry> rows, i32 focus, const MarkSet& marks,
+                    bool isReady, bool isUpdateWaiting);
+
+    // Call it after the frame thread took the listing. `rows` is the listing that is shown. `isReady` is true if it is
+    // ready. The carry is not valid after this call.
+    void FinishCarry(SortCarry& carry, std::span<const Storage::Entry> rows, i32& focus, MarkSet& marks, bool isReady);
 }

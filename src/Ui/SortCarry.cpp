@@ -44,4 +44,19 @@ namespace Ui
 
         carry.IsValid = false;
     }
+
+    void BeginCarry(SortCarry& carry, const std::span<const Storage::Entry> rows, const i32 focus,
+                    const MarkSet& marks, const bool isReady, const bool isUpdateWaiting)
+    {
+        if (isReady && isUpdateWaiting) CaptureCarry(carry, rows, focus, marks);
+    }
+
+    void FinishCarry(SortCarry& carry, const std::span<const Storage::Entry> rows, i32& focus, MarkSet& marks,
+                     const bool isReady)
+    {
+        if (!isReady) carry.IsValid = false;
+        if (!carry.IsValid) return;
+
+        ApplyCarry(carry, rows, focus, marks);
+    }
 }

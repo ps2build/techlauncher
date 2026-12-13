@@ -299,6 +299,8 @@ namespace Ui
             }
 
             if (state.Current == Section::APPS) RunAppsAction(action, state.Apps, state.Menu, state.MenuPin);
+
+            if (!state.Menu.IsOpen && state.Current == Section::FILES) CommitFilesSort(state.Files);
             return Platform::PadState{};
         }
 

@@ -85,6 +85,12 @@ namespace Gs
             ShowBuffer(0);
         }
 
+        // The next program turns the output on again when it sets its own video mode.
+        void DisableOutput()
+        {
+            *GS_REG_PMODE = GS_SET_PMODE(0, 0, 0, 0, 0, 0);
+        }
+
         void EnableOutput()
         {
             *GS_REG_PMODE = GS_SET_PMODE(0, 1, 0, 1, 0, 0x80);
@@ -149,6 +155,12 @@ namespace Gs
 
         WaitFrameIdle();
         ShowBuffer(0);
+        DisableOutput();
+    }
+
+    void ResumeOutput()
+    {
+        EnableOutput();
     }
 
     u32 BufferPage(const u32 index)

@@ -22,6 +22,7 @@ namespace Launch
 
         void RestoreServices(const Services& services)
         {
+            Gs::ResumeOutput();
             Platform::StartVblankSignal();
             if (services.HasPad) Platform::StartPad();
             if (services.IsWorkerUsed) Storage::StartWorker();

@@ -410,6 +410,7 @@ namespace Ui
         UpdateCurrentSection(state, screenInput);
         ScheduleLaunch(state);
         OpenRequestedMenu(state);
+        UpdateContentDim(state.Dim, state.Help.IsOpen || state.Confirm.IsOpen || state.Entry.IsOpen);
     }
 
     void DrawShell(Gs::DrawList& list, const ShellState& state, const Fonts& fonts)
@@ -432,6 +433,7 @@ namespace Ui
 
         if (state.Current == Section::SETTINGS) DrawSettingsScreen(list, state.Settings, fonts);
 
+        DrawContentDim(list, state.Dim);
         DrawMenu(list, state.Menu, fonts);
         DrawHelp(list, state.Help, HelpPageOf(state.Current), fonts);
         DrawConfirm(list, state.Confirm, fonts);

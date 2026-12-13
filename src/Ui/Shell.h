@@ -8,6 +8,7 @@
 #include "Storage/Pins.h"
 #include "Ui/AppsScreen.h"
 #include "Ui/ConfirmDialog.h"
+#include "Ui/ContentDim.h"
 #include "Ui/FilesScreen.h"
 #include "Ui/Fonts.h"
 #include "Ui/HelpOverlay.h"
@@ -48,6 +49,9 @@ namespace Ui
         AppsState Apps;
         FilesState Files;
         SettingsState Settings;
+
+        // The dark layer over the area between the bands while an overlay is open.
+        ContentDim Dim;
 
         // The black layer over the whole frame.
         Veil Fade;

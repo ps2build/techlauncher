@@ -18,7 +18,6 @@ namespace Ui
 
         constexpr i32 COLUMNS = 2;
 
-        constexpr Gs::Color DIM_COLOUR = {4, 6, 9, Alpha(0.74f)};
         constexpr i32 DIM_TOP = Layout::BAND_HEIGHT;
         constexpr i32 DIM_HEIGHT = Gs::FRAME_HEIGHT - Layout::BAND_HEIGHT * 2;
 
@@ -82,8 +81,6 @@ namespace Ui
         HelpRow rows[MAX_HELP_ROWS];
         const usize count = HelpRowsOf(page, rows);
         const Gs::Rect panel = PanelFor(count);
-
-        list.FillRect({0, DIM_TOP, Gs::FRAME_WIDTH, DIM_HEIGHT}, DIM_COLOUR);
 
         DrawPanelShadow(list, panel);
         DrawMetalPanel(list, panel);

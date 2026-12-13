@@ -62,9 +62,6 @@ namespace Ui
         constexpr i32 PANEL_HEIGHT =
             BORDER * 2 + PADDING_Y * 2 + TITLE_HEIGHT + GAP + FIELD_HEIGHT + GAP + KEYS_HEIGHT;
 
-        // The dimmed area is the content area between the two bands. The colour is rgba(4,6,9,.74).
-        constexpr Gs::Color DIM = {4, 6, 9, Alpha(0.74f)};
-
         Gs::Rect PanelRect()
         {
             const i32 areaHeight = Gs::FRAME_HEIGHT - Layout::BAND_HEIGHT * 2;
@@ -316,7 +313,6 @@ namespace Ui
 
         const Gs::Rect panel = PanelRect();
 
-        list.FillRect({0, Layout::BAND_HEIGHT, Gs::FRAME_WIDTH, Gs::FRAME_HEIGHT - Layout::BAND_HEIGHT * 2}, DIM);
         DrawPanelShadow(list, panel);
         DrawMetalPanel(list, panel);
         DrawTitle(list, panel, entry, fonts);

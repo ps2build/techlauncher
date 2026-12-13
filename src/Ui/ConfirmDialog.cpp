@@ -36,9 +36,6 @@ namespace Ui
 
         constexpr i32 TEXT_WIDTH = PANEL_WIDTH - BORDER * 2 - PADDING_X * 2;
 
-        // The dimmed area is the content area between the two bands. The colour is rgba(4,6,9,.74).
-        constexpr Gs::Color DIM = {4, 6, 9, Alpha(0.74f)};
-
         // Returns the number of characters of the next line. A line ends at a space, or inside a word that is wider
         // than the line. The space at the end of a line is part of the line.
         usize LineLength(const Gs::Font& font, const std::string_view text)
@@ -182,7 +179,6 @@ namespace Ui
 
         const Gs::Rect panel = PanelRect(dialog, fonts);
 
-        list.FillRect({0, Layout::BAND_HEIGHT, Gs::FRAME_WIDTH, Gs::FRAME_HEIGHT - Layout::BAND_HEIGHT * 2}, DIM);
         DrawPanelShadow(list, panel);
         DrawMetalPanel(list, panel);
         DrawTexts(list, panel, dialog, fonts);

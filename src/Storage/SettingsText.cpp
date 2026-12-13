@@ -103,7 +103,7 @@ namespace Storage
 
         bool IsInRange(const i32 value)
         {
-            return value >= -PICTURE_POSITION_LIMIT && value <= PICTURE_POSITION_LIMIT;
+            return value >= -Gs::PICTURE_STEPS_LIMIT && value <= Gs::PICTURE_STEPS_LIMIT;
         }
 
         // A value that is not valid gives the default position.

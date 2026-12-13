@@ -100,6 +100,7 @@ namespace
         Check(Storage::ParseConfigSettings("iconanimation=blink\n") == Storage::Settings{}, "unknown icon animation");
         Check(Storage::ParseConfigSettings("iconanimation=off\nvideo=480p\n").Video == Gs::VideoModeId::ED_480P,
               "icon animation and video are separate");
+
         Storage::Settings hd1080;
         hd1080.Video = Gs::VideoModeId::HD_1080I;
         Check(Build("", hd1080) == "video=1080i\n", "1080i is added");

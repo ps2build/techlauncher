@@ -111,6 +111,11 @@ namespace Motion
         return 1.0f - Ease(out.Ease, std::min((seconds - outStart) / outSeconds, 1.0f));
     }
 
+    void NoteEnvelope(const Timeline& timeline, const Move& in, const float holdSeconds, const Move& out)
+    {
+        (void)EnvelopeOf(timeline, in, holdSeconds, out);
+    }
+
     float SwingOf(const Timeline& timeline, const Move& move)
     {
         return Swing(move.Ease, ProgressOf(timeline));

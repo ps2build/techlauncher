@@ -29,8 +29,8 @@ namespace Ui
 
     void UpdateLaunchNotice(const LaunchNotice& notice)
     {
-        (void)Motion::EnvelopeOf(notice.Shown, Motion::Token::NOTICE_IN, Motion::Token::NOTICE_HOLD,
-                                 Motion::Token::NOTICE_OUT);
+        Motion::NoteEnvelope(notice.Shown, Motion::Token::NOTICE_IN, Motion::Token::NOTICE_HOLD,
+                             Motion::Token::NOTICE_OUT);
     }
 
     void DrawLaunchNotice(Gs::DrawList& list, const LaunchNotice& notice, const Fonts& fonts)

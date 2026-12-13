@@ -347,6 +347,23 @@ namespace
         CHECK(IsNear(Motion::SecondsOf(timeline), 4.0f / 59.94f));
     }
 
+    void TestNoteEnvelopeNotes()
+    {
+        const Motion::Move in = {0.15f, Motion::EASE_OUT, 0.15f};
+        const Motion::Move out = {0.3f, Motion::EASE_IN_OUT, 0.3f};
+        Motion::Timeline envelope;
+
+        Motion::BeginEnvelope(envelope, in, 4.0f, out);
+        CHECK(Motion::TakeMoving());
+
+        Motion::NoteEnvelope(envelope, in, 4.0f, out);
+        CHECK(Motion::TakeMoving());
+
+        Step(60);
+        Motion::NoteEnvelope(envelope, in, 4.0f, out);
+        CHECK(!Motion::TakeMoving());
+    }
+
     void TestEnvelopeNotesOnlyInAndOut()
     {
         const Motion::Move in = {0.15f, Motion::EASE_OUT, 0.15f};
@@ -399,6 +416,7 @@ int main()
     TestWallStopwatchCountsStall();
     TestEnvelopeNotesOnlyInAndOut();
     TestBeginClearsWall();
+    TestNoteEnvelopeNotes();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

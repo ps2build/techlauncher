@@ -51,6 +51,9 @@ namespace Motion
     // hold. Call it in each loop to wake the frame gate at the start of the last part.
     [[nodiscard]] float EnvelopeOf(const Timeline& timeline, const Move& in, float holdSeconds, const Move& out);
 
+    // Notes the motion of an envelope as `EnvelopeOf` does, and does not return the opacity.
+    void NoteEnvelope(const Timeline& timeline, const Move& in, float holdSeconds, const Move& out);
+
     // 0 to 1 to 0 over the span, with the curve of `move` on each half. The value is 0 if the span is not running.
     [[nodiscard]] float SwingOf(const Timeline& timeline, const Move& move);
 

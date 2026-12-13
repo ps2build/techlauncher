@@ -6,8 +6,8 @@
 #include <string_view>
 
 // The setting lines of the config file: `colours=steel|ice|gunmetal|cobalt`, `motion=full|reduced` and
-// `confirm=region|swapped`. The first line
-// of a key is the one that counts. Other lines are kept as they are.
+// `confirm=region|swapped` and `video=1080i|720p|480p|480i|576i`. The first
+// line of a key is the one that counts. Other lines are kept as they are.
 namespace Storage
 {
     // A key that is missing, or a value that is not known, gives the default value.

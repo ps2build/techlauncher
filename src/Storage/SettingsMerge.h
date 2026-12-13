@@ -12,6 +12,7 @@ namespace Storage
         FIELD_COLOURS = 1u << 0,
         FIELD_MOTION = 1u << 1,
         FIELD_CONFIRM = 1u << 2,
+        FIELD_VIDEO = 1u << 3,
     };
 
     // The fields that have a different value in `after`.

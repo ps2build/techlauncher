@@ -81,8 +81,18 @@ namespace
         Check(Build("", swapped) == "confirm=swapped\n", "confirm is added");
         Check(Build("confirm=swapped\n", Storage::Settings{}) == "confirm=region\n", "confirm goes back");
 
-        Check(Build("video=720p\nfuture=1\n# note\n", reduced) == "video=720p\nfuture=1\n# note\nmotion=reduced\n",
+        Check(Build("shape=720p\nfuture=1\n# note\n", reduced) == "shape=720p\nfuture=1\n# note\nmotion=reduced\n",
               "unknown keys and comments survive");
+
+        Storage::Settings video;
+        video.Video = Gs::VideoModeId::ED_480P;
+        Check(Build("", video) == "video=480p\n", "video is added");
+        Check(Build("video=720p\n", video) == "video=480p\n", "video is replaced");
+        Check(Build("video=480p\n", Storage::Settings{}) == "video=1080i\n", "video goes back");
+        Check(Storage::ParseConfigSettings("video=576i\n").Video == Gs::VideoModeId::SD_576I, "video 576i");
+        Check(Storage::ParseConfigSettings("video=480i\n").Video == Gs::VideoModeId::SD_480I, "video 480i");
+        Check(Storage::ParseConfigSettings("video=720p\n").Video == Gs::VideoModeId::HD_720P, "video 720p");
+        Check(Storage::ParseConfigSettings("video=vga\n").Video == Gs::VideoModeId::HD_1080I, "unknown video");
     }
 
     void PinsAndSettingsTests()

@@ -60,6 +60,11 @@ namespace Storage
         requestedVersion = requestedVersion + 1;
     }
 
+    bool AreSettingsLoaded()
+    {
+        return seenLoadedVersion != 0;
+    }
+
     void PublishLoadedSettings(const Settings& settings)
     {
         const Platform::ScopedLock scope(lock);

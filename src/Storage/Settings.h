@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Types.h"
+#include "Gs/VideoMode.h"
 
 namespace Storage
 {
@@ -35,6 +36,7 @@ namespace Storage
         ColourSet Colours = ColourSet::STEEL;
         MotionMode Motion = MotionMode::FULL;
         ConfirmMode Confirm = ConfirmMode::REGION;
+        Gs::VideoModeId Video = Gs::VideoModeId::HD_1080I;
 
         [[nodiscard]] bool operator==(const Settings&) const = default;
     };
@@ -51,6 +53,9 @@ namespace Storage
     // Call this function one time for each frame. It takes each field of the settings that the worker read, except the
     // fields that the user changed.
     void UpdateSettings();
+
+    // True after `UpdateSettings` took the settings of the config file.
+    [[nodiscard]] bool AreSettingsLoaded();
 
     // The worker thread calls these functions.
 

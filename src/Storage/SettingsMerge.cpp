@@ -9,6 +9,7 @@ namespace Storage
         if (before.Colours != after.Colours) fields |= FIELD_COLOURS;
         if (before.Motion != after.Motion) fields |= FIELD_MOTION;
         if (before.Confirm != after.Confirm) fields |= FIELD_CONFIRM;
+        if (before.Video != after.Video) fields |= FIELD_VIDEO;
 
         return fields;
     }
@@ -20,6 +21,7 @@ namespace Storage
         if ((changedFields & FIELD_COLOURS) != 0) merged.Colours = current.Colours;
         if ((changedFields & FIELD_MOTION) != 0) merged.Motion = current.Motion;
         if ((changedFields & FIELD_CONFIRM) != 0) merged.Confirm = current.Confirm;
+        if ((changedFields & FIELD_VIDEO) != 0) merged.Video = current.Video;
 
         return merged;
     }

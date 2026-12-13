@@ -22,17 +22,17 @@ namespace Ui
     i32 DrawTextFittedCentred(Gs::DrawList& list, const Gs::LoadedFont& font, i32 centreX, i32 centreY, i32 maxWidth,
                               std::string_view text, Gs::Color color);
 
-    // The distance in pixels that the marquee text has moved left after `age` frames. The result is 0 if the text fits.
-    [[nodiscard]] i32 MarqueeOffset(i32 age, i32 textWidth, i32 maxWidth);
+    // The distance in pixels that the marquee text has moved left after `seconds` seconds. The result is 0 if the text fits.
+    [[nodiscard]] i32 MarqueeOffset(float seconds, i32 textWidth, i32 maxWidth);
 
     // Draws like `DrawTextFitted` if the text fits. If not, the text scrolls inside `maxWidth`.
-    // `age` is the number of frames since the item became active.
+    // `seconds` is the time since the item became active.
     i32 DrawTextMarquee(Gs::DrawList& list, const Gs::LoadedFont& font, i32 x, i32 centreY, i32 maxWidth,
-                        std::string_view text, Gs::Color color, i32 age);
+                        std::string_view text, Gs::Color color, float seconds);
 
     // Like `DrawTextMarquee`, with a text that fits centred on `centreX`. A text that does not fit starts at the left.
     i32 DrawTextMarqueeCentred(Gs::DrawList& list, const Gs::LoadedFont& font, i32 centreX, i32 centreY, i32 maxWidth,
-                               std::string_view text, Gs::Color color, i32 age);
+                               std::string_view text, Gs::Color color, float seconds);
 
     // Surfaces.
 
@@ -83,6 +83,10 @@ namespace Ui
     // The background of one row in a list or a column.
     void DrawRowPane(Gs::DrawList& list, Gs::Rect rect, RowLook look);
 
+    // A light band that crosses `pane` from left to right in 3.2 seconds and starts again. It stays inside the 1 pixel
+    // frame of the pane. It stands still, out of the pane, if the Motion setting is Reduced.
+    void DrawTitleSweep(Gs::DrawList& list, Gs::Rect pane);
+
     // Lines.
 
     inline constexpr i32 PATH_LINK_WIDTH = 16;
@@ -117,9 +121,9 @@ namespace Ui
     inline constexpr i32 SPINNER_SIZE = 10;
     inline constexpr i32 SPINNER_SMALL_SIZE = 9;
 
-    // A square outline that turns one full turn in 1.4 seconds. `frame` is the frame counter of the program.
+    // A square outline that turns one full turn in 1.4 seconds. It stands still if the Motion setting is Reduced.
     // The turning square has its centre in a box of `size` pixels with its left edge at `x`. Returns the width.
-    i32 DrawSpinner(Gs::DrawList& list, i32 x, i32 centreY, u32 frame, Gs::Color color, i32 size = SPINNER_SIZE);
+    i32 DrawSpinner(Gs::DrawList& list, i32 x, i32 centreY, Gs::Color color, i32 size = SPINNER_SIZE);
 
     // A filled square shows a ready device. A dash shows an empty slot.
     void DrawStateGlyph(Gs::DrawList& list, i32 x, i32 centreY, bool isReady);

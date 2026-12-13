@@ -5,6 +5,9 @@
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/ConfirmDialog.h"
+#include "Motion/Timeline.h"
+#include "Motion/Tween.h"
+#include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
 
 namespace Ui
@@ -26,6 +29,19 @@ namespace Ui
         bool IsAskingVideo = false;
         Gs::VideoModeId PreviousVideo = Gs::DEFAULT_VIDEO_MODE;
         Gs::VideoModeId TrialVideo = Gs::DEFAULT_VIDEO_MODE;
+
+        // The panes of the current group and of the current row.
+        FocusGlide RailPane;
+        FocusGlide RowPane;
+
+        // The value text of the current row comes in after a change: 1 hides it, 0 shows it. The arrow on the side of
+        // the change moves out and back.
+        Motion::Tween<1> ValueHidden;
+
+        // The place of the ring of the chosen swatch, as a swatch index. The ring glides to a new swatch.
+        Motion::Tween<1> RingIndex;
+        Motion::Timeline Nudge;
+        i32 NudgeSide = 0;
     };
 
     // Right and Cross move the focus from the rail to the rows. Circle moves it back. In the rows, Up and Down move,

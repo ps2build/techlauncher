@@ -1,8 +1,8 @@
-#include "Ui/Easing.h"
+#include "Motion/Curve.h"
 
 #include <cmath>
 
-namespace Ui
+namespace Motion
 {
     namespace
     {
@@ -71,7 +71,15 @@ namespace Ui
     {
         if (progress <= 0.0f) return 0.0f;
         if (progress >= 1.0f) return 1.0f;
+        if (curve.X1 == curve.Y1 && curve.X2 == curve.Y2) return progress;
 
         return Axis(curve.Y1, curve.Y2, ParameterAt(curve, progress));
+    }
+
+    float Swing(const Curve& curve, const float progress)
+    {
+        if (progress < 0.5f) return Ease(curve, progress * 2.0f);
+
+        return 1.0f - Ease(curve, progress * 2.0f - 1.0f);
     }
 }

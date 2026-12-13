@@ -15,14 +15,14 @@ namespace Ui
         constexpr i32 LABEL_GAP = 7;
         constexpr i32 ACTIVITY_GAP = 8;
 
-        void DrawActivity(Gs::DrawList& list, const std::string_view text, const u32 frame, const Fonts& fonts)
+        void DrawActivity(Gs::DrawList& list, const std::string_view text, const Fonts& fonts)
         {
             if (text.empty()) return;
 
             const i32 textWidth =
                 DrawTextRight(list, fonts.Detail, Layout::SAFE_RIGHT, Layout::STRIP_CENTRE, text, Palette::DIM);
 
-            DrawSpinner(list, Layout::SAFE_RIGHT - textWidth - ACTIVITY_GAP - SPINNER_SIZE, Layout::STRIP_CENTRE, frame,
+            DrawSpinner(list, Layout::SAFE_RIGHT - textWidth - ACTIVITY_GAP - SPINNER_SIZE, Layout::STRIP_CENTRE,
                         Palette::DIM);
         }
 
@@ -40,8 +40,7 @@ namespace Ui
         }
     }
 
-    void DrawButtonStrip(Gs::DrawList& list, const Strip& strip, const std::string_view activity, const u32 frame,
-                         const Fonts& fonts)
+    void DrawButtonStrip(Gs::DrawList& list, const Strip& strip, const std::string_view activity, const Fonts& fonts)
     {
         i32 x = Layout::SAFE_LEFT;
 
@@ -66,6 +65,6 @@ namespace Ui
             DrawTextMiddle(list, fonts.Body, x, Layout::STRIP_CENTRE, "Home", Palette::TEXT);
         }
 
-        DrawActivity(list, activity, frame, fonts);
+        DrawActivity(list, activity, fonts);
     }
 }

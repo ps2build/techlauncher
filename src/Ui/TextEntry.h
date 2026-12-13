@@ -3,8 +3,10 @@
 #include "Core/EditBuffer.h"
 #include "Core/FixedString.h"
 #include "Gs/DrawList.h"
+#include "Motion/Tween.h"
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
+#include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
 #include "Ui/KeyGrid.h"
 
@@ -30,6 +32,8 @@ namespace Ui
     struct TextEntry
     {
         bool IsOpen = false;
+
+        Motion::Tween<1> Rise;
         Core::FixedString<24> Title;
         Core::EditBuffer<MAX_ENTRY_TEXT> Text;
         KeyPage Page = KeyPage::LOWER;
@@ -37,6 +41,9 @@ namespace Ui
         // The key that has the focus. Row 4 is the row of function keys.
         i32 Row = 0;
         i32 Column = 0;
+
+        // The pane of the focused key. It glides from key to key.
+        FocusGlide Glide;
 
         // Returns false for a character that the text cannot have. It can be null.
         bool (*Accepts)(char) = nullptr;

@@ -58,7 +58,8 @@ namespace Gs
         u8 MagH;
         u8 MagV;
 
-        u8 RefreshHz;
+        // The number of video fields in one second.
+        float FieldsPerSecond;
 
         // True for the digital TV modes (480p, 720p, 1080i). The console board gives an offset for the position of
         // these modes.
@@ -73,14 +74,17 @@ namespace Gs
         }
     };
 
+    inline constexpr float NTSC_FIELDS = 59.94f;
+    inline constexpr float PAL_FIELDS = 50.0f;
+
     // The position values are the values of the table in gsKit (gsInit.c, `gsKit_set_buffer_attributes`), centred for
     // the buffer size of the mode. The 1080i row has the height of the frame in lines (1080) for a buffer of 540 lines.
     inline constexpr VideoMode VIDEO_MODES[] = {
-        {"720p", false, 0x52, false, false, 640, 720, 306, 24, 1280, 720, 2, 1, 60},
-        {"1080i", true, 0x51, false, true, 960, 540, 236, 38, 1920, 1080, 2, 1, 60},
-        {"480p", false, 0x50, false, false, 720, 480, 232, 35, 1440, 480, 2, 1, 60},
-        {"480i", true, 0x02, true, false, 640, 448, 652, 50, 2560, 448, 4, 1, 60},
-        {"576i", true, 0x03, true, false, 640, 512, 680, 72, 2560, 512, 4, 1, 50},
+        {"720p", false, 0x52, false, false, 640, 720, 306, 24, 1280, 720, 2, 1, NTSC_FIELDS},
+        {"1080i", true, 0x51, false, true, 960, 540, 236, 38, 1920, 1080, 2, 1, NTSC_FIELDS},
+        {"480p", false, 0x50, false, false, 720, 480, 232, 35, 1440, 480, 2, 1, NTSC_FIELDS},
+        {"480i", true, 0x02, true, false, 640, 448, 652, 50, 2560, 448, 4, 1, NTSC_FIELDS},
+        {"576i", true, 0x03, true, false, 640, 512, 680, 72, 2560, 512, 4, 1, PAL_FIELDS},
     };
 
     inline constexpr VideoModeId DEFAULT_VIDEO_MODE = VideoModeId::HD_720P;

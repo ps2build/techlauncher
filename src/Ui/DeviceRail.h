@@ -15,6 +15,8 @@ namespace Ui
     [[nodiscard]] i32 RailRowOfDevice(Storage::DeviceId device);
 
     // `current` is the row that is open. `hasFocus` shows if the rail is the pane that the controller moves in.
-    // `frame` is the frame counter of the program.
-    void DrawDeviceRail(Gs::DrawList& list, i32 current, bool hasFocus, u32 frame, const Fonts& fonts);
+    void DrawDeviceRail(Gs::DrawList& list, i32 current, bool hasFocus, const FocusGlide& pane, const Fonts& fonts);
+
+    // The place of the row `row` of the rail. The pane of the focus glides between these places.
+    [[nodiscard]] Gs::Rect RailRowRect(i32 row);
 }

@@ -3,6 +3,7 @@
 #include "Gs/Display.h"
 #include "Gs/Font.h"
 #include "Ui/Layout.h"
+#include "Ui/PanelRise.h"
 #include "Ui/Palette.h"
 #include "Ui/Widgets.h"
 
@@ -40,6 +41,7 @@ namespace Ui
 
         static_assert(static_cast<i32>(Function::COUNT) == FUNCTION_COUNT);
 
+        constexpr i32 PANEL_RISE = 8;
         constexpr i32 BORDER = 1;
         constexpr i32 PANEL_WIDTH = 440;
         constexpr i32 PADDING_X = 20;
@@ -61,9 +63,6 @@ namespace Ui
         constexpr i32 KEYS_HEIGHT = (GRID_ROWS + 1) * KEY_HEIGHT + GRID_ROWS * KEY_GAP;
         constexpr i32 PANEL_HEIGHT =
             BORDER * 2 + PADDING_Y * 2 + TITLE_HEIGHT + GAP + FIELD_HEIGHT + GAP + KEYS_HEIGHT;
-
-        // The dimmed area is the content area between the two bands. The colour is rgba(4,6,9,.74).
-        constexpr Gs::Color DIM = {4, 6, 9, Alpha(0.74f)};
 
         Gs::Rect PanelRect()
         {
@@ -179,19 +178,19 @@ namespace Ui
             entry.Column = moved.Column;
         }
 
-        void DrawKey(Gs::DrawList& list, const Gs::Rect rect, const std::string_view label, const bool isFocus,
-                     const bool isActive, const Fonts& fonts)
-        {
-            const Gs::LoadedFont& font = isFocus ? fonts.BodyStrong : fonts.Body;
-            const RowLook look = isFocus ? RowLook::FOCUSED : (isActive ? RowLook::SELECTED : RowLook::FAINT);
-            const i32 width = Gs::MeasureText(*font.Data, label);
+        constexpr usize KEY_COUNT = static_cast<usize>(GRID_ROWS * GRID_COLUMNS + FUNCTION_COUNT);
 
-            DrawRowPane(list, rect, look);
-            DrawTextMiddle(list, font, rect.X + (rect.Width - width) / 2, rect.Y + rect.Height / 2, label, Palette::TEXT);
-        }
-
-        void DrawGridKeys(Gs::DrawList& list, const Gs::Rect panel, const TextEntry& entry, const Fonts& fonts)
+        struct Key
         {
+            Gs::Rect Rect;
+            char Text[8];
+            bool IsActive;
+        };
+
+        usize LayOutKeys(const Gs::Rect panel, const TextEntry& entry, Key (&keys)[KEY_COUNT])
+        {
+            usize count = 0;
+
             for (i32 row = 0; row < GRID_ROWS; row++)
             {
                 for (i32 column = 0; column < GRID_COLUMNS; column++)
@@ -199,23 +198,65 @@ namespace Ui
                     const char character = KeyAt(entry.Page, row, column);
                     if (character == ' ') continue;
 
-                    const bool isFocus = entry.Row == row && entry.Column == column;
-
-                    DrawKey(list, KeyRect(panel, row, column), std::string_view(&character, 1), isFocus, false, fonts);
+                    keys[count] = {KeyRect(panel, row, column), {character, '\0'}, false};
+                    count++;
                 }
             }
-        }
 
-        void DrawFunctionKeys(Gs::DrawList& list, const Gs::Rect panel, const TextEntry& entry, const Fonts& fonts)
-        {
             for (i32 column = 0; column < FUNCTION_COUNT; column++)
             {
                 const Function function = static_cast<Function>(column);
-                const bool isFocus = entry.Row == FUNCTION_ROW && entry.Column == column;
                 const bool isActive = (function == Function::SHIFT && entry.Page == KeyPage::UPPER) ||
                                       (function == Function::SYMBOLS && entry.Page == KeyPage::SYMBOLS);
 
-                DrawKey(list, KeyRect(panel, FUNCTION_ROW, column), LabelOf(entry, function), isFocus, isActive, fonts);
+                keys[count] = {KeyRect(panel, FUNCTION_ROW, column), {}, isActive};
+                std::snprintf(keys[count].Text, sizeof(keys[count].Text), "%s", LabelOf(entry, function));
+                count++;
+            }
+
+            return count;
+        }
+
+        bool Contains(const Gs::Rect rect, const i32 x, const i32 y)
+        {
+            return x >= rect.X && x < rect.X + rect.Width && y >= rect.Y && y < rect.Y + rect.Height;
+        }
+
+        // The index of the key under the centre of the focus pane, or `count` if the pane is between two keys.
+        usize KeyUnder(const Key (&keys)[KEY_COUNT], const usize count, const Gs::Rect pane)
+        {
+            for (usize i = 0; i < count; i++)
+            {
+                if (Contains(keys[i].Rect, pane.X + pane.Width / 2, pane.Y + pane.Height / 2)) return i;
+            }
+
+            return count;
+        }
+
+        void DrawKeys(Gs::DrawList& list, const Gs::Rect panel, const TextEntry& entry, const Fonts& fonts)
+        {
+            Key keys[KEY_COUNT];
+            const usize count = LayOutKeys(panel, entry, keys);
+
+            Gs::Rect pane = PaneOf(entry.Glide);
+            pane.Y += panel.Y - PanelRect().Y;
+            const usize under = KeyUnder(keys, count, pane);
+
+            for (usize i = 0; i < count; i++)
+            {
+                if (i != under) DrawRowPane(list, keys[i].Rect, keys[i].IsActive ? RowLook::SELECTED : RowLook::FAINT);
+            }
+
+            DrawRowPane(list, pane, RowLook::FOCUSED);
+
+            for (usize i = 0; i < count; i++)
+            {
+                const std::string_view label = keys[i].Text;
+                const Gs::LoadedFont& font = i == under ? fonts.BodyStrong : fonts.Body;
+                const i32 width = Gs::MeasureText(*font.Data, label);
+
+                DrawTextMiddle(list, font, keys[i].Rect.X + (keys[i].Rect.Width - width) / 2,
+                               keys[i].Rect.Y + keys[i].Rect.Height / 2, label, Palette::TEXT);
             }
         }
 
@@ -278,19 +319,30 @@ namespace Ui
         entry.Row = 1;
         entry.Column = 0;
         entry.IsOpen = true;
+        ReplaceFocusPane(entry.Glide, KeyRect(PanelRect(), entry.Row, entry.Column));
+        StartRise(entry.Rise);
+    }
+
+    namespace
+    {
+        void Close(TextEntry& entry)
+        {
+            entry.IsOpen = false;
+            StartSink(entry.Rise);
+        }
     }
 
     EntryResult UpdateEntry(TextEntry& entry, const Platform::PadState pad)
     {
         if (pad.WasPressed(Platform::Button::CIRCLE))
         {
-            entry.IsOpen = false;
+            Close(entry);
             return EntryResult::CANCELLED;
         }
 
         if ((pad.WasPressed(Platform::Button::START) || pad.WasPressed(Platform::Button::R2)) && ComplaintOf(entry) == nullptr)
         {
-            entry.IsOpen = false;
+            Close(entry);
             return EntryResult::ACCEPTED;
         }
 
@@ -303,26 +355,25 @@ namespace Ui
 
         MoveFocus(entry, pad);
 
-        if (!pad.WasPressed(Platform::Button::CROSS)) return EntryResult::NONE;
+        const EntryResult result = pad.WasPressed(Platform::Button::CROSS) ? PressFocusedKey(entry) : EntryResult::NONE;
+        if (result != EntryResult::NONE) Close(entry);
 
-        const EntryResult result = PressFocusedKey(entry);
-        entry.IsOpen = result == EntryResult::NONE;
+        MoveFocusPane(entry.Glide, KeyRect(PanelRect(), entry.Row, entry.Column));
         return result;
     }
 
     void DrawEntry(Gs::DrawList& list, const TextEntry& entry, const Fonts& fonts)
     {
-        if (!entry.IsOpen) return;
+        if (!IsPanelDrawn(entry.IsOpen, entry.Rise)) return;
 
-        const Gs::Rect panel = PanelRect();
+        Gs::Rect panel = PanelRect();
+        panel.Y += RiseOffset(entry.Rise, PANEL_RISE);
 
-        list.FillRect({0, Layout::BAND_HEIGHT, Gs::FRAME_WIDTH, Gs::FRAME_HEIGHT - Layout::BAND_HEIGHT * 2}, DIM);
         DrawPanelShadow(list, panel);
         DrawMetalPanel(list, panel);
         DrawTitle(list, panel, entry, fonts);
         DrawField(list, panel, entry, fonts);
-        DrawGridKeys(list, panel, entry, fonts);
-        DrawFunctionKeys(list, panel, entry, fonts);
+        DrawKeys(list, panel, entry, fonts);
     }
 
     Strip EntryStrip()

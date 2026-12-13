@@ -42,7 +42,7 @@ namespace
             CHECK(mode.BufferPagesAcross() * Gs::PAGE_SIZE >= mode.BufferWidth);
             CHECK(mode.PagesPerBuffer() * PAGE_BYTES >= static_cast<u32>(mode.BufferWidth) * mode.BufferHeight * 2);
             CHECK(Gs::BUFFER_COUNT * mode.PagesPerBuffer() <= Gs::TEXTURE_BASE_PAGE);
-            CHECK(mode.RefreshHz == 50 || mode.RefreshHz == 60);
+            CHECK(mode.FieldsPerSecond == Gs::NTSC_FIELDS || mode.FieldsPerSecond == Gs::PAL_FIELDS);
             CHECK(!mode.AlternatesFields || mode.IsInterlaced);
         }
 

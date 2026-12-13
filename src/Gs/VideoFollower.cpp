@@ -3,6 +3,7 @@
 #include "Core/Log.h"
 #include "Gs/Display.h"
 #include "Gs/VideoRequest.h"
+#include "Motion/Clock.h"
 #include "Storage/Settings.h"
 
 namespace Gs
@@ -36,6 +37,7 @@ namespace Gs
         if (id == ActiveModeId()) return false;
 
         SwitchDisplay(list, id);
+        Motion::SetFieldRate(ModeOf(id).FieldsPerSecond);
         Core::Log("Launcher: Video mode %s", ModeOf(id).Name.data());
         return true;
     }

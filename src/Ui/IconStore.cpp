@@ -3,6 +3,7 @@
 #include "Core/Hash.h"
 #include "Core/Log.h"
 #include "Core/SlotPool.h"
+#include "Motion/Activity.h"
 #include "Storage/Device.h"
 #include "Storage/IconRead.h"
 #include "Storage/Monitor.h"
@@ -154,7 +155,11 @@ namespace Ui
                 else Core::Log("Ui: The icon in %s is not valid", record.Folder.CStr());
             }
 
-            if (record.State == Phase::READY) return;
+            if (record.State == Phase::READY)
+            {
+                Motion::NoteMoving();
+                return;
+            }
 
             ReleaseSlots(record);
             record.State = Phase::ABSENT;
@@ -180,7 +185,10 @@ namespace Ui
             {
                 const bool isSettled = record.State == Phase::READY || record.State == Phase::ABSENT;
 
-                if (isSettled && !IsDeviceReady(record)) ReleaseSlots(record);
+                if (!isSettled || IsDeviceReady(record)) continue;
+
+                ReleaseSlots(record);
+                Motion::NoteMoving();
             }
         }
 
@@ -279,6 +287,7 @@ namespace Ui
                 if (!isWaiting || !TakeVramSlot(record, OwnerOf(i))) continue;
 
                 Gs::ReloadImage16(vramImages[record.VramSlot], record.View.Texture);
+                Motion::NoteMoving();
                 uploaded++;
             }
         }

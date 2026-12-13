@@ -2,6 +2,8 @@
 
 #include "Core/FixedString.h"
 #include "Core/Log.h"
+#include "Motion/Timeline.h"
+#include "Motion/Tokens.h"
 #include "Storage/AppCatalogue.h"
 #include "Storage/AppDiscovery.h"
 #include "Storage/Config.h"
@@ -20,7 +22,6 @@
 #include "Ui/DeviceRail.h"
 #include "Ui/FilesActions.h"
 #include "Ui/HomeScene.h"
-#include "Ui/Motion.h"
 #include "Ui/OperationReadout.h"
 #include "Ui/PinMenu.h"
 #include "Ui/TopBar.h"
@@ -33,13 +34,6 @@ namespace Ui
     {
         constexpr i32 SECTION_COUNT = static_cast<i32>(Section::COUNT);
 
-        // The longest time that the first screen waits for the config file, counted from the load of the device modules.
-        constexpr float CONFIG_WAIT_SECONDS = 1.5f;
-
-        // The longest time that the first screen waits for the worker to load the device modules and to read the ROM
-        // region.
-        constexpr float WORKER_WAIT_SECONDS = 10.0f;
-
         bool IsWorkerReady()
         {
             return Storage::IsWorkerBooted() && Storage::IsRomRegionPublished();
@@ -49,14 +43,12 @@ namespace Ui
         // not accept input before the worker has read it.
         bool IsWaitingForWorker(ShellState& state)
         {
-            if (IsWorkerReady()) return false;
+            if (IsWorkerReady() || state.IsWorkerWaitOver) return false;
 
-            const i32 limit = FramesOf(WORKER_WAIT_SECONDS);
-            if (state.BootFrames >= limit) return false;
+            if (!state.BootWait.IsBegun) Motion::Restart(state.BootWait);
+            if (Motion::SecondsOf(state.BootWait) < Motion::Token::WORKER_WAIT) return true;
 
-            state.BootFrames++;
-            if (state.BootFrames < limit) return true;
-
+            state.IsWorkerWaitOver = true;
             Core::Log("Shell: The worker did not start in time");
             return false;
         }
@@ -206,13 +198,42 @@ namespace Ui
             if (state.Current == sectionBefore) return;
 
             RestartMarquees(state);
+            CoverContent(state.Dim);
             if (state.Current == Section::FILES) ShowRailFolder(state);
+        }
+
+        // The result of the last operation, on Files and while no operation runs. Empty if the screen shows none.
+        Core::FixedString<48> ResultTextShown(const ShellState& state, const Storage::OperationProgress& operation)
+        {
+            Core::FixedString<48> text;
+            if (state.Current != Section::FILES || operation.IsActive) return text;
+
+            const Core::FixedString<48> reason = Storage::ReasonOfLastOperation();
+
+            text.Assign(ResultTextOf(Storage::ResultOfLastOperation(), reason.View()));
+            return text;
+        }
+
+        void UpdateReadout(ShellState& state)
+        {
+            const Storage::OperationProgress operation = Storage::ProgressOfOperation();
+
+            UpdateOperationReadout(state.Readout, operation, ResultTextShown(state, operation).View());
+        }
+
+        void CoverHexChange(ShellState& state)
+        {
+            if (state.Files.Hex.IsOpen == state.WasHexOpen) return;
+
+            state.WasHexOpen = state.Files.Hex.IsOpen;
+            CoverContent(state.Dim);
         }
 
         void SyncDeviceSection(ShellState& state)
         {
             if (state.Current == Section::APPS) SyncApps(state.Apps);
             if (state.Current == Section::FILES) SyncFiles(state.Files);
+            if (state.Current == Section::FILES) MoveFocusPane(state.RailPane, RailRowRect(state.RailFocus));
         }
 
         void UpdateDeviceSection(ShellState& state, const Platform::PadState pad)
@@ -220,7 +241,7 @@ namespace Ui
             SyncDeviceSection(state);
             UpdatePanes(state, pad);
             SyncDeviceSection(state);
-            if (state.Current == Section::APPS && !IsMotionReduced()) AdvanceAppCubes(state.Apps);
+            if (state.Current == Section::APPS) AdvanceAppCubes(state.Apps);
         }
 
         void UpdateCurrentSection(ShellState& state, const Platform::PadState pad)
@@ -241,10 +262,10 @@ namespace Ui
             if (!state.IsStarting) return false;
             if (IsWaitingForWorker(state)) return true;
 
-            state.StartFrames++;
+            if (!state.StartWait.IsBegun) Motion::Restart(state.StartWait);
 
             const bool isLoaded = Storage::IsConfigLoaded();
-            const bool isTimedOut = state.StartFrames >= FramesOf(CONFIG_WAIT_SECONDS);
+            const bool isTimedOut = Motion::SecondsOf(state.StartWait) >= Motion::Token::CONFIG_WAIT;
             if (!isLoaded && !isTimedOut) return true;
 
             if (!isLoaded) Core::Log("Shell: The config file was not read in time, Apps is the first screen");
@@ -370,7 +391,7 @@ namespace Ui
             FinishLaunch(state);
         }
 
-        void DrawBackground(Gs::DrawList& list, const ShellState& state, const u32 animationFrame)
+        void DrawBackground(Gs::DrawList& list, const ShellState& state)
         {
             if (state.Current != Section::HOME || !HasHomeScene())
             {
@@ -379,7 +400,7 @@ namespace Ui
             }
 
             DrawGround(list);
-            DrawHomeScene(list, animationFrame);
+            DrawHomeScene(list);
             DrawBands(list);
         }
     }
@@ -387,7 +408,7 @@ namespace Ui
     void StartShell(ShellState& state, const bool isWorkerUsed)
     {
         state.Fade = StartVeil();
-        if (!isWorkerUsed) state.BootFrames = FramesOf(WORKER_WAIT_SECONDS);
+        state.IsWorkerWaitOver = !isWorkerUsed;
     }
 
     void ResumeShell(ShellState& state)
@@ -399,8 +420,6 @@ namespace Ui
 
     void UpdateShell(ShellState& state, const Platform::PadState pad)
     {
-        state.Frame++;
-        AdvanceLaunchNotice(state.Notice);
         state.HasNewData = SyncStorage();
         UpdateAppIcons();
         ApplyAppearance();
@@ -422,19 +441,20 @@ namespace Ui
         UpdateCurrentSection(state, screenInput);
         ScheduleLaunch(state);
         OpenRequestedMenu(state);
+        CoverHexChange(state);
+        UpdateContentDim(state.Dim, state.Help.IsOpen || state.Confirm.IsOpen || state.Entry.IsOpen);
+        UpdateReadout(state);
     }
 
     void DrawShell(Gs::DrawList& list, const ShellState& state, const Fonts& fonts)
     {
-        const u32 animationFrame = IsMotionReduced() ? 0 : state.Frame;
-
-        DrawBackground(list, state, animationFrame);
+        DrawBackground(list, state);
         DrawTopBar(list, state.Current, fonts);
 
-        if (state.Current == Section::HOME) DrawHome(list, state.Home, animationFrame, fonts);
+        if (state.Current == Section::HOME) DrawHome(list, state.Home, fonts);
         if (HasDeviceRail(state.Current))
         {
-            DrawDeviceRail(list, state.RailFocus, state.Focus == Pane::RAIL, animationFrame, fonts);
+            DrawDeviceRail(list, state.RailFocus, state.Focus == Pane::RAIL, state.RailPane, fonts);
         }
 
         if (state.Current == Section::APPS)
@@ -446,6 +466,7 @@ namespace Ui
 
         if (state.Current == Section::SETTINGS) DrawSettingsScreen(list, state.Settings, fonts);
 
+        DrawContentDim(list, state.Dim);
         DrawMenu(list, state.Menu, fonts);
         DrawHelp(list, state.Help, HelpPageOf(state.Current), fonts);
         DrawConfirm(list, state.Confirm, fonts);
@@ -453,14 +474,10 @@ namespace Ui
 
         const Storage::OperationProgress operation = Storage::ProgressOfOperation();
         const bool isActivityHidden = operation.IsActive || IsLaunchNoticeShown(state.Notice);
-        DrawButtonStrip(list, StripOf(state), isActivityHidden ? "" : ActivityText().View(), animationFrame, fonts);
+        DrawButtonStrip(list, StripOf(state), isActivityHidden ? "" : ActivityText().View(), fonts);
         DrawLaunchNotice(list, state.Notice, fonts);
-        DrawOperationReadout(list, operation, fonts);
-        if (state.Current == Section::FILES && !operation.IsActive)
-        {
-            const Core::FixedString<48> reason = Storage::ReasonOfLastOperation();
-            DrawOperationResult(list, Storage::ResultOfLastOperation(), reason.View(), fonts);
-        }
+        DrawOperationReadout(list, state.Readout, operation, fonts);
+        DrawOperationResult(list, state.Readout, ResultTextShown(state, operation).View(), fonts);
         DrawOverlay(list);
         DrawVeil(list, state.Fade);
     }

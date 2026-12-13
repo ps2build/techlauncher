@@ -5,6 +5,8 @@
 #include "Gs/VideoSelect.h"
 #include "Gs/Vif1Channel.h"
 #include "Launch/Launch.h"
+#include "Motion/Clock.h"
+#include "Motion/Clock.h"
 #include "Platform/BootTimer.h"
 #include "Platform/Iop.h"
 #include "Platform/Pad.h"
@@ -78,6 +80,7 @@ namespace
         TraceBoot("vif1");
 
         Gs::StartDisplay(*drawList, id);
+        Motion::SetFieldRate(Gs::ModeOf(id).FieldsPerSecond);
         Platform::MarkBoot(Platform::Milestone::GS_READY);
         TraceBoot("display", Gs::ModeOf(id).Name.data());
     }
@@ -166,6 +169,8 @@ int main(const int argc, char** const argv)
 
     for (u32 frame = 0;; frame++)
     {
+        Motion::Tick(Platform::TakeElapsedFields());
+
         if (isTraced && frame % TRACE_FRAME_INTERVAL == 0) Core::Log("Boot: frame %u", static_cast<unsigned>(frame));
 
         const Platform::PadState read = Platform::ReadPad();

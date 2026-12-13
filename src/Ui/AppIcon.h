@@ -8,7 +8,7 @@
 namespace Ui
 {
     // Call this function one time for each frame, before the screens draw. It moves the icon store on and the icon
-    // animation clock by one frame. The clock stands still if the motion setting is Reduced.
+    // animation clock by the last step of the motion clock. The clock stands still if the motion setting is Reduced.
     void UpdateAppIcons();
 
     // Tells the store that the screen needs the icon of `program` in a short time.

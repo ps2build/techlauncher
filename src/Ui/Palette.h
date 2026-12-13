@@ -8,6 +8,12 @@ namespace Ui
     // An alpha value from 0 to 1 as a GS alpha value. The value 0x80 is opaque.
     [[nodiscard]] constexpr u8 Alpha(const float opacity) { return static_cast<u8>(opacity * 128.0f + 0.5f); }
 
+    // `color` with its alpha scaled by `opacity`, from 0 to 1.
+    [[nodiscard]] constexpr Gs::Color Faded(const Gs::Color color, const float opacity)
+    {
+        return {color.R, color.G, color.B, static_cast<u8>(static_cast<float>(color.A) * opacity + 0.5f)};
+    }
+
     [[nodiscard]] constexpr Gs::Color White(const float opacity) { return {0xFF, 0xFF, 0xFF, Alpha(opacity)}; }
     [[nodiscard]] constexpr Gs::Color Black(const float opacity) { return {0x00, 0x00, 0x00, Alpha(opacity)}; }
 

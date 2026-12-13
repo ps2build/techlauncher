@@ -35,11 +35,13 @@ namespace
         return static_cast<float>(levels[clampedY * Ui::VIGNETTE_MAP_WIDTH + clampedX]);
     }
 
-    // The alpha value that the GS filter gives at the UI point (`x`, `y`) for a map that is drawn over the frame.
+    // The alpha value that the GS filter gives at the centre of the UI pixel (`x`, `y`) for a map that is drawn over
+    // the frame.
     float FilteredLevel(const std::vector<u8>& levels, const float x, const float y)
     {
-        const float u = x / static_cast<float>(Ui::VIGNETTE_CELL_X) + static_cast<float>(Ui::VIGNETTE_MARGIN) - 0.5f;
-        const float v = y / static_cast<float>(Ui::VIGNETTE_CELL_Y) + static_cast<float>(Ui::VIGNETTE_MARGIN) - 0.5f;
+        const float margin = static_cast<float>(Ui::VIGNETTE_MARGIN) - 0.5f;
+        const float u = (x + 0.5f) / static_cast<float>(Ui::VIGNETTE_CELL_X) + margin;
+        const float v = (y + 0.5f) / static_cast<float>(Ui::VIGNETTE_CELL_Y) + margin;
         const i32 left = static_cast<i32>(std::floor(u));
         const i32 top = static_cast<i32>(std::floor(v));
         const float fractionX = u - static_cast<float>(left);
@@ -95,12 +97,13 @@ namespace
         float largestError = 0.0f;
         float largestEdgeError = 0.0f;
 
-        for (float y = 0.0f; y <= 540.0f; y += 1.0f)
+        for (float y = 0.0f; y < 540.0f; y += 1.0f)
         {
-            for (float x = 0.0f; x <= 960.0f; x += 1.0f)
+            for (float x = 0.0f; x < 960.0f; x += 1.0f)
             {
-                const float error = std::fabs(FilteredLevel(levels, x, y) - Ui::VignetteOpacityAt(x, y) * 128.0f);
-                const bool isEdge = x < 1.0f || y < 1.0f || x > 959.0f || y > 539.0f;
+                const float exact = Ui::VignetteOpacityAt(x + 0.5f, y + 0.5f) * 128.0f;
+                const float error = std::fabs(FilteredLevel(levels, x, y) - exact);
+                const bool isEdge = x < 1.0f || y < 1.0f || x > 958.0f || y > 538.0f;
 
                 largestError = std::max(largestError, error);
                 if (isEdge) largestEdgeError = std::max(largestEdgeError, error);

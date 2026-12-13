@@ -445,9 +445,14 @@ namespace Gs
         const SpriteSpan across = SnapSpan(target.X, target.X + target.Width, ScaleXOf(*_mode));
         const SpriteSpan down = SnapSpan(target.Y, target.Y + target.Height, ScaleYOf(*_mode));
 
-        WriteTexel(source.X, source.Y);
+        const i32 nudgeU = HalfPixelInTexels(source.Width, across);
+        const i32 nudgeV = HalfPixelInTexels(source.Height, down);
+        const i32 endU = (source.X + source.Width) * SUBPIXELS + nudgeU;
+        const i32 endV = (source.Y + source.Height) * SUBPIXELS + nudgeV;
+
+        WriteFineTexel(source.X * SUBPIXELS + nudgeU, source.Y * SUBPIXELS + nudgeV);
         WriteSnappedCorner(across.Start, down.Start);
-        WriteTexel(source.X + source.Width, source.Y + source.Height);
+        WriteFineTexel(endU, endV);
         WriteSnappedCorner(across.End, down.End);
     }
 

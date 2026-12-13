@@ -71,6 +71,7 @@ namespace Storage
 
             for (u32 tick = 0;; tick++)
             {
+                ServiceLateSize();
                 if (tick % TICKS_PER_PROBE == 0) ServiceMonitor();
                 if (tick % TICKS_PER_CLOCK_READ == 0) Platform::ReadClock();
 

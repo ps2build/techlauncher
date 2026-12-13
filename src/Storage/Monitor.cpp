@@ -5,7 +5,6 @@
 #include "Core/Log.h"
 
 #include "Platform/Broker.h"
-#include "Platform/BootTimeline.h"
 #include "Platform/Deadline.h"
 
 #include "Platform/Iop.h"
@@ -254,13 +253,10 @@ namespace Storage
             SizeWait wait;
             wait.Token = token;
 
-            Platform::BootTimeline clock;
-            clock.Start(Platform::ReadCycleCount());
+            Platform::Stopwatch clock;
 
             for (;;)
             {
-                clock.Advance(Platform::ReadCycleCount());
-
                 const u32 waitedMs = static_cast<u32>(clock.ElapsedMilliseconds());
                 const SizeWaitResult result = StepSizeWait(wait, ReadSlot(id), waitedMs);
                 if (result == SizeWaitResult::DONE) return;
@@ -276,20 +272,27 @@ namespace Storage
         }
 
         // A request that timed out on the EE can still reach the IOP. The worker does no card operation until the
-        // broker has the late reply, and then it waits for the request. A launch ends the hold early.
-        void SettleLateSize()
+        // broker has the late reply, and then it waits for the request. A launch or the hold limit ends the hold early.
+        // Returns true if the hold is over.
+        bool HoldForLateReply()
         {
-            if (lateSize.Token == 0) return;
+            Platform::Stopwatch clock;
 
             while (cardBroker.IsQuarantined())
             {
-                if (IsWorkerPauseRequested()) return;
+                if (IsWorkerPauseRequested()) return false;
+
+                if (clock.ElapsedMilliseconds() >= SIZE_DONE_LIMIT_MS)
+                {
+                    Core::Log("Storage: The card broker did not return the late free space reply");
+                    lateSize.Token = 0;
+                    return false;
+                }
 
                 Platform::SleepMilliseconds(SIZE_POLL_MILLISECONDS);
             }
 
-            WaitForSize(lateSize.Id, lateSize.Token);
-            lateSize.Token = 0;
+            return true;
         }
 
         void RefreshSize(const DeviceId id)
@@ -303,6 +306,7 @@ namespace Storage
 
             callsSinceSize[index] = 0;
 
+            lateSize.Token = 0;
             sizeToken = NextSizeToken(sizeToken);
 
             const Platform::CallResult result = RequestSize(id, sizeToken);
@@ -311,7 +315,7 @@ namespace Storage
             if (result != Platform::CallResult::TIMED_OUT) return;
 
             lateSize = {id, sizeToken};
-            SettleLateSize();
+            ServiceLateSize();
         }
 
         BatchResult ResultOf(const bool isCalled, const monitor_batch& reply, const u32 generation)
@@ -400,12 +404,20 @@ namespace Storage
 
 
 
+    void ServiceLateSize()
+    {
+        if (lateSize.Token == 0 || !HoldForLateReply()) return;
+
+        WaitForSize(lateSize.Id, lateSize.Token);
+        lateSize.Token = 0;
+    }
+
     void ServiceMonitor()
     {
-        SettleLateSize();
-
         for (usize i = 0; i < DEVICE_COUNT; i++)
         {
+            if (lateSize.Token != 0) return;
+
             const DeviceId id = static_cast<DeviceId>(i);
 
             LogChange(id, StateOf(id));

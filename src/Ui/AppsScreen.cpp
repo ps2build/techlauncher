@@ -9,6 +9,7 @@
 #include "Ui/AppsFilter.h"
 #include "Ui/CubeDraw.h"
 #include "Ui/DeviceRail.h"
+#include "Ui/EmptyState.h"
 #include "Ui/Layout.h"
 #include "Ui/Motion.h"
 #include "Ui/Palette.h"
@@ -338,6 +339,15 @@ namespace Ui
             }
         }
 
+        Core::FixedString<48> EmptyTextOf(const AppsState& state)
+        {
+            if (state.Filter == FILTER_ALL) return Core::FixedString<48>("No apps found");
+
+            Core::FixedString<48> text("No apps on ");
+            text.Append(FilterLabelOf(state));
+            return text;
+        }
+
         // Returns the width of the filter and the count.
         i32 DrawCount(Gs::DrawList& list, const AppsState& state, const i32 count, const Fonts& fonts)
         {
@@ -453,7 +463,11 @@ namespace Ui
         const Visible& visible = Filter(state.Filter);
         const i32 headerWidth = DrawCount(list, state, visible.Count, fonts);
 
-        if (visible.Count == 0) return;
+        if (visible.Count == 0)
+        {
+            DrawEmptyState(list, EmptyTextOf(state).View(), fonts);
+            return;
+        }
 
         DrawFocusedApp(list, AppAt(visible, state.Focus), RIGHT - LEFT - headerWidth - HEADER_SIDE_GAP, fonts);
         DrawGrid(list, state, visible, true, fonts);

@@ -1,6 +1,7 @@
 #include "Ui/HomeScreen.h"
 
 #include "Storage/Pins.h"
+#include "Ui/EmptyState.h"
 #include "Ui/Layout.h"
 #include "Ui/Palette.h"
 #include "Ui/PinCaption.h"
@@ -31,14 +32,6 @@ namespace Ui
         constexpr std::string_view BROWSE_BUTTONS[] = {"Left", "Right"};
         constexpr std::string_view HELP_BUTTONS[] = {"SELECT"};
 
-        constexpr i32 CENTRE_X = (Layout::SAFE_LEFT + Layout::SAFE_RIGHT) / 2;
-        constexpr i32 CENTRE_Y = (Layout::CONTENT_TOP + Layout::CONTENT_BOTTOM) / 2;
-
-        // The empty screen is a column of a dashed box and a line of text, centred in the content area.
-        constexpr i32 EMPTY_BOX = 84;
-        constexpr i32 EMPTY_GAP = 14;
-        constexpr i32 EMPTY_TEXT_HEIGHT = 34;
-        constexpr i32 EMPTY_TOP = CENTRE_Y - (EMPTY_BOX + EMPTY_GAP + EMPTY_TEXT_HEIGHT) / 2;
         constexpr std::string_view EMPTY_TEXT = "Nothing pinned yet";
 
         // Keeps the focus on a pin that exists and gives new pins their motion. The cubes start again at rest if a pin
@@ -119,17 +112,6 @@ namespace Ui
             PickUp(state.Reorder, state.Focus);
             HoldCarousel(state.Carousel, true);
         }
-
-        void DrawEmpty(Gs::DrawList& list, const Fonts& fonts)
-        {
-            const i32 boxLeft = CENTRE_X - EMPTY_BOX / 2;
-            const i32 textWidth = Gs::MeasureText(*fonts.Headline.Data, EMPTY_TEXT);
-            const i32 textCentreY = EMPTY_TOP + EMPTY_BOX + EMPTY_GAP + EMPTY_TEXT_HEIGHT / 2;
-
-            DrawGlass(list, {boxLeft, EMPTY_TOP, EMPTY_BOX, EMPTY_BOX}, Palette::GLASS, 0.09f, 3, Corners::SQUARE);
-            DrawDashedFrame(list, {boxLeft, EMPTY_TOP, EMPTY_BOX, EMPTY_BOX}, Palette::DIM);
-            DrawTextMiddle(list, fonts.Headline, CENTRE_X - textWidth / 2, textCentreY, EMPTY_TEXT, Palette::TEXT);
-        }
     }
 
     void RestartHomeMarquee(HomeState& state)
@@ -156,7 +138,7 @@ namespace Ui
     {
         if (!HasHomeScene())
         {
-            DrawEmpty(list, fonts);
+            DrawEmptyState(list, EMPTY_TEXT, fonts);
             return;
         }
 

@@ -293,6 +293,21 @@ namespace Ui
         return row < 0 ? 0 : row;
     }
 
+    i32 NextReadyRailRow(const i32 railRow, const i32 direction)
+    {
+        const i32 count = DeviceRailRowCount();
+
+        for (i32 step = 1; step < count; step++)
+        {
+            const i32 row = ((railRow + direction * step) % count + count) % count;
+
+            Storage::DeviceId device = {};
+            if (DeviceOfRailRow(row, device) && Storage::IsReadable(Storage::StateOf(device))) return row;
+        }
+
+        return railRow;
+    }
+
     i32 FirstReadyRailRow()
     {
         for (i32 row = 0; row < DeviceRailRowCount(); row++)

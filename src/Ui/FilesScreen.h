@@ -45,6 +45,9 @@ namespace Ui
     // The rail row of the first device that is ready. Row 0 if no device is ready.
     [[nodiscard]] i32 FirstReadyRailRow();
 
+    // The next rail row in `direction` whose device is ready. `railRow` if no other device is ready.
+    [[nodiscard]] i32 NextReadyRailRow(i32 railRow, i32 direction);
+
     // Takes the listing of the open folder from the storage layer and keeps the focus on a row that exists. Call it one
     // time for each frame.
     void SyncFiles(FilesState& state);

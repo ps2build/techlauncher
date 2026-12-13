@@ -118,7 +118,7 @@ namespace Ui
             const i32 step = StepOf(pad, Platform::Button::UP, Platform::Button::DOWN);
             if (step != 0)
             {
-                state.RailFocus = Wrap(state.RailFocus + step, DeviceRailRowCount());
+                state.RailFocus = NextReadyRailRow(state.RailFocus, step);
                 OpenRailRow(state.Files, state.RailFocus);
             }
 

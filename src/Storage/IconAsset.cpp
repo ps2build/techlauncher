@@ -12,8 +12,8 @@ namespace Storage
     {
         constexpr float FILE_UNITS_PER_UNIT = 4096.0f;
 
-        // The file y axis points up. The view y axis points down.
-        constexpr float AXIS_SIGNS[3] = {1.0f, -1.0f, 1.0f};
+        // The file y axis points down, as in the view. The file z axis points away from the viewer.
+        constexpr float AXIS_SIGNS[3] = {1.0f, 1.0f, -1.0f};
 
         usize Aligned(const usize value)
         {
@@ -61,7 +61,7 @@ namespace Storage
             float Radius = 0.0f;
         };
 
-        // The sphere around the centre of the box of all vertices of all shapes, in file units with the y axis flipped.
+        // The sphere around the centre of the box of all vertices of all shapes, in file units on the view axes.
         Bounds BoundsOf(const IcnModel& model)
         {
             float low[3] = {1e30f, 1e30f, 1e30f};
@@ -72,8 +72,9 @@ namespace Storage
                 for (u32 v = 0; v < model.VertexCount; v++)
                 {
                     const IcnPosition& position = model.PositionAt(s, v);
-                    const float values[3] = {static_cast<float>(position.X), static_cast<float>(position.Y) * AXIS_SIGNS[1],
-                                             static_cast<float>(position.Z)};
+                    const float values[3] = {static_cast<float>(position.X) * AXIS_SIGNS[0],
+                                             static_cast<float>(position.Y) * AXIS_SIGNS[1],
+                                             static_cast<float>(position.Z) * AXIS_SIGNS[2]};
 
                     for (usize axis = 0; axis < 3; axis++)
                     {
@@ -91,9 +92,9 @@ namespace Storage
                 for (u32 v = 0; v < model.VertexCount; v++)
                 {
                     const IcnPosition& position = model.PositionAt(s, v);
-                    const float x = static_cast<float>(position.X) - bounds.Centre[0];
+                    const float x = static_cast<float>(position.X) * AXIS_SIGNS[0] - bounds.Centre[0];
                     const float y = static_cast<float>(position.Y) * AXIS_SIGNS[1] - bounds.Centre[1];
-                    const float z = static_cast<float>(position.Z) - bounds.Centre[2];
+                    const float z = static_cast<float>(position.Z) * AXIS_SIGNS[2] - bounds.Centre[2];
 
                     bounds.Radius = std::max(bounds.Radius, std::sqrt(x * x + y * y + z * z));
                 }

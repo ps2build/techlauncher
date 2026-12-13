@@ -22,6 +22,7 @@
 #include "Ui/HexViewText.h"
 #include "Ui/KeyGrid.h"
 #include "Ui/MarkSet.h"
+#include "Ui/PendingValue.h"
 #include "Ui/SortCarry.h"
 #include "Ui/StripFit.h"
 
@@ -1112,6 +1113,46 @@ namespace
         CHECK(Storage::IsMissingFileError("mass:/a", 4));
         CHECK(!Storage::IsMissingFileError("mass:/a", 5));
     }
+
+    void TestPendingValue()
+    {
+        using Gs::VideoModeId;
+
+        Ui::PendingValue<VideoModeId> pending;
+        VideoModeId active = VideoModeId::SD_480I;
+        VideoModeId taken = VideoModeId::SD_480I;
+
+        CHECK(!pending.IsPending);
+        CHECK(Ui::ShownValue(pending, active) == VideoModeId::SD_480I);
+        CHECK(!Ui::TakePending(pending, active, taken));
+
+        Ui::ShowPending(pending, VideoModeId::HD_720P, active);
+        CHECK(pending.IsPending);
+        CHECK(Ui::ShownValue(pending, active) == VideoModeId::HD_720P);
+
+        Ui::ShowPending(pending, VideoModeId::HD_1080I, active);
+        CHECK(Ui::ShownValue(pending, active) == VideoModeId::HD_1080I);
+
+        Ui::ShowPending(pending, VideoModeId::SD_480I, active);
+        CHECK(!pending.IsPending);
+        CHECK(!Ui::TakePending(pending, active, taken));
+
+        Ui::ShowPending(pending, VideoModeId::ED_480P, active);
+        Ui::DiscardPending(pending);
+        CHECK(!pending.IsPending);
+        CHECK(Ui::ShownValue(pending, active) == VideoModeId::SD_480I);
+        CHECK(!Ui::TakePending(pending, active, taken));
+
+        Ui::ShowPending(pending, VideoModeId::ED_480P, active);
+        CHECK(Ui::TakePending(pending, active, taken) && taken == VideoModeId::ED_480P);
+        CHECK(!pending.IsPending);
+        CHECK(!Ui::TakePending(pending, active, taken));
+
+        Ui::ShowPending(pending, VideoModeId::HD_720P, active);
+        active = VideoModeId::HD_720P;
+        CHECK(!Ui::TakePending(pending, active, taken));
+        CHECK(!pending.IsPending);
+    }
 }
 
 int main()
@@ -1159,6 +1200,7 @@ int main()
     TestHelpRows();
     TestMissingText();
     TestMissingFileError();
+    TestPendingValue();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

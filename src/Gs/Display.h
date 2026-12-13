@@ -14,11 +14,12 @@ namespace Gs
     // The mode that the output uses now.
     [[nodiscard]] const VideoMode& ActiveMode();
 
-    // Starts the video output in `id`. Both frame buffers are black before the output starts, thus the first picture is
-    // black.
+    // Starts the video output in `id`: resets the GS, sets the mode, enables the output and fills both frame buffers with
+    // black. The output is on before the first chain, thus a stall of the chain shows the colour of `ReportStall`.
     void StartDisplay(DrawList& list, VideoModeId id);
 
-    // Changes the video output to `id`. No texture moves. Both frame buffers are black after the call.
+    // Changes the video output to `id` with the same steps as `StartDisplay`. No texture moves. Both frame buffers are
+    // black after the call.
     void SwitchDisplay(DrawList& list, VideoModeId id);
 
     // Fills both frame buffers with black and shows the first one.

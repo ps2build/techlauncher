@@ -6,12 +6,13 @@
 #include <gs_privileged.h>
 #include <gs_psm.h>
 #include <kernel.h>
+#include <syscallnr.h>
 
 namespace Gs
 {
     namespace
     {
-        const VideoMode* activeMode = &ModeOf(VideoModeId::HD_1080I);
+        const VideoMode* activeMode = &ModeOf(DEFAULT_VIDEO_MODE);
 
         constexpr u64 CSR_RESET = 1 << 9;
         constexpr u64 MASK_ALL_INTERRUPTS = 0xFF00;
@@ -20,16 +21,50 @@ namespace Gs
         constexpr s16 READ_EVERY_LINE = 1;
         constexpr s16 READ_FIELD_LINES = 0;
 
+        struct BoardOffset
+        {
+            i32 X = 0;
+            i32 Y = 0;
+        };
+
+        // The console board gives an offset for the digital TV modes, if the kernel has the call (gsKit does the same).
+        BoardOffset BoardOffsetOf(const VideoMode& mode)
+        {
+            BoardOffset offset;
+
+            if (!mode.IsDigitalTv() || GetSyscallHandler(__NR__GetGsDxDyOffset) == nullptr) return offset;
+
+            i32 width = 0;
+            i32 height = 0;
+            _GetGsDxDyOffset(mode.CrtMode, &offset.X, &offset.Y, &width, &height);
+            return offset;
+        }
+
+        void ResetGs()
+        {
+            *GS_REG_CSR = CSR_RESET;
+            __asm__ volatile("sync.p; nop");
+            *GS_REG_CSR = 0;
+            GsPutIMR(MASK_ALL_INTERRUPTS);
+        }
+
         void ApplyMode(const VideoMode& mode)
         {
             const s16 field = mode.AlternatesFields ? READ_FIELD_LINES : READ_EVERY_LINE;
+            const BoardOffset offset = BoardOffsetOf(mode);
 
             activeMode = &mode;
             SetGsCrt(mode.IsInterlaced ? 1 : 0, mode.CrtMode, field);
+            if (mode.WritesFrameMode) *GS_REG_SMODE2 = GS_SET_SMODE2(1, 1, 0);
 
-            *GS_REG_DISPLAY2 = GS_SET_DISPLAY(mode.DisplayX, mode.DisplayY, mode.MagH - 1, mode.MagV - 1,
-                                              mode.DisplayWidth - 1, mode.DisplayHeight - 1);
+            *GS_REG_DISPLAY2 = GS_SET_DISPLAY(mode.DisplayX + offset.X, mode.DisplayY + offset.Y, mode.MagH - 1,
+                                              mode.MagV - 1, mode.DisplayWidth - 1, mode.DisplayHeight - 1);
             *GS_REG_BGCOLOR = GS_SET_BGCOLOR(0, 0, 0);
+        }
+
+        void EnableOutput()
+        {
+            *GS_REG_PMODE = GS_SET_PMODE(0, 1, 0, 1, 0, 0x80);
         }
     }
 
@@ -40,20 +75,16 @@ namespace Gs
 
     void StartDisplay(DrawList& list, const VideoModeId id)
     {
-        *GS_REG_CSR = CSR_RESET;
-        GsPutIMR(MASK_ALL_INTERRUPTS);
-
+        ResetGs();
         ApplyMode(ModeOf(id));
+        EnableOutput();
         ShowBlack(list);
-
-        *GS_REG_PMODE = GS_SET_PMODE(0, 1, 0, 1, 0, 0x80);
     }
 
     void SwitchDisplay(DrawList& list, const VideoModeId id)
     {
         WaitFrameIdle();
-        ApplyMode(ModeOf(id));
-        ShowBlack(list);
+        StartDisplay(list, id);
     }
 
     void ShowBlack(DrawList& list)

@@ -42,7 +42,6 @@ namespace
         return identities;
     }
 
-    // The cubes stay in their slots when a pin moves, so the pin list moves and the slots take the new identities.
     std::vector<u32> DropMove(Ui::PinMotion (&slots)[SLOTS], const usize from, const usize to)
     {
         std::vector<u32> list = IdentitiesOf(slots);
@@ -51,16 +50,6 @@ namespace
         Ui::StampIdentities(slots, list);
 
         return list;
-    }
-
-    float TurnOfIdentity(const Ui::PinMotion (&slots)[SLOTS], const u32 identity)
-    {
-        for (const Ui::PinMotion& slot : slots)
-        {
-            if (slot.Identity == identity) return slot.Turn.Turns;
-        }
-
-        return -1.0f;
     }
 
     void TestTurnsFollowPinIdentity()
@@ -91,18 +80,21 @@ namespace
         FillSlots(slots);
 
         std::vector<u32> list = DropMove(slots, 3, 5);
-        std::vector<float> turnOf;
-        for (const u32 identity : list) turnOf.push_back(TurnOfIdentity(slots, identity));
+        const usize removed = 2;
 
-        list.erase(list.begin() + 5);
-        turnOf.erase(turnOf.begin() + 5);
+        list.erase(list.begin() + removed);
 
         Ui::PinMotion next[SLOTS - 1];
         for (usize i = 0; i < list.size(); i++) next[i].Identity = list[i];
 
         Ui::CarryTurns(next, std::span<const Ui::PinMotion>(slots, SLOTS));
 
-        for (usize i = 0; i < list.size(); i++) CHECK(next[i].Turn.Turns == turnOf[i]);
+        for (usize i = 0; i < list.size(); i++)
+        {
+            const usize slot = i < removed ? i : i + 1;
+
+            CHECK(next[i].Turn.Turns == slots[slot].Turn.Turns);
+        }
     }
 
     void TestReorderThenAddKeepsTurns()

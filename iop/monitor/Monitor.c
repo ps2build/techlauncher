@@ -24,7 +24,6 @@ IRX_ID("launcher_monitor", 1, 1);
 #define POLL_MICROSECONDS 250000u
 #define CARD_POLL_TICKS 4u
 #define USB_PROBE_TICKS 8u
-#define TICKS_PER_MILLISECOND 36864u
 #define BATCH_ENTRY_LIMIT 64u
 
 struct device
@@ -107,14 +106,16 @@ static uint32_t now_ticks(void)
     return clock.lo;
 }
 
-static uint32_t now_ms(void)
+static uint64_t now_clock(void)
 {
-    return now_ticks() / TICKS_PER_MILLISECOND;
+    iop_sys_clock_t clock;
+    GetSystemTime(&clock);
+    return ((uint64_t)clock.hi << 32) | clock.lo;
 }
 
 static uint32_t elapsed_ms(const uint32_t start)
 {
-    return (now_ticks() - start) / TICKS_PER_MILLISECOND;
+    return (now_ticks() - start) / MONITOR_TICKS_PER_MS;
 }
 
 static void operation_begin(struct server* const server, const uint32_t device)
@@ -258,7 +259,7 @@ static int poll_card(const uint32_t port, const uint32_t busy_device, const uint
 static void answer_refresh(const uint32_t port, const int is_present)
 {
     struct device* const device = &devices[port];
-    if (!monitor_size_take(&device->size, now_ms())) return;
+    if (!monitor_size_take(&device->size, now_clock())) return;
 
     const int is_query = is_present && device->machine.state == MONITOR_STATE_READY;
     if (is_query)
@@ -396,9 +397,9 @@ static void fill_fields(const struct server* const server, const struct listed_e
     fields->size = entry->size;
     fields->is_directory = monitor_is_directory_mode(server->is_usb, entry->mode) ? 1 : 0;
     fields->day = entry->mtime[4];
-    fields->month = entry->mtime[5];
     fields->hour = entry->mtime[3];
     fields->minute = entry->mtime[2];
+    fields->month = entry->mtime[5];
     fields->year = (uint16_t)(entry->mtime[6] | (entry->mtime[7] << 8));
 }
 
@@ -526,7 +527,7 @@ static void request_refresh(const uint32_t device, const uint32_t token)
 {
     if (device >= MONITOR_DEVICE_USB) return;
 
-    monitor_size_accept(&devices[device].size, token, now_ms());
+    monitor_size_accept(&devices[device].size, token, now_clock());
 
     is_card_poll_woken = 1;
     if (card_poll_thread_id > 0) WakeupThread(card_poll_thread_id);

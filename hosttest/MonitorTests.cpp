@@ -411,16 +411,26 @@ namespace
         return slot;
     }
 
+    u64 Ms(const u64 milliseconds)
+    {
+        return milliseconds * MONITOR_TICKS_PER_MS;
+    }
+
+    u64 Clock(const u32 high, const u32 low)
+    {
+        return (static_cast<u64>(high) << 32) | low;
+    }
+
     void TestSizeWindow()
     {
         monitor_size size = {};
 
-        CHECK(!monitor_size_take(&size, 0));
+        CHECK(!monitor_size_take(&size, Ms(0)));
 
-        monitor_size_accept(&size, 5, 1000);
-        CHECK(monitor_size_take(&size, 1000 + MONITOR_REFRESH_WINDOW_MS - 1));
+        monitor_size_accept(&size, 5, Ms(1000));
+        CHECK(monitor_size_take(&size, Ms(1000 + MONITOR_REFRESH_WINDOW_MS - 1)));
         CHECK(size.token == 5 && size.phase == MONITOR_SIZE_IDLE);
-        CHECK(!monitor_size_take(&size, 1000));
+        CHECK(!monitor_size_take(&size, Ms(1000)));
 
         monitor_size_start(&size);
         CHECK(size.phase == MONITOR_SIZE_STARTED);
@@ -428,18 +438,29 @@ namespace
         CHECK(size.phase == MONITOR_SIZE_DONE && size.token == 5);
 
         // A request that is not open is dropped. The slot keeps the answer to the earlier request.
-        monitor_size_accept(&size, 6, 5000);
-        CHECK(!monitor_size_take(&size, 5000 + MONITOR_REFRESH_WINDOW_MS));
+        monitor_size_accept(&size, 6, Ms(5000));
+        CHECK(!monitor_size_take(&size, Ms(5000 + MONITOR_REFRESH_WINDOW_MS)));
         CHECK(size.token == 5 && size.phase == MONITOR_SIZE_DONE);
-        CHECK(!monitor_size_take(&size, 5000));
+        CHECK(!monitor_size_take(&size, Ms(5000)));
 
-        // The clock of the IOP wraps.
-        monitor_size_accept(&size, 7, 0xFFFFFF00u);
-        CHECK(monitor_size_take(&size, 0x100u));
+        // The low word of the clock wraps after 116.5 s. The age stays right over the wrap.
+        monitor_size_accept(&size, 7, Clock(0, 0xFFFFFFFFu - Ms(100) + 1));
+        CHECK(monitor_size_take(&size, Clock(1, static_cast<u32>(Ms(200)) - 0)));
         CHECK(size.token == 7);
 
-        monitor_size_accept(&size, 8, 0xFFFFFF00u);
-        CHECK(!monitor_size_take(&size, 0xFFFFFF00u + MONITOR_REFRESH_WINDOW_MS));
+        monitor_size_accept(&size, 8, Clock(0, 0xFFFFFFFFu - Ms(100) + 1));
+        CHECK(!monitor_size_take(&size, Clock(1, static_cast<u32>(Ms(MONITOR_REFRESH_WINDOW_MS - 100)))));
+        CHECK(size.token == 7);
+
+        monitor_size_accept(&size, 9, Clock(0, 0xFFFFFFFFu - Ms(100) + 1));
+        CHECK(monitor_size_take(&size, Clock(1, static_cast<u32>(Ms(MONITOR_REFRESH_WINDOW_MS - 101)))));
+
+        // A request that is older than the wrap time of the low word is not open.
+        monitor_size_accept(&size, 10, Clock(0, 5000));
+        CHECK(!monitor_size_take(&size, Clock(1, 5000)));
+
+        monitor_size_accept(&size, 11, Clock(0, 5000));
+        CHECK(!monitor_size_take(&size, Clock(2, 5000 + static_cast<u32>(Ms(10)))));
     }
 
     void TestSizeWait()
@@ -494,8 +515,8 @@ namespace
     void TestLateAnswer()
     {
         monitor_size size = {};
-        monitor_size_accept(&size, 1, 0);
-        CHECK(monitor_size_take(&size, 10));
+        monitor_size_accept(&size, 1, Ms(0));
+        CHECK(monitor_size_take(&size, Ms(10)));
         monitor_size_start(&size);
 
         Storage::SizeWait first;
@@ -506,7 +527,7 @@ namespace
         // The query of request 1 is still active. The EE sends request 2 after its limit.
         Storage::SizeWait second;
         second.Token = 2;
-        monitor_size_accept(&size, 2, 20000);
+        monitor_size_accept(&size, 2, Ms(20000));
         CHECK(Storage::StepSizeWait(second, SlotOf(size), 0) == Storage::SizeWaitResult::WAITING);
 
         monitor_size_finish(&size);
@@ -514,7 +535,7 @@ namespace
         CHECK(Storage::StepSizeWait(second, SlotOf(size), 40) == Storage::SizeWaitResult::WAITING);
         CHECK(!second.IsStarted);
 
-        CHECK(monitor_size_take(&size, 20100));
+        CHECK(monitor_size_take(&size, Ms(20100)));
         CHECK(Storage::StepSizeWait(second, SlotOf(size), 50) == Storage::SizeWaitResult::WAITING);
         monitor_size_start(&size);
         CHECK(Storage::StepSizeWait(second, SlotOf(size), 60) == Storage::SizeWaitResult::WAITING);
@@ -526,9 +547,9 @@ namespace
     void TestRefreshWindow()
     {
         CHECK(monitor_is_refresh_open(0));
-        CHECK(monitor_is_refresh_open(MONITOR_REFRESH_WINDOW_MS - 1));
-        CHECK(!monitor_is_refresh_open(MONITOR_REFRESH_WINDOW_MS));
-        CHECK(!monitor_is_refresh_open(0xFFFFFFFFu));
+        CHECK(monitor_is_refresh_open(Ms(MONITOR_REFRESH_WINDOW_MS) - 1));
+        CHECK(!monitor_is_refresh_open(Ms(MONITOR_REFRESH_WINDOW_MS)));
+        CHECK(!monitor_is_refresh_open(0xFFFFFFFFFFFFFFFFull));
     }
 
     Storage::Stamp StampOf(const u16 year, const u8 month, const u8 day, const u8 hour, const u8 minute)

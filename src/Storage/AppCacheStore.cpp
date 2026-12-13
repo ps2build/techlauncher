@@ -324,6 +324,8 @@ namespace Storage
             return;
         }
 
+        Core::Log("Cache: Writing %u volumes, %u bytes to %s", static_cast<unsigned>(image.Count),
+                  static_cast<unsigned>(size), file.CStr());
         writeSize = size;
         flow = ReplaceFlow();
         isWriting = true;

@@ -17,6 +17,23 @@
 
 namespace Ui
 {
+    // A rename that the user queued. The pins below the old folder go when the rename is done, and the focus goes to the
+    // new name when the open folder is read again.
+    struct RenameWatch
+    {
+        enum class Stage : u8
+        {
+            NONE,
+            QUEUED,
+            FOCUS,
+        };
+
+        Stage Phase = Stage::NONE;
+        Storage::Path Folder;
+        Core::FixedString<128> OldName;
+        Core::FixedString<128> NewName;
+    };
+
     struct FilesState
     {
         // The open folder. The empty string means that no device is open yet.
@@ -41,6 +58,8 @@ namespace Ui
 
         // True if the user asked for the options of the focused row. `TakeFilesMenuRequest` clears it.
         bool IsMenuRequested = false;
+
+        RenameWatch Rename;
 
         // The viewer of one file. While it is open, it takes the main area and the input of Files.
         HexViewState Hex;
@@ -71,6 +90,9 @@ namespace Ui
     // time for each frame.
     void SyncFiles(FilesState& state);
 
+    // Starts to watch the rename of `oldName` to `newName` in `folder`. Call it after the operation is queued.
+    void WatchRename(FilesState& state, std::string_view folder, std::string_view oldName, std::string_view newName);
+
     // True if the open folder has listed rows, and the focus is on one of them.
     [[nodiscard]] bool HasFocusedFileRow(const FilesState& state);
 
@@ -78,7 +100,7 @@ namespace Ui
     [[nodiscard]] bool TakeFilesMenuRequest(FilesState& state);
 
     // Call it one time for each frame, in every section. Reads the open folder again after a file operation ended and
-    // clears the marks.
+    // clears the marks. After a rename that is done, it removes the pins below the old folder.
     void RefreshFilesAfterOperation(FilesState& state);
 
     // Sets `launch` to the path of a program if the user starts it. Sets `options` to the focused item if the user asks

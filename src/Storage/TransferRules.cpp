@@ -141,7 +141,6 @@ namespace Storage
             case Verdict::TOO_WIDE: return "a memory card folder has too many sub-folders";
             case Verdict::NAME_EMPTY: return "the name is empty";
             case Verdict::NAME_INVALID: return "the name has a character that the device does not keep";
-            case Verdict::NOT_A_FILE: return "the item is not a file";
         }
 
         return "unknown";
@@ -160,7 +159,6 @@ namespace Storage
             case Verdict::TOO_WIDE: return "Too many folders";
             case Verdict::NAME_EMPTY: return "Name empty";
             case Verdict::NAME_INVALID: return "Name not valid";
-            case Verdict::NOT_A_FILE: return "Not a file";
         }
 
         return "";

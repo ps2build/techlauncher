@@ -321,7 +321,7 @@ namespace Ui
         {
             if (!state.Entry.IsOpen) return input;
 
-            AnswerFilesEntry(UpdateEntry(state.Entry, input), state.Entry);
+            AnswerFilesEntry(UpdateEntry(state.Entry, input), state.Entry, state.Files);
             return Platform::PadState{};
         }
 

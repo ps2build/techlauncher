@@ -59,7 +59,11 @@ namespace Ui
             return nullptr;
         }
 
-        // Rename works on one file.
+        bool IsSingleEntry(const Storage::ItemList& items)
+        {
+            return items.Count == 1 && FindListed(items.Names[0].View()) != nullptr;
+        }
+
         bool IsSingleFile(const Storage::ItemList& items)
         {
             if (items.Count != 1) return false;
@@ -114,7 +118,7 @@ namespace Ui
             if (hasTargets) rows[count++] = COPY_ROW;
             if (hasTargets) rows[count++] = MOVE_ROW;
             if (CanPaste(state.Folder.View())) rows[count++] = PASTE_ROW;
-            if (canQueue && IsSingleFile(menuTargets)) rows[count++] = RENAME_ROW;
+            if (canQueue && IsSingleEntry(menuTargets)) rows[count++] = RENAME_ROW;
             if (canQueue && hasTargets) rows[count++] = DELETE_ROW;
             if (canQueue) rows[count++] = NEW_FOLDER_ROW;
             if (IsSingleFile(menuTargets)) rows[count++] = HEX_ROW;
@@ -311,7 +315,7 @@ namespace Ui
         }
     }
 
-    void AnswerFilesEntry(const EntryResult result, const TextEntry& entry)
+    void AnswerFilesEntry(const EntryResult result, const TextEntry& entry, FilesState& state)
     {
         if (result != EntryResult::ACCEPTED) return;
 
@@ -323,5 +327,6 @@ namespace Ui
                                   : Storage::SubmitMakeFolder(folder, entry.Text.View());
 
         if (!isQueued) Core::Log("Files: The operation queue is full");
+        if (isQueued && naming == Naming::RENAME) WatchRename(state, folder, menuTargets.Names[0].View(), entry.Text.View());
     }
 }

@@ -16,8 +16,8 @@ namespace Storage
         MOVE,
         REMOVE,
 
-        // Gives one file a new name in its folder. No device here can rename, thus it copies the file to the new name
-        // and then removes the old file.
+        // Gives one file or folder a new name in its folder. No device here can rename, thus it copies the item to the
+        // new name and then removes the old item. The device needs room for the copy.
         RENAME,
 
         // Makes one new folder.
@@ -65,7 +65,7 @@ namespace Storage
     bool SubmitOperation(OperationKind kind, const ItemList& items, std::string_view destination,
                          bool replaceExisting = false);
 
-    // Queue a `RENAME` of the file `name` in `folder`, or a `MAKE_FOLDER` of `name` in `folder`. The name rules of
+    // Queue a `RENAME` of the file or folder `name` in `folder`, or a `MAKE_FOLDER` of `name` in `folder`. The name rules of
     // TransferRules.h apply, and a name that exists is skipped and logged. Return false if the queue is full.
     bool SubmitRename(std::string_view folder, std::string_view name, std::string_view newName);
     bool SubmitMakeFolder(std::string_view folder, std::string_view name);
@@ -76,6 +76,9 @@ namespace Storage
 
     // Returns true one time after each operation that ended, also an operation that stopped on an error.
     [[nodiscard]] bool TakeFinishedOperation();
+
+    // The kind of the operation that `ResultOfLastOperation` tells about.
+    [[nodiscard]] OperationKind KindOfLastOperation();
 
     // The short text for the result line: why the last operation failed, or how many items it skipped. It is empty if
     // the operation did neither.

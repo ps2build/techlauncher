@@ -78,10 +78,10 @@ ps2link. ps2rig has no remote power control.
 
 Workflow for one console check:
 
-1. Agree with techwritescode that he is at the console and which cable is connected.
+1. Agree with techwritescode that they are at the console and which cable is connected.
 2. `ps2rig status`, then one `ps2rig run`.
 3. Ask techwritescode what the screen shows; the screen is the result when the link drops.
-4. Ask him to power-cycle into ps2link before the next run. Do not queue a second run.
+4. Ask them to power-cycle into ps2link before the next run. Do not queue a second run.
 
 ## Boot arguments for diagnostics
 

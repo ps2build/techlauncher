@@ -4,7 +4,7 @@ techlauncher is a PS2 launcher and file manager (C++20, LLVM toolchain, built wi
 
 ## Start here
 
-1. Read `conventions.md` first: how techwritescode wants work done, what needs his approval, and the code and writing rules. Then read `code-style.md` and apply it to every change.
+1. Read `conventions.md` first: how techwritescode wants work done, what needs their approval, and the code and writing rules. Then read `code-style.md` and apply it to every change.
 2. Read `status.md` for what is on `main`, which branches are in flight and which findings are open.
 3. Read the Decisions and Open questions tables at the top of `plan.md`; a decision there overrides the plan text, and techwritescode's own decisions also override the boards.
 4. The boards in `design/` are the UI spec. Build what they show; where something cannot be built, leave it out and report it.

@@ -1,6 +1,6 @@
 # Code style
 
-The owner's code style guide, copied from his style rules so that it is available without other tools. Only section 5 is changed: it points to the C++ and C sections below. techwritescode asked for it to be applied at every step of the launcher work (PS2-264 c589). Check every change against the checklist in section 9.
+The owner's code style guide, copied from their style rules so that it is available without other tools. Only section 5 is changed: it points to the C++ and C sections below. techwritescode asked for it to be applied at every step of the launcher work (PS2-264 c589). Check every change against the checklist in section 9.
 
 How the guide maps to this repository:
 

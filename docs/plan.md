@@ -31,7 +31,7 @@ When a decision here and the plan text disagree, the decision wins. When a decis
 
 ## Decisions
 
-Dates are when techwritescode said it. "Agent" in the source column means the choice was made during implementation and accepted by techwritescode through a merge or a later instruction, not stated by him directly.
+Dates are when techwritescode said it. "Agent" in the source column means the choice was made during implementation and accepted by techwritescode through a merge or a later instruction, not stated by them directly.
 
 ### Scope and process
 

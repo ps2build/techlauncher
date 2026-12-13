@@ -22,12 +22,12 @@ Use these rules with any tool or agent. `cNNN` is comment NNN on Windshift ticke
 |---|---|---|
 | Push `main` of ps2build/techlauncher | Allowed after each merge whose branch passed an independent verification. Standing approval from 2026-12-13. Does not cover force pushes. | c720, c721 |
 | Push anything else | In-progress branches stay local. Any other push, other repos, making the repo public: ask first. | c720, c721 |
-| Merge into `main` | Only after the branch passed an independent check (a second agent or person reads the diff and re-runs the tests and emulator checks). Changes the owner asked to see first (for example the vignette) also need his look on the console. | c721, c727, c729 |
+| Merge into `main` | Only after the branch passed an independent check (a second agent or person reads the diff and re-runs the tests and emulator checks). Changes the owner asked to see first (for example the vignette) also need their look on the console. | c721, c727, c729 |
 | PR descriptions, issue text, release notes | Never write them unless the owner asks. The owner writes public text. | Owner rule |
 | BIOS | Never distribute a PS2 BIOS. Do not put a BIOS, BIOS dump, card image or the owner's icons into the repo. | Owner rule, c733 |
 | Downloads | Ask before any download (name the file, source and size). Example: IBM Plex Sans and Pillow were downloaded with approval. | Owner rule, c590 |
 | Third-party code | A third-party driver or library needs licence review and the owner's approval before it comes in. | c657 |
-| Writes to the owner's devices | Emulator runs use only the isolated emulator instances and their own card files. Console runs need the owner present (he reads the screen and power-cycles). | c664, c681 |
+| Writes to the owner's devices | Emulator runs use only the isolated emulator instances and their own card files. Console runs need the owner present (they read the screen and power-cycle). | c664, c681 |
 
 ## Read-only dependencies
 

@@ -71,7 +71,7 @@ root. `run_instance_gameargs.ps1` has the farm root written in it
 | Back up and restore | Before a run that changes settings or cards, copy `inis\PCSX2.ini`, `memcards\card1.ps2` and `memcards\card2.ps2` aside; restore them afterwards and compare (`cmp`) to prove the restore |
 | Stop only your own process | Stop the emulator by the process id you started (`Stop-Process -Id`). Never stop all `pcsx2-qt.exe` processes: other agents and the owner run their own |
 | Never capture the desktop | Capture only the emulator window (`PrintWindow` on its handle, as the script does) or use native frame dumps. A desktop capture shows the owner's screen |
-| Never touch the owner's PCSX2 | The installed PCSX2 in Documents and its cards are the owner's; earlier runs wrote test folders to one of his cards (comment 664) |
+| Never touch the owner's PCSX2 | The installed PCSX2 in Documents and its cards are the owner's; earlier runs wrote test folders to one of their cards (comment 664) |
 | No BIOS, binaries or card images in git | They stay in the farm |
 
 ## Running a check

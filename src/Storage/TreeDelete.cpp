@@ -63,21 +63,11 @@ namespace Storage
             return !name.IsCut();
         }
 
-        // The fileio service of the IOP falls through from remove to mkdir, thus a removed file on "host:" comes back as
-        // an empty folder.
-        bool RemoveStrayFolder(const Path& path)
-        {
-            struct stat details = {};
-            if (stat(path.CStr(), &details) != 0 || !S_ISDIR(details.st_mode)) return true;
-
-            return rmdir(path.CStr()) == 0;
-        }
-
         TreeResult RemoveFile(const Path& path, const u64 size, Transfer& transfer)
         {
             ReportTransfer(transfer, path);
 
-            if (unlink(path.CStr()) != 0 || (IsHostProgram(path.View()) && !RemoveStrayFolder(path)))
+            if (!RemoveFileEntry(path.CStr()))
             {
                 Core::Log("Storage: Failed to remove %s", path.CStr());
                 return TreeResult::FAILED;

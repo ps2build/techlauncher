@@ -49,4 +49,8 @@ namespace Storage
     void ReportTransfer(const Transfer& transfer, const Path& file);
 
     [[nodiscard]] bool IsStopRequested(const Transfer& transfer);
+
+    // Removes one file. The fileio service of the IOP falls through from remove to mkdir on every device, thus the
+    // removal can leave an empty folder with the name of the file. The function removes that folder.
+    [[nodiscard]] bool RemoveFileEntry(const char* path);
 }

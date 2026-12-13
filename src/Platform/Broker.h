@@ -31,7 +31,8 @@ namespace Platform
 
     // One broker serves one RPC server on the IOP. A SIF client allows one call at a time, thus the broker thread makes
     // the calls in turn. The call is asynchronous: the broker thread sleeps until the IOP answers or the time ends.
-    // A server that does not answer in time is quarantined, and every later call returns `UNAVAILABLE`.
+    // A server that does not answer in time is quarantined, and every later call returns `UNAVAILABLE`. The quarantine
+    // ends when the late reply arrives.
     class Broker
     {
     public:
@@ -66,7 +67,9 @@ namespace Platform
         CallResult _result = CallResult::UNAVAILABLE;
 
         // The interrupt handlers write these flags. The broker thread reads them after the wake.
-        volatile bool _isTimedOut = false;
+        volatile bool _isEnded = false;
+        volatile u32 _chunksLeft = 0;
+        volatile i32 _alarm = -1;
         volatile bool _isQuarantined = false;
         volatile bool _isBound = false;
     };

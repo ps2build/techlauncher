@@ -2,7 +2,9 @@
 
 #include "Core/Log.h"
 
+#include <dirent.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace Storage
 {
@@ -27,5 +29,17 @@ namespace Storage
     bool IsStopRequested(const Transfer& transfer)
     {
         return transfer.ShouldStop != nullptr && transfer.ShouldStop();
+    }
+
+    bool RemoveFileEntry(const char* const path)
+    {
+        if (unlink(path) != 0) return false;
+
+        // The status call of the memory card driver reports a folder for a path that does not exist.
+        DIR* const folder = opendir(path);
+        if (folder == nullptr) return true;
+
+        closedir(folder);
+        return rmdir(path) == 0;
     }
 }

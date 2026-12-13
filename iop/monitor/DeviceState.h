@@ -29,6 +29,32 @@ struct monitor_observation
     uint32_t operation_age_ms;
 };
 
+// Values of `errno.h` and `iox_stat.h` of the IOP. `Monitor.c` checks them with static assertions.
+#define MONITOR_ERROR_NO_ENTRY 2
+#define MONITOR_ERROR_NO_DEVICE_ADDRESS 6
+#define MONITOR_ERROR_NO_DEVICE 19
+#define MONITOR_ERROR_NO_FORMAT 47
+#define MONITOR_MODE_USB_TYPE_MASK 0xF000u
+#define MONITOR_MODE_USB_DIRECTORY 0x1000u
+#define MONITOR_MODE_CARD_TYPE_MASK 0x0038u
+#define MONITOR_MODE_CARD_DIRECTORY 0x0020u
+
+// The result of a probe that takes no file handle. `MONITOR_PROBE_UNKNOWN` is not an observation of the media.
+enum monitor_probe
+{
+    MONITOR_PROBE_PRESENT = 0,
+    MONITOR_PROBE_MISSING,
+    MONITOR_PROBE_UNKNOWN
+};
+
+// Sorts the status of a `getstat` call on the root of a memory card. A status of 0 or "no entry" means that a card
+// that works answered. Only the codes of a missing or unformatted card mean that the media is not there. Any other
+// code, for example "no free handle", does not tell anything about the card.
+int monitor_classify_card_status(int status);
+
+// The mode of a card entry and the mode of a mass storage entry have different layouts.
+int monitor_is_directory_mode(int is_usb, unsigned int mode);
+
 void monitor_machine_init(struct monitor_machine* machine);
 
 // Moves a machine that has not probed yet, or that is absent, to the probing state. Returns 1 if the state changed.

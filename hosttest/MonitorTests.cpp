@@ -270,6 +270,33 @@ namespace
         Storage::BatchReader longName(batch);
         CHECK(!longName.Next(item));
     }
+
+    void TestCardStatus()
+    {
+        CHECK(monitor_classify_card_status(0) == MONITOR_PROBE_PRESENT);
+        CHECK(monitor_classify_card_status(-MONITOR_ERROR_NO_ENTRY) == MONITOR_PROBE_PRESENT);
+        CHECK(monitor_classify_card_status(-MONITOR_ERROR_NO_DEVICE_ADDRESS) == MONITOR_PROBE_MISSING);
+        CHECK(monitor_classify_card_status(-MONITOR_ERROR_NO_DEVICE) == MONITOR_PROBE_MISSING);
+        CHECK(monitor_classify_card_status(-MONITOR_ERROR_NO_FORMAT) == MONITOR_PROBE_MISSING);
+
+        // -24 is "no free handle". It says nothing about the card.
+        CHECK(monitor_classify_card_status(-24) == MONITOR_PROBE_UNKNOWN);
+        CHECK(monitor_classify_card_status(-5) == MONITOR_PROBE_UNKNOWN);
+    }
+
+    void TestDirectoryMode()
+    {
+        CHECK(monitor_is_directory_mode(1, 0x1000));
+        CHECK(monitor_is_directory_mode(1, 0x1000 | 0x01FF));
+        CHECK(!monitor_is_directory_mode(1, 0x2000 | 0x01FF));
+        CHECK(!monitor_is_directory_mode(1, 0x0020));
+
+        CHECK(monitor_is_directory_mode(0, 0x0020 | 0x0007));
+        CHECK(!monitor_is_directory_mode(0, 0x0010 | 0x0007));
+
+        // The attribute 0x1000 of a card entry is the PS1 flag, not a folder.
+        CHECK(!monitor_is_directory_mode(0, 0x1000 | 0x0010));
+    }
 }
 
 int main()
@@ -282,6 +309,8 @@ int main()
     TestBatch();
     TestBatchFull();
     TestBatchDamaged();
+    TestCardStatus();
+    TestDirectoryMode();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

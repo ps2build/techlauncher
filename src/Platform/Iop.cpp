@@ -84,6 +84,9 @@ namespace Platform
         // The IOP rejects SifExecModuleBuffer until this patch is applied.
         if (sbv_patch_enable_lmb() != 0) Core::Log("Iop: Failed to enable module loads from memory");
 
+        // The remove call of the file service on the IOP also makes a folder with the name of the file.
+        if (sbv_patch_fileio() != 0) Core::Log("Iop: Failed to patch the file service");
+
         // The ELF loader library needs this patch before it loads a program.
         if (sbv_patch_disable_prefix_check() != 0) Core::Log("Iop: Failed to disable the module prefix check");
     }

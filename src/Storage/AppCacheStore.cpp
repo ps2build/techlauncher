@@ -6,13 +6,13 @@
 #include "Storage/Path.h"
 #include "Storage/ReplaceFlow.h"
 #include "Storage/TextFile.h"
+#include "Storage/TreeSupport.h"
 
 #include <cstdio>
 #include <cstring>
 #include <memory>
 #include <new>
 
-#include <unistd.h>
 
 namespace Storage
 {
@@ -107,7 +107,7 @@ namespace Storage
 
         bool RemoveFile(const char* const path)
         {
-            return unlink(path) == 0 || !FileExists(path);
+            return RemoveFileEntry(path) || !FileExists(path);
         }
 
         enum class FileRead : u8

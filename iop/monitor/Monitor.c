@@ -4,7 +4,17 @@
 #include "DeviceState.h"
 #include "Protocol.h"
 
+#include <errno.h>
 #include <string.h>
+
+_Static_assert(MONITOR_ERROR_NO_ENTRY == ENOENT, "ENOENT");
+_Static_assert(MONITOR_ERROR_NO_DEVICE_ADDRESS == ENXIO, "ENXIO");
+_Static_assert(MONITOR_ERROR_NO_DEVICE == ENODEV, "ENODEV");
+_Static_assert(MONITOR_ERROR_NO_FORMAT == EFORMAT, "EFORMAT");
+_Static_assert(MONITOR_MODE_USB_TYPE_MASK == FIO_S_IFMT, "FIO_S_IFMT");
+_Static_assert(MONITOR_MODE_USB_DIRECTORY == FIO_S_IFDIR, "FIO_S_IFDIR");
+_Static_assert(MONITOR_MODE_CARD_TYPE_MASK == FIO_SO_IFMT, "FIO_SO_IFMT");
+_Static_assert(MONITOR_MODE_CARD_DIRECTORY == FIO_SO_IFDIR, "FIO_SO_IFDIR");
 
 IRX_ID("launcher_monitor", 1, 1);
 
@@ -24,6 +34,22 @@ struct device
     uint32_t latency_ms;
 };
 
+// The card driver fills an `io_dirent_t`. The mass storage driver fills an `iox_dirent_t`, which is larger and has the
+// name at another offset. The ROM ioman passes the buffer to the driver as is.
+union raw_entry
+{
+    io_dirent_t card;
+    iox_dirent_t usb;
+};
+
+struct listed_entry
+{
+    char name[256];
+    uint32_t size;
+    uint32_t mode;
+    uint8_t mtime[8];
+};
+
 struct list_cursor
 {
     int fd;
@@ -31,19 +57,23 @@ struct list_cursor
     uint32_t position;
     int has_pending;
     char path[MONITOR_PATH_BYTES];
-    io_dirent_t pending;
+    struct listed_entry pending;
 };
+
+#define NO_DEVICE 0xFFFFFFFFu
 
 struct server
 {
     uint32_t id;
+    int is_usb;
     SifRpcDataQueue_t queue;
     SifRpcServerData_t data;
     struct monitor_request request __attribute__((aligned(64)));
     struct monitor_batch batch __attribute__((aligned(64)));
     struct list_cursor cursor;
+    union raw_entry raw __attribute__((aligned(64)));
     volatile uint32_t operation_start;
-    volatile int operation_active;
+    volatile uint32_t operation_device;
 };
 
 static struct device devices[MONITOR_DEVICE_COUNT] = {
@@ -52,8 +82,8 @@ static struct device devices[MONITOR_DEVICE_COUNT] = {
     {{0}, "mass:/", MONITOR_FREE_UNKNOWN, 0},
 };
 
-static struct server card_server = {.id = MONITOR_SERVER_CARDS};
-static struct server usb_server = {.id = MONITOR_SERVER_USB};
+static struct server card_server = {.id = MONITOR_SERVER_CARDS, .operation_device = NO_DEVICE};
+static struct server usb_server = {.id = MONITOR_SERVER_USB, .is_usb = 1, .operation_device = NO_DEVICE};
 
 static struct monitor_table table_image __attribute__((aligned(64)));
 static volatile uint32_t table_destination = 0;
@@ -74,20 +104,20 @@ static uint32_t elapsed_ms(const uint32_t start)
     return (now_ticks() - start) / TICKS_PER_MILLISECOND;
 }
 
-static void operation_begin(struct server* const server)
+static void operation_begin(struct server* const server, const uint32_t device)
 {
     server->operation_start = now_ticks();
-    server->operation_active = 1;
+    server->operation_device = device;
 }
 
 static void operation_end(struct server* const server)
 {
-    server->operation_active = 0;
+    server->operation_device = NO_DEVICE;
 }
 
 static uint32_t operation_age_ms(const struct server* const server)
 {
-    return server->operation_active ? elapsed_ms(server->operation_start) : 0;
+    return elapsed_ms(server->operation_start);
 }
 
 // region Table
@@ -102,7 +132,11 @@ static void send_table(void)
     transfer.size = sizeof table_image;
     transfer.attr = 0;
 
+    int old_state = 0;
+    CpuSuspendIntr(&old_state);
     const int id = sceSifSetDma(&transfer, 1);
+    CpuResumeIntr(old_state);
+
     if (id == 0) return;
 
     for (uint32_t waits = 0; waits < 200 && sceSifDmaStat(id) >= 0; waits++) DelayThread(100);
@@ -145,21 +179,22 @@ static void bind_table(const uint32_t destination)
 
 // region Probing
 
-static int is_directory_mode(const unsigned int mode)
+static uint8_t probe_root(const char* const root)
 {
-    return (mode & FIO_S_IFDIR) != 0 || (mode & FIO_SO_IFMT) == FIO_SO_IFDIR;
-}
-
-static uint8_t probe_root(struct server* const server, const char* const root)
-{
-    operation_begin(server);
     const int fd = dopen(root, 0);
-    operation_end(server);
-
     if (fd < 0) return 0;
 
     dclose(fd);
     return 1;
+}
+
+// A status request takes no file handle of the card driver. The driver has 3 handles for both cards, and file
+// operations of the EE can hold all of them.
+static int probe_card(const char* const root)
+{
+    io_stat_t details __attribute__((aligned(64)));
+
+    return monitor_classify_card_status(getstat(root, &details));
 }
 
 static void apply_observation(const uint32_t index, const uint8_t media, const uint32_t age)
@@ -179,6 +214,24 @@ static void begin_probe(const uint32_t index)
     if (monitor_machine_begin_probe(&devices[index].machine)) publish_device(index);
 }
 
+static void poll_card(const uint32_t port, const uint32_t busy_device, const uint32_t age)
+{
+    if (busy_device == port)
+    {
+        apply_observation(port, MONITOR_MEDIA_OPENABLE, age);
+        return;
+    }
+
+    if (busy_device != NO_DEVICE) return;
+
+    begin_probe(port);
+
+    const int probe = probe_card(devices[port].root);
+    if (probe == MONITOR_PROBE_UNKNOWN) return;
+
+    apply_observation(port, probe == MONITOR_PROBE_PRESENT ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_NONE, 0);
+}
+
 static void card_poll_thread(void* const argument)
 {
     (void)argument;
@@ -187,21 +240,11 @@ static void card_poll_thread(void* const argument)
     {
         for (uint32_t port = 0; port < 2; port++)
         {
-            const uint32_t age = operation_age_ms(&card_server);
-            const int is_busy = age != 0;
+            const uint32_t busy_device = card_server.operation_device;
+            const uint32_t age = busy_device == NO_DEVICE ? 0 : operation_age_ms(&card_server);
             const int is_due = tick % CARD_POLL_TICKS == 0;
 
-            if (is_busy)
-            {
-                apply_observation(port, MONITOR_MEDIA_OPENABLE, age);
-                continue;
-            }
-
-            if (!is_due) continue;
-
-            begin_probe(port);
-            const uint8_t media = probe_root(&card_server, devices[port].root) ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_NONE;
-            apply_observation(port, media, 0);
+            if (busy_device == port || (is_due && busy_device == NO_DEVICE)) poll_card(port, busy_device, age);
         }
 
         DelayThread(POLL_MICROSECONDS);
@@ -215,7 +258,7 @@ static void usb_callback(const int event)
 
 static uint8_t usb_media(void)
 {
-    if (probe_root(&usb_server, devices[MONITOR_DEVICE_USB].root)) return MONITOR_MEDIA_OPENABLE;
+    if (probe_root(devices[MONITOR_DEVICE_USB].root)) return MONITOR_MEDIA_OPENABLE;
 
     return usb_connected ? MONITOR_MEDIA_DETECTED : MONITOR_MEDIA_NONE;
 }
@@ -226,11 +269,12 @@ static void usb_poll_thread(void* const argument)
 
     for (uint32_t tick = 0;; tick++)
     {
-        const uint32_t age = operation_age_ms(&usb_server);
+        const int is_busy = usb_server.operation_device != NO_DEVICE;
+        const uint32_t age = is_busy ? operation_age_ms(&usb_server) : 0;
         const int is_connecting = devices[MONITOR_DEVICE_USB].machine.state == MONITOR_STATE_MOUNTING;
         const int is_due = tick % USB_PROBE_TICKS == 0 || is_connecting || usb_connected != 0;
 
-        if (age != 0)
+        if (is_busy)
         {
             apply_observation(MONITOR_DEVICE_USB, MONITOR_MEDIA_OPENABLE, age);
         }
@@ -248,21 +292,35 @@ static void usb_poll_thread(void* const argument)
 
 // region Listing
 
-static void unpack_date(const io_dirent_t* const item, struct monitor_entry_fields* const fields)
+static const char* name_of(const union raw_entry* const raw, const int is_usb)
 {
-    const unsigned char* const mtime = item->stat.mtime;
-
-    fields->day = mtime[4];
-    fields->month = mtime[5];
-    fields->year = (uint16_t)(mtime[6] | (mtime[7] << 8));
+    return is_usb ? raw->usb.name : raw->card.name;
 }
 
-static void fill_fields(const io_dirent_t* const item, struct monitor_entry_fields* const fields)
+// The mtime layout of both stat structures is the same: byte 4 is the day, byte 5 is the month, bytes 6 and 7 are the
+// year.
+static void decode_entry(const struct server* const server, struct listed_entry* const entry)
 {
-    fields->name = item->name;
-    fields->size = item->stat.size;
-    fields->is_directory = is_directory_mode(item->stat.mode) ? 1 : 0;
-    unpack_date(item, fields);
+    const union raw_entry* const raw = &server->raw;
+    const io_stat_t* const card = &raw->card.stat;
+    const iox_stat_t* const usb = &raw->usb.stat;
+
+    strncpy(entry->name, name_of(raw, server->is_usb), sizeof entry->name - 1);
+    entry->name[sizeof entry->name - 1] = 0;
+    entry->size = server->is_usb ? usb->size : card->size;
+    entry->mode = server->is_usb ? usb->mode : card->mode;
+    memcpy(entry->mtime, server->is_usb ? usb->mtime : card->mtime, sizeof entry->mtime);
+}
+
+static void fill_fields(const struct server* const server, const struct listed_entry* const entry,
+                        struct monitor_entry_fields* const fields)
+{
+    fields->name = entry->name;
+    fields->size = entry->size;
+    fields->is_directory = monitor_is_directory_mode(server->is_usb, entry->mode) ? 1 : 0;
+    fields->day = entry->mtime[4];
+    fields->month = entry->mtime[5];
+    fields->year = (uint16_t)(entry->mtime[6] | (entry->mtime[7] << 8));
 }
 
 static int is_navigation_name(const char* const name)
@@ -285,7 +343,7 @@ static int cursor_matches(const struct list_cursor* const cursor, const struct m
 }
 
 // Returns 1 if the next listed entry is in `item`. Returns 0 at the end of the folder.
-static int read_next(struct server* const server, struct list_cursor* const cursor, io_dirent_t* const item)
+static int read_next(struct server* const server, struct list_cursor* const cursor, struct listed_entry* const item)
 {
     if (cursor->has_pending)
     {
@@ -296,11 +354,13 @@ static int read_next(struct server* const server, struct list_cursor* const curs
 
     for (;;)
     {
-        operation_begin(server);
-        const int result = dread(cursor->fd, item);
+        operation_begin(server, server->request.device);
+        const int result = dread(cursor->fd, &server->raw.card);
         operation_end(server);
 
         if (result <= 0) return 0;
+
+        decode_entry(server, item);
         if (!is_navigation_name(item->name)) return 1;
     }
 }
@@ -310,7 +370,7 @@ static int open_cursor(struct server* const server, struct list_cursor* const cu
 {
     close_cursor(cursor);
 
-    operation_begin(server);
+    operation_begin(server, request->device);
     cursor->fd = dopen(request->path, 0);
     operation_end(server);
     if (cursor->fd < 0) return 0;
@@ -320,7 +380,7 @@ static int open_cursor(struct server* const server, struct list_cursor* const cu
     strncpy(cursor->path, request->path, MONITOR_PATH_BYTES - 1);
     cursor->path[MONITOR_PATH_BYTES - 1] = 0;
 
-    static io_dirent_t skipped;
+    struct listed_entry skipped;
     while (cursor->position < request->cursor)
     {
         if (!read_next(server, cursor, &skipped)) break;
@@ -334,7 +394,7 @@ static int open_cursor(struct server* const server, struct list_cursor* const cu
 static void fill_batch(struct server* const server, struct list_cursor* const cursor)
 {
     struct monitor_batch* const batch = &server->batch;
-    static io_dirent_t item;
+    struct listed_entry item;
 
     while (batch->count < BATCH_ENTRY_LIMIT)
     {
@@ -345,7 +405,7 @@ static void fill_batch(struct server* const server, struct list_cursor* const cu
         }
 
         struct monitor_entry_fields fields;
-        fill_fields(&item, &fields);
+        fill_fields(server, &item, &fields);
 
         if (!monitor_batch_add(batch, &fields))
         {

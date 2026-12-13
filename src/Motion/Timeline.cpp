@@ -20,6 +20,7 @@ namespace Motion
         timeline.Start = Now();
         timeline.Fields = static_cast<u32>(std::round(FieldsIn(seconds)));
         timeline.IsBegun = true;
+        timeline.IsWall = false;
 
         NoteMoving();
     }

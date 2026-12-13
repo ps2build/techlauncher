@@ -335,6 +335,18 @@ namespace
         CHECK(IsNear(Motion::SecondsOf(clamped), 4.0f / 59.94f));
     }
 
+    void TestBeginClearsWall()
+    {
+        Motion::Timeline timeline;
+        Motion::RestartWall(timeline);
+        Motion::Begin(timeline, 1.0f);
+
+        Motion::Tick(40);
+
+        CHECK(!timeline.IsWall);
+        CHECK(IsNear(Motion::SecondsOf(timeline), 4.0f / 59.94f));
+    }
+
     void TestEnvelopeNotesOnlyInAndOut()
     {
         const Motion::Move in = {0.15f, Motion::EASE_OUT, 0.15f};
@@ -386,6 +398,7 @@ int main()
     TestClockClamp();
     TestWallStopwatchCountsStall();
     TestEnvelopeNotesOnlyInAndOut();
+    TestBeginClearsWall();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

@@ -17,7 +17,7 @@ namespace Ui
         constexpr Hint HINTS[] = {
             {"X", "Type"},
             {"S", "Delete"},
-            {"T", "Shift"},
+            {"T", "Space"},
             {"O", "Cancel"},
         };
 
@@ -285,16 +285,18 @@ namespace Ui
             return EntryResult::CANCELLED;
         }
 
-        if (pad.WasPressed(Platform::Button::START) && ComplaintOf(entry) == nullptr)
+        if ((pad.WasPressed(Platform::Button::START) || pad.WasPressed(Platform::Button::R2)) && ComplaintOf(entry) == nullptr)
         {
             entry.IsOpen = false;
             return EntryResult::ACCEPTED;
         }
 
-        if (pad.WasPressed(Platform::Button::TRIANGLE)) ToggleShift(entry);
+        if (pad.DidRepeat(Platform::Button::TRIANGLE)) (void)entry.Text.Insert(" ", entry.Accepts);
         if (pad.DidRepeat(Platform::Button::SQUARE)) entry.Text.Backspace();
         if (pad.DidRepeat(Platform::Button::L1)) entry.Text.MoveCursor(-1);
         if (pad.DidRepeat(Platform::Button::R1)) entry.Text.MoveCursor(1);
+        if (pad.WasPressed(Platform::Button::L2)) ToggleShift(entry);
+        if (pad.WasPressed(Platform::Button::L3)) ToggleSymbols(entry);
 
         MoveFocus(entry, pad);
 

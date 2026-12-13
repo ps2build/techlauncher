@@ -16,7 +16,7 @@ namespace Ui
     {
         NONE,
 
-        // The user chose Done or pressed Start, and `Check` had no complaint. The text is in `TextEntry::Text`.
+        // The user chose Done or pressed Start or R2, and `Check` had no complaint. The text is in `TextEntry::Text`.
         ACCEPTED,
 
         // The user pressed Circle.

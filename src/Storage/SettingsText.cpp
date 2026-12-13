@@ -10,6 +10,7 @@ namespace Storage
         constexpr std::string_view COLOUR_NAMES[] = {"steel", "ice", "gunmetal", "cobalt"};
         constexpr std::string_view MOTION_NAMES[] = {"full", "reduced"};
         constexpr std::string_view CONFIRM_NAMES[] = {"region", "swapped"};
+        constexpr std::string_view ICON_ANIMATION_NAMES[] = {"on", "off"};
 
         // The names come from the mode table, thus the order of the values is the order of the modes.
         constexpr std::array<std::string_view, Gs::VIDEO_MODE_COUNT> VideoNames()
@@ -29,6 +30,7 @@ namespace Storage
         static_assert(std::size(COLOUR_NAMES) == static_cast<usize>(ColourSet::COUNT));
         static_assert(std::size(MOTION_NAMES) == static_cast<usize>(MotionMode::COUNT));
         static_assert(std::size(CONFIRM_NAMES) == static_cast<usize>(ConfirmMode::COUNT));
+        static_assert(std::size(ICON_ANIMATION_NAMES) == static_cast<usize>(IconAnimationMode::COUNT));
         static_assert(std::size(VIDEO_NAMES) == static_cast<usize>(Gs::VideoModeId::COUNT));
 
         // The value of a key is the index of its name.
@@ -43,6 +45,7 @@ namespace Storage
             {"motion=", MOTION_NAMES},
             {"confirm=", CONFIRM_NAMES},
             {"video=", VIDEO_NAMES},
+            {"iconanimation=", ICON_ANIMATION_NAMES},
         };
 
         constexpr usize KEY_COUNT = std::size(KEYS);
@@ -52,13 +55,15 @@ namespace Storage
         Values ValuesOf(const Settings& settings)
         {
             return {static_cast<u8>(settings.Colours), static_cast<u8>(settings.Motion),
-                    static_cast<u8>(settings.Confirm), static_cast<u8>(settings.Video)};
+                    static_cast<u8>(settings.Confirm), static_cast<u8>(settings.Video),
+                    static_cast<u8>(settings.IconAnimation)};
         }
 
         Settings SettingsOf(const Values& values)
         {
             return {static_cast<ColourSet>(values[0]), static_cast<MotionMode>(values[1]),
-                    static_cast<ConfirmMode>(values[2]), static_cast<Gs::VideoModeId>(values[3])};
+                    static_cast<ConfirmMode>(values[2]), static_cast<Gs::VideoModeId>(values[3]),
+                    static_cast<IconAnimationMode>(values[4])};
         }
 
         // `Text` is the body and the line end. The end is "\r\n", "\n", "\r" or empty for the last line.

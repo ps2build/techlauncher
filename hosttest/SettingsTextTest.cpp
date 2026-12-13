@@ -90,6 +90,16 @@ namespace
         Check(Build("video=720p\n", video) == "video=480p\n", "video is replaced");
         Check(Build("video=480p\n", Storage::Settings{}) == "video=720p\n", "video goes back");
         Check(Build("", Storage::Settings{}).empty(), "default video adds no line");
+
+        Storage::Settings still;
+        still.IconAnimation = Storage::IconAnimationMode::OFF;
+        Check(Build("", still) == "iconanimation=off\n", "icon animation off is added");
+        Check(Build("iconanimation=off\n", Storage::Settings{}) == "iconanimation=on\n", "icon animation goes back");
+        Check(Build("iconanimation=on\n", still) == "iconanimation=off\n", "icon animation is replaced");
+        Check(Storage::ParseConfigSettings("iconanimation=off\n") == still, "icon animation off is read");
+        Check(Storage::ParseConfigSettings("iconanimation=blink\n") == Storage::Settings{}, "unknown icon animation");
+        Check(Storage::ParseConfigSettings("iconanimation=off\nvideo=480p\n").Video == Gs::VideoModeId::ED_480P,
+              "icon animation and video are separate");
         Check(Build("", Storage::Settings{Storage::ColourSet::STEEL, Storage::MotionMode::FULL,
                                            Storage::ConfirmMode::REGION, Gs::VideoModeId::HD_1080I}) == "video=1080i\n",
               "1080i is added");

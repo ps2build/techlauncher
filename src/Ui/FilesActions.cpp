@@ -108,7 +108,7 @@ namespace Ui
             if (canQueue) rows[count++] = NEW_FOLDER_ROW;
 
             MenuRow pinRow;
-            if (!pin.File.IsEmpty() && FindPinRow(pin, pinRow)) rows[count++] = pinRow;
+            if (state.Marks.Count <= 1 && !pin.File.IsEmpty() && FindPinRow(pin, pinRow)) rows[count++] = pinRow;
 
             return count;
         }

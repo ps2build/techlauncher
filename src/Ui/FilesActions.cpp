@@ -1,6 +1,7 @@
 #include "Ui/FilesActions.h"
 
 #include "Core/Log.h"
+#include "Ui/ConfirmBody.h"
 #include "Ui/ConfirmQuestion.h"
 #include "Storage/Clipboard.h"
 #include "Storage/Directory.h"
@@ -144,6 +145,14 @@ namespace Ui
             }
         }
 
+        std::string_view DeviceLabelOf(const std::string_view folder)
+        {
+            Storage::DeviceId device = {};
+            if (!Storage::FindDevice(folder, device)) return "this device";
+
+            return Storage::Describe(device).Label;
+        }
+
         void AskToReplace(ConfirmDialog& confirm)
         {
             char title[48];
@@ -151,7 +160,8 @@ namespace Ui
                           static_cast<unsigned>(pendingReplace.Count));
 
             question = Question::REPLACE_ITEMS;
-            OpenConfirm(confirm, title, "", "Replace", "Keep");
+            const ConfirmText body = ReplaceBody(pendingReplace, DeviceLabelOf(menuTargets.Folder.View()));
+            OpenConfirm(confirm, title, body.View(), "Replace", "Keep");
         }
 
         void Paste(ConfirmDialog& confirm)
@@ -178,7 +188,8 @@ namespace Ui
             std::snprintf(title, sizeof(title), pendingDelete.Count == 1 ? "Delete %u item?" : "Delete %u items?",
                           static_cast<unsigned>(pendingDelete.Count));
 
-            OpenConfirm(confirm, title, "", "Delete", "Keep");
+            const ConfirmText body = DeleteBody(pendingDelete, DeviceLabelOf(pendingDelete.Folder.View()));
+            OpenConfirm(confirm, title, body.View(), "Delete", "Keep");
         }
 
         const char* LabelOfVerdict(const Storage::Verdict verdict)

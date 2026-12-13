@@ -11,6 +11,7 @@
 #include "Storage/TransferRules.h"
 #include "Platform/Deadline.h"
 #include "Ui/AppsFilter.h"
+#include "Ui/ConfirmBody.h"
 #include "Ui/ConfirmQuestion.h"
 #include "Ui/HexViewText.h"
 #include "Ui/KeyGrid.h"
@@ -818,6 +819,32 @@ namespace
         CHECK(Ui::FocusAfterFilter(before, 4, after) == 2);
         CHECK(Ui::FocusAfterFilter({}, 0, after) == 0);
     }
+    void TestConfirmBody()
+    {
+        Storage::ItemList items;
+        Storage::ResetItems(items, "mass:/APPS");
+
+        Storage::AddItem(items, "icon.sys");
+        CHECK(Ui::DeleteBody(items, "USB drive").View() == "icon.sys will be removed from USB drive. This cannot be undone.");
+
+        Storage::AddItem(items, "list.icn");
+        CHECK(Ui::DeleteBody(items, "Host").View() == "icon.sys and list.icn will be removed from Host. This cannot be undone.");
+
+        Storage::AddItem(items, "copy.icn");
+        CHECK(Ui::DeleteBody(items, "USB drive").View() ==
+              "icon.sys, list.icn and copy.icn will be removed from USB drive. This cannot be undone.");
+
+        Storage::AddItem(items, "a");
+        Storage::AddItem(items, "b");
+        CHECK(Ui::DeleteBody(items, "Host").View() ==
+              "icon.sys, list.icn, copy.icn and 2 more will be removed from Host. This cannot be undone.");
+        CHECK(Ui::ReplaceBody(items, "Host").View() ==
+              "icon.sys, list.icn, copy.icn and 2 more will replace the items with the same names on Host.");
+
+        Storage::ResetItems(items, "mass:/");
+        Storage::AddItem(items, "x");
+        CHECK(Ui::ReplaceBody(items, "Host").View() == "x will replace the item with the same name on Host.");
+    }
 }
 
 int main()
@@ -853,6 +880,7 @@ int main()
     TestDeadline();
     TestTemporaryName();
     TestAppsFilter();
+    TestConfirmBody();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

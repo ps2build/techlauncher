@@ -47,7 +47,9 @@ namespace
         Check(Step({0, -2}, PositionAxis::Y, -1, NARROW) == PicturePosition({0, -2}), "narrow y lower");
         Check(Step({0, -1}, PositionAxis::Y, -1, NARROW) == PicturePosition({0, -2}), "narrow y to the limit");
         Check(Step({20, 0}, PositionAxis::X, 1, NARROW) == PicturePosition({4, 0}), "outside value goes to the limit");
-        Check(Step({20, 0}, PositionAxis::X, -1, NARROW) == PicturePosition({4, 0}), "outside value steps in");
+        Check(Step({20, 0}, PositionAxis::X, -1, NARROW) == PicturePosition({3, 0}), "outside value clamps then steps");
+        Check(Step({-20, 0}, PositionAxis::X, 1, NARROW) == PicturePosition({-2, 0}), "low outside value steps");
+        Check(Step({0, 30}, PositionAxis::Y, -1, NARROW) == PicturePosition({0, 4}), "y outside value steps");
         Check(Step({20, 9}, PositionAxis::X, 1, NARROW).Y == 9, "other axis keeps its outside value");
 
         for (const Gs::VideoMode& mode : Gs::VIDEO_MODES)

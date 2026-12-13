@@ -39,9 +39,6 @@ namespace Storage
         COUNT,
     };
 
-    // The largest step count of the picture position on each axis, in both directions.
-    inline constexpr i32 PICTURE_POSITION_LIMIT = Gs::PICTURE_STEPS_LIMIT;
-
     // The move of the picture on the screen. One step is one output pixel across and one visible line down.
     struct PicturePosition
     {

@@ -317,6 +317,7 @@ namespace Ui
             {
                 if (pad.WasPressed(Platform::Button::LEFT)) ChangeValue(state, confirm, row, -1);
                 if (pad.WasPressed(Platform::Button::RIGHT)) ChangeValue(state, confirm, row, 1);
+
                 if (pad.WasPressed(Platform::Button::TRIANGLE) && row.Kind == ValueKind::POSITION)
                 {
                     ResetPosition(state);
@@ -478,6 +479,7 @@ namespace Ui
         MoveFocusPane(state.RailPane, RailRectOf(state.Group));
         MoveFocusPane(state.RowPane, RowRectOf(state.Row));
         MoveSwatchRing(state);
+
         if (!IsOnPositionRow(state)) ReleasePosition(state);
     }
 

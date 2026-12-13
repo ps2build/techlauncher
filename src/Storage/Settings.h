@@ -2,6 +2,7 @@
 
 #include "Core/Types.h"
 #include "Gs/VideoMode.h"
+#include "Storage/SortMode.h"
 
 namespace Storage
 {
@@ -47,6 +48,7 @@ namespace Storage
         ConfirmMode Confirm = ConfirmMode::REGION;
         Gs::VideoModeId Video = Gs::DEFAULT_VIDEO_MODE;
         IconAnimationMode IconAnimation = IconAnimationMode::ON;
+        SortMode FilesSort = SortMode::NAME;
 
         [[nodiscard]] bool operator==(const Settings&) const = default;
     };

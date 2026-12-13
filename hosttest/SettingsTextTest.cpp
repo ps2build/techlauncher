@@ -109,6 +109,21 @@ namespace
         Check(Storage::ParseConfigSettings("video=480i\n").Video == Gs::VideoModeId::SD_480I, "video 480i");
         Check(Storage::ParseConfigSettings("video=720p\n").Video == Gs::VideoModeId::HD_720P, "video 720p");
         Check(Storage::ParseConfigSettings("video=vga\n").Video == Gs::VideoModeId::HD_720P, "unknown video");
+
+        Storage::Settings sorted;
+        sorted.FilesSort = Storage::SortMode::SIZE;
+        Check(Build("", sorted) == "sort=size\n", "sort size is added");
+        Check(Build("sort=title\nx=1\n", sorted) == "sort=size\nx=1\n", "sort is replaced");
+        Check(Build("sort=size\n", Storage::Settings{}) == "sort=name\n", "sort goes back");
+        Check(Build("", Storage::Settings{}).empty(), "default sort adds no line");
+        Check(Storage::ParseConfigSettings("sort=size\n") == sorted, "sort size is read");
+        Check(Storage::ParseConfigSettings("sort=changed\n").FilesSort == Storage::SortMode::CHANGED, "sort changed");
+        Check(Storage::ParseConfigSettings("sort=title\n").FilesSort == Storage::SortMode::TITLE, "sort title");
+        Check(Storage::ParseConfigSettings("sort=date\n") == Storage::Settings{}, "unknown sort");
+        Check(Storage::ParseConfigSettings("sort=title\nsort=size\n").FilesSort == Storage::SortMode::TITLE,
+              "first sort line counts");
+        Check(Storage::ParseConfigSettings("sort=size\nvideo=480p\n").Video == Gs::VideoModeId::ED_480P,
+              "sort and video are separate");
     }
 
     void PinsAndSettingsTests()

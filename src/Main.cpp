@@ -213,7 +213,7 @@ int main(const int argc, char** const argv)
         if (isDrawn && !isShown)
         {
             isShown = true;
-            if (!options.KeepIop) Storage::StartWorker();
+            if (!options.KeepIop || options.RunsStorage) Storage::StartWorker();
         }
 
         MarkBootProgress(program, isShown);

@@ -16,6 +16,9 @@ namespace Gs
 
         // The IOP reset does not run, and the storage worker does not start. A network loader stays on the IOP.
         bool KeepIop = false;
+
+        // The storage worker starts also when the IOP is kept.
+        bool RunsStorage = false;
     };
 
     [[nodiscard]] BootOptions ParseBootArguments(int argc, const char* const* argv);

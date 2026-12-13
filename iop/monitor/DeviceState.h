@@ -5,7 +5,7 @@
 #define MONITOR_SLOW_MS 2000u
 #define MONITOR_UNRESPONSIVE_MS 8000u
 #define MONITOR_MOUNT_ATTEMPT_LIMIT 5u
-#define MONITOR_REFRESH_WINDOW_MS 1500u
+#define MONITOR_REFRESH_WINDOW_MS 1000u
 
 // The value of `sceMcTypePS2`.
 #define MONITOR_CARD_TYPE_PS2 2
@@ -59,8 +59,30 @@ int monitor_classify_card_status(int status);
 // The mode of a card entry and the mode of a mass storage entry have different layouts.
 int monitor_is_directory_mode(int is_usb, unsigned int mode);
 
-// Returns 1 if a request to read the free space is still valid. The EE does not use the card in this time.
+// Returns 1 if a request to read the free space can still start.
 int monitor_is_refresh_open(uint32_t elapsed_ms);
+
+// The request to read the free space of one card and the answer to it. The RPC thread writes the request fields. The
+// card poll thread reads them and writes the other fields. `token` and `phase` go to the slot of the card.
+struct monitor_size
+{
+    volatile uint32_t request_token;
+    volatile uint32_t request_ms;
+    volatile uint32_t is_pending;
+    uint32_t token;
+    uint8_t phase;
+};
+
+void monitor_size_accept(struct monitor_size* size, uint32_t token, uint32_t now_ms);
+
+// Takes the pending request. Returns 1 if the request is still open. Then `token` is the token of the request and
+// `phase` is `MONITOR_SIZE_IDLE`. Returns 0 if no request is pending or if its window ended. Then `token` and `phase`
+// do not change, and the EE does not wait for the request.
+int monitor_size_take(struct monitor_size* size, uint32_t now_ms);
+
+void monitor_size_start(struct monitor_size* size);
+
+void monitor_size_finish(struct monitor_size* size);
 
 // The free space in KiB. A cluster of a PS2 card is 1 KiB. Returns `MONITOR_FREE_UNKNOWN` if the card is not a PS2 card
 // or if `free_clusters` is an error code.

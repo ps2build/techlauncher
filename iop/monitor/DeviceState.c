@@ -94,3 +94,34 @@ uint32_t monitor_free_after_media(const uint8_t media, const uint32_t free_kib)
 {
     return media == MONITOR_MEDIA_OPENABLE ? free_kib : MONITOR_FREE_UNKNOWN;
 }
+
+void monitor_size_accept(struct monitor_size* const size, const uint32_t token, const uint32_t now_ms)
+{
+    size->request_token = token;
+    size->request_ms = now_ms;
+    size->is_pending = 1;
+}
+
+int monitor_size_take(struct monitor_size* const size, const uint32_t now_ms)
+{
+    if (!size->is_pending) return 0;
+
+    size->is_pending = 0;
+
+    const uint32_t token = size->request_token;
+    if (!monitor_is_refresh_open(now_ms - size->request_ms)) return 0;
+
+    size->token = token;
+    size->phase = MONITOR_SIZE_IDLE;
+    return 1;
+}
+
+void monitor_size_start(struct monitor_size* const size)
+{
+    size->phase = MONITOR_SIZE_STARTED;
+}
+
+void monitor_size_finish(struct monitor_size* const size)
+{
+    size->phase = MONITOR_SIZE_DONE;
+}

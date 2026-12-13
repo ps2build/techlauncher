@@ -30,17 +30,23 @@ enum monitor_state
 
 #define MONITOR_FREE_UNKNOWN 0xFFFFFFFFu
 
+// Values of `size_phase`. `MONITOR_SIZE_STARTED` shows that the IOP reads the free space of the card now.
+// `MONITOR_SIZE_DONE` shows that the IOP does not use the card for the request any more.
+#define MONITOR_SIZE_IDLE 0u
+#define MONITOR_SIZE_STARTED 1u
+#define MONITOR_SIZE_DONE 2u
+
 // One slot is 16 bytes. `free_kib` is the free space of a memory card in KiB. The card poll thread of the IOP sets it
-// after a request of `MONITOR_COMMAND_REFRESH_SIZE`. `size_serial` increases by 1 each time that thread answers such a
-// request, also if it did not read a value.
+// after a request of `MONITOR_COMMAND_REFRESH_SIZE`. `size_token` is the token of the request that `size_phase`
+// describes. The token is 0 until the first request.
 struct monitor_slot
 {
     uint8_t state;
-    uint8_t error;
+    uint8_t size_phase;
     uint16_t generation;
     uint32_t free_kib;
     uint32_t latency_ms;
-    uint32_t size_serial;
+    uint32_t size_token;
 };
 
 // The IOP writes the whole table by one DMA. `sequence_head` and `sequence_tail` have the same value in a table that
@@ -56,9 +62,10 @@ struct monitor_table
 #define MONITOR_PATH_BYTES 256u
 
 // The request is 288 bytes. `table_address` is used by `MONITOR_COMMAND_BIND_TABLE`. `device` of
-// `MONITOR_COMMAND_REFRESH_SIZE` is a memory card. The command returns at once. The EE does not use the card until
-// `size_serial` of the slot changes or `MONITOR_REFRESH_WINDOW_MS` ends. `cursor` is the number of
-// entries that earlier batches of the same listing carried.
+// `MONITOR_COMMAND_REFRESH_SIZE` is a memory card, and `size_token` is a token that is not 0. The command returns at
+// once. The IOP shows the token in the slot with the phase `MONITOR_SIZE_STARTED` before it reads the free space, and
+// with the phase `MONITOR_SIZE_DONE` after it. The IOP does not start a request that is older than
+// `MONITOR_REFRESH_WINDOW_MS`. `cursor` is the number of entries that earlier batches of the same listing carried.
 struct monitor_request
 {
     uint32_t command;
@@ -66,7 +73,8 @@ struct monitor_request
     uint32_t generation;
     uint32_t cursor;
     uint32_t table_address;
-    uint32_t reserved[3];
+    uint32_t size_token;
+    uint32_t reserved[2];
     char path[MONITOR_PATH_BYTES];
 };
 

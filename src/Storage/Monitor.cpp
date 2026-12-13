@@ -12,6 +12,7 @@
 
 
 #include "Storage/MonitorTable.h"
+#include "Storage/SizeWait.h"
 
 #include "Storage/Path.h"
 
@@ -39,8 +40,6 @@ namespace Storage
 
         constexpr u32 BYTES_PER_KIB = 1024;
 
-        // The IOP keeps a request to read the free space valid for 1.5 s. After this time the EE can use the card.
-        constexpr u32 SIZE_WAIT_MILLISECONDS = 2000;
         constexpr u32 SIZE_POLL_MILLISECONDS = 20;
 
 
@@ -93,6 +92,8 @@ namespace Storage
         DeviceState logged[DEVICE_COUNT] = {};
 
         u32 callsSinceSize[DEVICE_COUNT] = {};
+
+        u32 sizeToken = 0;
 
 
 
@@ -230,23 +231,34 @@ namespace Storage
 
 
 
-        bool RequestSize(const DeviceId id)
+        bool RequestSize(const DeviceId id, const u32 token)
         {
             monitor_request request = {};
             request.command = MONITOR_COMMAND_REFRESH_SIZE;
             request.device = static_cast<u32>(id);
+            request.size_token = token;
 
             static monitor_batch reply;
             return CallMonitor(cardBroker, request, reply);
         }
 
         // The IOP reads the free space in its card poll thread. The worker does no card operation until the IOP has
-        // answered or its request has ended.
-        void WaitForSize(const DeviceId id, const u32 serialBefore)
+        // ended the query of this request, or the request is not alive on the IOP.
+        void WaitForSize(const DeviceId id, const u32 token)
         {
-            for (u32 waited = 0; waited < SIZE_WAIT_MILLISECONDS; waited += SIZE_POLL_MILLISECONDS)
+            SizeWait wait;
+            wait.Token = token;
+
+            for (u32 waited = 0;; waited += SIZE_POLL_MILLISECONDS)
             {
-                if (ReadSlot(id).size_serial != serialBefore) return;
+                const SizeWaitResult result = StepSizeWait(wait, ReadSlot(id), waited);
+                if (result == SizeWaitResult::DONE) return;
+
+                if (result != SizeWaitResult::WAITING)
+                {
+                    Core::Log("Storage: %s did not answer the free space request", Describe(id).Label);
+                    return;
+                }
 
                 Platform::SleepMilliseconds(SIZE_POLL_MILLISECONDS);
             }
@@ -271,10 +283,8 @@ namespace Storage
 
             callsSinceSize[index] = 0;
 
-
-
-            const u32 serialBefore = ReadSlot(id).size_serial;
-            if (RequestSize(id)) WaitForSize(id, serialBefore);
+            sizeToken = NextSizeToken(sizeToken);
+            if (RequestSize(id, sizeToken)) WaitForSize(id, sizeToken);
 
         }
 

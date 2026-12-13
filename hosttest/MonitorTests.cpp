@@ -2,6 +2,7 @@
 #include "Storage/BatchReader.h"
 #include "Storage/Device.h"
 #include "Storage/MonitorTable.h"
+#include "Storage/SizeWait.h"
 
 extern "C"
 {
@@ -398,6 +399,126 @@ namespace
         CHECK(monitor_free_after_media(MONITOR_MEDIA_NONE, MONITOR_FREE_UNKNOWN) == MONITOR_FREE_UNKNOWN);
     }
 
+    monitor_slot SlotOf(const monitor_size& size)
+    {
+        monitor_slot slot = {};
+        slot.size_token = size.token;
+        slot.size_phase = size.phase;
+        return slot;
+    }
+
+    void TestSizeWindow()
+    {
+        monitor_size size = {};
+
+        CHECK(!monitor_size_take(&size, 0));
+
+        monitor_size_accept(&size, 5, 1000);
+        CHECK(monitor_size_take(&size, 1000 + MONITOR_REFRESH_WINDOW_MS - 1));
+        CHECK(size.token == 5 && size.phase == MONITOR_SIZE_IDLE);
+        CHECK(!monitor_size_take(&size, 1000));
+
+        monitor_size_start(&size);
+        CHECK(size.phase == MONITOR_SIZE_STARTED);
+        monitor_size_finish(&size);
+        CHECK(size.phase == MONITOR_SIZE_DONE && size.token == 5);
+
+        // A request that is not open is dropped. The slot keeps the answer to the earlier request.
+        monitor_size_accept(&size, 6, 5000);
+        CHECK(!monitor_size_take(&size, 5000 + MONITOR_REFRESH_WINDOW_MS));
+        CHECK(size.token == 5 && size.phase == MONITOR_SIZE_DONE);
+        CHECK(!monitor_size_take(&size, 5000));
+
+        // The clock of the IOP wraps.
+        monitor_size_accept(&size, 7, 0xFFFFFF00u);
+        CHECK(monitor_size_take(&size, 0x100u));
+        CHECK(size.token == 7);
+
+        monitor_size_accept(&size, 8, 0xFFFFFF00u);
+        CHECK(!monitor_size_take(&size, 0xFFFFFF00u + MONITOR_REFRESH_WINDOW_MS));
+    }
+
+    void TestSizeWait()
+    {
+        Storage::SizeWait wait;
+        wait.Token = 6;
+
+        monitor_slot slot = {};
+        slot.size_token = 5;
+        slot.size_phase = MONITOR_SIZE_DONE;
+
+        // The answer to an earlier request does not end this wait, and a stale start does not start it.
+        CHECK(Storage::StepSizeWait(wait, slot, 0) == Storage::SizeWaitResult::WAITING);
+        slot.size_phase = MONITOR_SIZE_STARTED;
+        CHECK(Storage::StepSizeWait(wait, slot, 100) == Storage::SizeWaitResult::WAITING);
+        CHECK(!wait.IsStarted);
+        CHECK(Storage::StepSizeWait(wait, slot, Storage::SIZE_START_LIMIT_MS - 1) == Storage::SizeWaitResult::WAITING);
+        CHECK(Storage::StepSizeWait(wait, slot, Storage::SIZE_START_LIMIT_MS) == Storage::SizeWaitResult::NOT_STARTED);
+
+        wait = {};
+        wait.Token = 6;
+        slot.size_token = 6;
+        slot.size_phase = MONITOR_SIZE_IDLE;
+        CHECK(Storage::StepSizeWait(wait, slot, 0) == Storage::SizeWaitResult::WAITING);
+        CHECK(!wait.IsStarted);
+
+        slot.size_phase = MONITOR_SIZE_STARTED;
+        CHECK(Storage::StepSizeWait(wait, slot, 40) == Storage::SizeWaitResult::WAITING);
+        CHECK(wait.IsStarted && wait.StartedAtMs == 40);
+
+        // After the start the start limit does not apply, the long limit does.
+        CHECK(Storage::StepSizeWait(wait, slot, Storage::SIZE_START_LIMIT_MS + 5000) == Storage::SizeWaitResult::WAITING);
+        CHECK(Storage::StepSizeWait(wait, slot, 40 + Storage::SIZE_DONE_LIMIT_MS - 1) == Storage::SizeWaitResult::WAITING);
+        CHECK(Storage::StepSizeWait(wait, slot, 40 + Storage::SIZE_DONE_LIMIT_MS) == Storage::SizeWaitResult::TOO_LONG);
+
+        slot.size_phase = MONITOR_SIZE_DONE;
+        CHECK(Storage::StepSizeWait(wait, slot, 3000) == Storage::SizeWaitResult::DONE);
+
+        // An answer without a seen start ends the wait.
+        wait = {};
+        wait.Token = 9;
+        slot.size_token = 9;
+        CHECK(Storage::StepSizeWait(wait, slot, 20) == Storage::SizeWaitResult::DONE);
+
+        CHECK(Storage::NextSizeToken(0) == 1);
+        CHECK(Storage::NextSizeToken(41) == 42);
+        CHECK(Storage::NextSizeToken(0xFFFFFFFFu) == 1);
+    }
+
+    // The EE sends a request, gives up, and sends the next one. The late answer to the first request must not end the
+    // wait for the second request.
+    void TestLateAnswer()
+    {
+        monitor_size size = {};
+        monitor_size_accept(&size, 1, 0);
+        CHECK(monitor_size_take(&size, 10));
+        monitor_size_start(&size);
+
+        Storage::SizeWait first;
+        first.Token = 1;
+        CHECK(Storage::StepSizeWait(first, SlotOf(size), 20) == Storage::SizeWaitResult::WAITING);
+        CHECK(first.IsStarted);
+
+        // The query of request 1 is still active. The EE sends request 2 after its limit.
+        Storage::SizeWait second;
+        second.Token = 2;
+        monitor_size_accept(&size, 2, 20000);
+        CHECK(Storage::StepSizeWait(second, SlotOf(size), 0) == Storage::SizeWaitResult::WAITING);
+
+        monitor_size_finish(&size);
+        CHECK(Storage::StepSizeWait(first, SlotOf(size), 30) == Storage::SizeWaitResult::DONE);
+        CHECK(Storage::StepSizeWait(second, SlotOf(size), 40) == Storage::SizeWaitResult::WAITING);
+        CHECK(!second.IsStarted);
+
+        CHECK(monitor_size_take(&size, 20100));
+        CHECK(Storage::StepSizeWait(second, SlotOf(size), 50) == Storage::SizeWaitResult::WAITING);
+        monitor_size_start(&size);
+        CHECK(Storage::StepSizeWait(second, SlotOf(size), 60) == Storage::SizeWaitResult::WAITING);
+        CHECK(second.IsStarted);
+        monitor_size_finish(&size);
+        CHECK(Storage::StepSizeWait(second, SlotOf(size), 70) == Storage::SizeWaitResult::DONE);
+    }
+
     void TestRefreshWindow()
     {
         CHECK(monitor_is_refresh_open(0));
@@ -438,6 +559,9 @@ int main()
     TestCardExports();
     TestQueryOrder();
     TestFreeAfterMedia();
+    TestSizeWindow();
+    TestSizeWait();
+    TestLateAnswer();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

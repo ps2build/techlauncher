@@ -33,12 +33,10 @@ struct device
     const char* root;
     uint32_t free_kib;
     uint32_t latency_ms;
-    uint32_t size_serial;
 
-    // The RPC thread of the cards sets these. Only the card poll thread reads the free space of a card, in the same
-    // thread as the presence probe, thus the two never run together.
-    volatile uint32_t refresh_start;
-    volatile uint32_t is_refresh_requested;
+    // Only the card poll thread reads the free space of a card, in the same thread as the presence probe, thus the two
+    // never run together.
+    struct monitor_size size;
 };
 
 // The card driver fills an `io_dirent_t`. The mass storage driver fills an `iox_dirent_t`, which is larger and has the
@@ -84,9 +82,9 @@ struct server
 };
 
 static struct device devices[MONITOR_DEVICE_COUNT] = {
-    {{0}, "mc0:/", MONITOR_FREE_UNKNOWN, 0, 0, 0, 0},
-    {{0}, "mc1:/", MONITOR_FREE_UNKNOWN, 0, 0, 0, 0},
-    {{0}, "mass:/", MONITOR_FREE_UNKNOWN, 0, 0, 0, 0},
+    {{0}, "mc0:/", MONITOR_FREE_UNKNOWN, 0, {0}},
+    {{0}, "mc1:/", MONITOR_FREE_UNKNOWN, 0, {0}},
+    {{0}, "mass:/", MONITOR_FREE_UNKNOWN, 0, {0}},
 };
 
 static struct server card_server = {.id = MONITOR_SERVER_CARDS, .operation_device = NO_DEVICE};
@@ -104,6 +102,11 @@ static uint32_t now_ticks(void)
     iop_sys_clock_t clock;
     GetSystemTime(&clock);
     return clock.lo;
+}
+
+static uint32_t now_ms(void)
+{
+    return now_ticks() / TICKS_PER_MILLISECOND;
 }
 
 static uint32_t elapsed_ms(const uint32_t start)
@@ -155,11 +158,11 @@ static void fill_slot(const uint32_t index)
     struct monitor_slot* const slot = &table_image.slots[index];
 
     slot->state = device->machine.state;
-    slot->error = 0;
+    slot->size_phase = device->size.phase;
     slot->generation = device->machine.generation;
     slot->free_kib = device->free_kib;
     slot->latency_ms = device->latency_ms;
-    slot->size_serial = device->size_serial;
+    slot->size_token = device->size.token;
 }
 
 static void publish_device(const uint32_t index)
@@ -241,21 +244,24 @@ static int poll_card(const uint32_t port, const uint32_t busy_device, const uint
     return probe == MONITOR_PROBE_PRESENT;
 }
 
-// The poll thread calls this function right after the probe of the card. The EE does no card operation while the
-// request is valid, and the listings of the RPC thread wait for the EE.
-static void finish_refresh(const uint32_t port, const int is_present)
+// The poll thread calls this function right after the probe of the card. A request that is not open is dropped
+// without an answer. The EE does not wait for it. The EE does no card operation between the start and the end of the
+// query. The listings of the RPC thread wait for the EE.
+static void answer_refresh(const uint32_t port, const int is_present)
 {
     struct device* const device = &devices[port];
-    const int is_open = monitor_is_refresh_open(elapsed_ms(device->refresh_start));
+    if (!monitor_size_take(&device->size, now_ms())) return;
 
-    device->is_refresh_requested = 0;
-
-    if (is_present && is_open && device->machine.state == MONITOR_STATE_READY)
+    const int is_query = is_present && device->machine.state == MONITOR_STATE_READY;
+    if (is_query)
     {
+        monitor_size_start(&device->size);
+        publish_device(port);
+
         device->free_kib = card_space_read(port);
     }
 
-    device->size_serial++;
+    monitor_size_finish(&device->size);
     publish_device(port);
 }
 
@@ -269,14 +275,14 @@ static void card_poll_thread(void* const argument)
         {
             const uint32_t busy_device = card_server.operation_device;
             const uint32_t age = busy_device == NO_DEVICE ? 0 : operation_age_ms(&card_server);
-            const int is_requested = devices[port].is_refresh_requested;
+            const int is_requested = devices[port].size.is_pending;
             const int is_due = tick % CARD_POLL_TICKS == 0 || is_requested;
             int is_present = 0;
 
             const int is_polled = busy_device == port || (is_due && busy_device == NO_DEVICE);
 
             if (is_polled) is_present = poll_card(port, busy_device, age);
-            if (is_requested) finish_refresh(port, is_present);
+            if (is_requested) answer_refresh(port, is_present);
         }
 
         DelayThread(POLL_MICROSECONDS);
@@ -475,12 +481,11 @@ static void list_folder(struct server* const server)
 
 // region Rpc
 
-static void request_refresh(const uint32_t device)
+static void request_refresh(const uint32_t device, const uint32_t token)
 {
     if (device >= MONITOR_DEVICE_USB) return;
 
-    devices[device].refresh_start = now_ticks();
-    devices[device].is_refresh_requested = 1;
+    monitor_size_accept(&devices[device].size, token, now_ms());
 }
 
 static void* serve(const int command, void* const data, const int size)
@@ -505,7 +510,7 @@ static void* serve(const int command, void* const data, const int size)
     }
     else if (request->command == MONITOR_COMMAND_REFRESH_SIZE)
     {
-        request_refresh(request->device);
+        request_refresh(request->device, request->size_token);
         monitor_batch_begin(&server->batch, 0, 0);
         server->batch.is_last = 1;
     }

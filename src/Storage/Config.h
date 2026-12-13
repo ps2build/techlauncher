@@ -1,7 +1,11 @@
 #pragma once
 
+#include <string_view>
+
 namespace Storage
 {
+    inline constexpr std::string_view CONFIG_FILE_NAME = "launcher.cfg";
+
     // Sets the config file "launcher.cfg" in the folder of the program, from `program`, the first argument of the
     // program. The device can be any device. If `program` is missing or has no device prefix, the pins stay in memory
     // and nothing is written. Call this function before `StartWorker`.

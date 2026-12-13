@@ -16,7 +16,7 @@ namespace Storage
 {
     namespace
     {
-        constexpr std::string_view FILE_NAME = "launcher.cfg";
+        constexpr std::string_view FILE_NAME = CONFIG_FILE_NAME;
 
         // A file on a device that the monitor does not know gets this many read tries. A worker tick is 20 ms.
         constexpr u32 DIRECT_READ_TRIES = 3;
@@ -96,6 +96,8 @@ namespace Storage
             usize size = 0;
             i32 error = 0;
             const ReadResult result = ReadTextFile(file.CStr(), readBuffer, MAX_CONFIG_BYTES, size, error);
+
+            if (IsNoDeviceError(file.View(), error)) NoteHostUnavailable();
 
             if (result == ReadResult::FAILED)
             {

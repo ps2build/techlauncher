@@ -48,6 +48,8 @@ targets:
       - patches
       - elf-loader2
     embed_irx:
+      - iomanx
+      - mmceman
       - usbd
       - bdm
       - bdmfs_fatfs

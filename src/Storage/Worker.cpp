@@ -44,6 +44,8 @@ namespace Storage
             if (isBooted) return;
 
             Platform::LoadMemoryCardModules();
+            Platform::LoadFileManagerModule();
+            Platform::LoadMmceModule();
 
             Platform::LoadUsbModules();
             (void)StartMonitor();

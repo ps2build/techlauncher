@@ -14,6 +14,12 @@ namespace Platform
     [[nodiscard]] bool LoadControllerModules();
 
     void LoadMemoryCardModules();
+    // iomanX loads before the USB and MMCE drivers. With it, the ROM ioman gives every device in its own entry layout.
+    void LoadFileManagerModule();
+
+    // The MMCE driver needs SIO2MAN, MCMAN and iomanX.
+    void LoadMmceModule();
+
     void LoadUsbModules();
 
     // The memory card and USB modules must be on the IOP. Returns false if the module did not start.

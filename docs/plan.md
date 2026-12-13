@@ -134,6 +134,8 @@ Dates are when techwritescode said it. "Agent" in the source column means the ch
 | D70 | DVD video discs show as "DVD video" and do not start. | 2026-12-13 | disc-mmce-plan.md Q5 |
 | D71 | App discovery does not walk a disc; the disc is one app. | 2026-12-13 | disc-mmce-plan.md Q6 |
 | D72 | MX4SIO waits until after MMCE; the SIO2 module set is chosen so that it fits later. | 2026-12-13 | disc-mmce-plan.md Q7 |
+| D73 | If a disc is inserted while Home shows, the disc becomes the first Home icon and the carousel turns to it. | 2026-12-13 | Owner request |
+| D74 | iomanX loads before the USB and MMCE modules. All devices are read in the ROM ioman layout, which iomanX gives for its own devices. | 2026-12-13 | disc-mmce-plan.md risk 1 |
 
 ## Open questions
 

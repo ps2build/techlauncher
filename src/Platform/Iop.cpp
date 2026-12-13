@@ -14,6 +14,8 @@
 
 #include "bdm_irx.h"
 #include "bdmfs_fatfs_irx.h"
+#include "iomanx_irx.h"
+#include "mmceman_irx.h"
 #include "monitor_irx.h"
 #include "usbd_irx.h"
 #include "usbmass_bd_irx.h"
@@ -114,6 +116,16 @@ namespace Platform
     void LoadMemoryCardModules()
     {
         LoadRomModule("rom0:MCMAN");
+    }
+
+    void LoadFileManagerModule()
+    {
+        LoadEmbeddedModule("iomanx", iomanx_irx, size_iomanx_irx);
+    }
+
+    void LoadMmceModule()
+    {
+        LoadEmbeddedModule("mmceman", mmceman_irx, size_mmceman_irx);
     }
 
     void LoadUsbModules()

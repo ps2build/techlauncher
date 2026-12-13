@@ -12,8 +12,6 @@ _Static_assert(MONITOR_ERROR_NO_ENTRY == ENOENT, "ENOENT");
 _Static_assert(MONITOR_ERROR_NO_DEVICE_ADDRESS == ENXIO, "ENXIO");
 _Static_assert(MONITOR_ERROR_NO_DEVICE == ENODEV, "ENODEV");
 _Static_assert(MONITOR_ERROR_NO_FORMAT == EFORMAT, "EFORMAT");
-_Static_assert(MONITOR_MODE_USB_TYPE_MASK == FIO_S_IFMT, "FIO_S_IFMT");
-_Static_assert(MONITOR_MODE_USB_DIRECTORY == FIO_S_IFDIR, "FIO_S_IFDIR");
 _Static_assert(MONITOR_MODE_CARD_TYPE_MASK == FIO_SO_IFMT, "FIO_SO_IFMT");
 _Static_assert(MONITOR_MODE_CARD_DIRECTORY == FIO_SO_IFDIR, "FIO_SO_IFDIR");
 
@@ -36,14 +34,6 @@ struct device
     // Only the card poll thread reads the free space of a card, in the same thread as the presence probe, thus the two
     // never run together.
     struct monitor_size size;
-};
-
-// The card driver fills an `io_dirent_t`. The mass storage driver fills an `iox_dirent_t`, which is larger and has the
-// name at another offset. The ROM ioman passes the buffer to the driver as is.
-union raw_entry
-{
-    io_dirent_t card;
-    iox_dirent_t usb;
 };
 
 struct listed_entry
@@ -69,13 +59,13 @@ struct list_cursor
 struct server
 {
     uint32_t id;
-    int is_usb;
     SifRpcDataQueue_t queue;
     SifRpcServerData_t data;
     struct monitor_request request __attribute__((aligned(64)));
     struct monitor_batch batch __attribute__((aligned(64)));
     struct list_cursor cursor;
-    union raw_entry raw __attribute__((aligned(64)));
+    // iomanX gives the entries of the USB and MMCE drivers to the ROM ioman in its layout.
+    io_dirent_t raw __attribute__((aligned(64)));
     volatile uint32_t operation_start;
     volatile uint32_t operation_device;
 };
@@ -84,10 +74,13 @@ static struct device devices[MONITOR_DEVICE_COUNT] = {
     {{0}, "mc0:/", MONITOR_FREE_UNKNOWN, 0, {0}},
     {{0}, "mc1:/", MONITOR_FREE_UNKNOWN, 0, {0}},
     {{0}, "mass:/", MONITOR_FREE_UNKNOWN, 0, {0}},
+    {{0}, "mmce0:/", MONITOR_FREE_UNKNOWN, 0, {0}},
+    {{0}, "mmce1:/", MONITOR_FREE_UNKNOWN, 0, {0}},
+    {{0}, "cdfs:/", MONITOR_FREE_UNKNOWN, 0, {0}},
 };
 
 static struct server card_server = {.id = MONITOR_SERVER_CARDS, .operation_device = NO_DEVICE};
-static struct server usb_server = {.id = MONITOR_SERVER_USB, .is_usb = 1, .operation_device = NO_DEVICE};
+static struct server usb_server = {.id = MONITOR_SERVER_USB, .operation_device = NO_DEVICE};
 
 static struct monitor_table table_image __attribute__((aligned(64)));
 static volatile uint32_t table_destination = 0;
@@ -253,6 +246,22 @@ static int poll_card(const uint32_t port, const uint32_t busy_device, const uint
     return probe == MONITOR_PROBE_PRESENT;
 }
 
+// An MMCE answers on the bus of the memory card port that holds it, thus the card poll thread probes it between the
+// cards.
+static void poll_mmce(const uint32_t index, const uint32_t busy_device, const uint32_t age)
+{
+    if (busy_device == index)
+    {
+        apply_observation(index, MONITOR_MEDIA_OPENABLE, age);
+        return;
+    }
+
+    if (busy_device != NO_DEVICE) return;
+
+    begin_probe(index);
+    apply_observation(index, probe_root(devices[index].root) ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_NONE, 0);
+}
+
 // The poll thread calls this function right after the probe of the card. A request that is not open is dropped
 // without an answer. The EE does not wait for it. The EE does no card operation between the start and the end of the
 // query. The listings of the RPC thread wait for the EE.
@@ -324,6 +333,14 @@ static void card_poll_thread_main(void* const argument)
             if (is_requested) answer_refresh(port, is_present);
         }
 
+        for (uint32_t index = MONITOR_DEVICE_MMCE_1; index <= MONITOR_DEVICE_MMCE_2; index++)
+        {
+            const uint32_t busy_device = card_server.operation_device;
+            const uint32_t age = busy_device == NO_DEVICE ? 0 : operation_age_ms(&card_server);
+
+            if (busy_device == index || tick % CARD_POLL_TICKS == 0) poll_mmce(index, busy_device, age);
+        }
+
         tick += sleep_until_tick_or_request();
     }
 }
@@ -369,33 +386,25 @@ static void usb_poll_thread(void* const argument)
 
 // region Listing
 
-static const char* name_of(const union raw_entry* const raw, const int is_usb)
-{
-    return is_usb ? raw->usb.name : raw->card.name;
-}
-
 // The mtime layout of both stat structures is the same: byte 2 is the minute, byte 3 is the hour, byte 4 is the day,
 // byte 5 is the month, bytes 6 and 7 are the year. A memory card stores the time of the console clock, which is Japan
 // time. The EE converts it. A mass storage entry has the local time of the volume.
 static void decode_entry(const struct server* const server, struct listed_entry* const entry)
 {
-    const union raw_entry* const raw = &server->raw;
-    const io_stat_t* const card = &raw->card.stat;
-    const iox_stat_t* const usb = &raw->usb.stat;
+    const io_dirent_t* const raw = &server->raw;
 
-    strncpy(entry->name, name_of(raw, server->is_usb), sizeof entry->name - 1);
+    strncpy(entry->name, raw->name, sizeof entry->name - 1);
     entry->name[sizeof entry->name - 1] = 0;
-    entry->size = server->is_usb ? usb->size : card->size;
-    entry->mode = server->is_usb ? usb->mode : card->mode;
-    memcpy(entry->mtime, server->is_usb ? usb->mtime : card->mtime, sizeof entry->mtime);
+    entry->size = raw->stat.size;
+    entry->mode = raw->stat.mode;
+    memcpy(entry->mtime, raw->stat.mtime, sizeof entry->mtime);
 }
 
-static void fill_fields(const struct server* const server, const struct listed_entry* const entry,
-                        struct monitor_entry_fields* const fields)
+static void fill_fields(const struct listed_entry* const entry, struct monitor_entry_fields* const fields)
 {
     fields->name = entry->name;
     fields->size = entry->size;
-    fields->is_directory = monitor_is_directory_mode(server->is_usb, entry->mode) ? 1 : 0;
+    fields->is_directory = monitor_is_directory_mode(entry->mode) ? 1 : 0;
     fields->day = entry->mtime[4];
     fields->hour = entry->mtime[3];
     fields->minute = entry->mtime[2];
@@ -435,7 +444,7 @@ static int read_next(struct server* const server, struct list_cursor* const curs
     for (;;)
     {
         operation_begin(server, server->request.device);
-        const int result = dread(cursor->fd, &server->raw.card);
+        const int result = dread(cursor->fd, &server->raw);
         operation_end(server);
 
         if (result <= 0) return 0;
@@ -485,7 +494,7 @@ static void fill_batch(struct server* const server, struct list_cursor* const cu
         }
 
         struct monitor_entry_fields fields;
-        fill_fields(server, &item, &fields);
+        fill_fields(&item, &fields);
 
         if (!monitor_batch_add(batch, &fields))
         {

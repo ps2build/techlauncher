@@ -71,10 +71,8 @@ int monitor_classify_card_status(const int status)
     return is_missing ? MONITOR_PROBE_MISSING : MONITOR_PROBE_UNKNOWN;
 }
 
-int monitor_is_directory_mode(const int is_usb, const unsigned int mode)
+int monitor_is_directory_mode(const unsigned int mode)
 {
-    if (is_usb) return (mode & MONITOR_MODE_USB_TYPE_MASK) == MONITOR_MODE_USB_DIRECTORY;
-
     return (mode & MONITOR_MODE_CARD_DIRECTORY) != 0;
 }
 

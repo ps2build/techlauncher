@@ -44,8 +44,6 @@ struct monitor_observation
 
 // The card driver of a real console gives this result for a port that has no card.
 #define MONITOR_ERROR_NO_CARD 11
-#define MONITOR_MODE_USB_TYPE_MASK 0xF000u
-#define MONITOR_MODE_USB_DIRECTORY 0x1000u
 #define MONITOR_MODE_CARD_TYPE_MASK 0x0038u
 #define MONITOR_MODE_CARD_DIRECTORY 0x0020u
 
@@ -62,8 +60,8 @@ enum monitor_probe
 // code, for example "no free handle", does not tell anything about the card.
 int monitor_classify_card_status(int status);
 
-// The mode of a card entry and the mode of a mass storage entry have different layouts.
-int monitor_is_directory_mode(int is_usb, unsigned int mode);
+// The mode of an entry in the layout of the ROM ioman. iomanX gives the entries of its own devices in this layout too.
+int monitor_is_directory_mode(unsigned int mode);
 
 // Returns 1 if a request that is `elapsed_ticks` old can still start. The unit is a tick of the system clock.
 int monitor_is_refresh_open(uint64_t elapsed_ticks);

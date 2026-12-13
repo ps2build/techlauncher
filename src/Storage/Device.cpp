@@ -10,8 +10,8 @@ namespace Storage
             {"USB drive", "mass:/", DeviceKind::USB_DRIVE, -1, 2, false, true},
             {"Host", "host:/", DeviceKind::HOST, -1, -1, true, true},
             {"Disc", "cdfs:/", DeviceKind::DISC, -1, -1, true, false},
-            {"MMCE 1", "mmce0:/", DeviceKind::MMCE, -1, -1, true, true},
-            {"MMCE 2", "mmce1:/", DeviceKind::MMCE, -1, -1, true, true},
+            {"MMCE 1", "mmce0:/", DeviceKind::MMCE, -1, 3, true, true},
+            {"MMCE 2", "mmce1:/", DeviceKind::MMCE, -1, 4, true, true},
         };
     }
 

@@ -16,8 +16,9 @@ namespace Storage
         OTHER,
     };
 
-    // The drivers of the memory cards and of "host:" are basic drivers of the IOP. The driver of the USB drive is an
-    // extended driver. The two kinds set different bits in the mode and use different layouts for a folder entry.
+    // The two driver kinds of the IOP set different bits in the mode and use different layouts for a folder entry. With
+    // iomanX loaded, the ROM ioman gives every device in the basic layout.
+    // TODO: Remove EXTENDED after the console shows USB listings in the basic layout.
     enum class DriverStyle : u8
     {
         BASIC,

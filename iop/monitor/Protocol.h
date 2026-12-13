@@ -2,11 +2,14 @@
 
 #include <stdint.h>
 
-#define MONITOR_DEVICE_COUNT 3u
+#define MONITOR_DEVICE_COUNT 6u
 
 #define MONITOR_DEVICE_CARD_1 0u
 #define MONITOR_DEVICE_CARD_2 1u
 #define MONITOR_DEVICE_USB 2u
+#define MONITOR_DEVICE_MMCE_1 3u
+#define MONITOR_DEVICE_MMCE_2 4u
+#define MONITOR_DEVICE_DISC 5u
 
 #define MONITOR_SERVER_CARDS 0x4C500001
 #define MONITOR_SERVER_USB 0x4C500002
@@ -50,7 +53,7 @@ struct monitor_slot
 };
 
 // The IOP writes the whole table by one DMA. `sequence_head` and `sequence_tail` have the same value in a table that
-// is complete. The table is 64 bytes.
+// is complete. The table is 112 bytes.
 struct monitor_table
 {
     uint32_t sequence_head;
@@ -115,7 +118,7 @@ struct monitor_entry
 };
 
 _Static_assert(sizeof(struct monitor_slot) == 16, "slot");
-_Static_assert(sizeof(struct monitor_table) == 64, "table");
+_Static_assert(sizeof(struct monitor_table) == 112, "table");
 _Static_assert(sizeof(struct monitor_request) == 288, "request");
 _Static_assert(sizeof(struct monitor_batch) == MONITOR_BATCH_BYTES, "batch");
 _Static_assert(sizeof(struct monitor_entry) == 12, "entry");

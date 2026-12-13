@@ -672,7 +672,8 @@ namespace
         CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0008 | 0x0007) == EntryKind::OTHER);
         CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0) == EntryKind::OTHER);
 
-        CHECK(Storage::StyleOf(Storage::DeviceId::USB) == DriverStyle::EXTENDED);
+        CHECK(Storage::StyleOf(Storage::DeviceId::USB) == DriverStyle::BASIC);
+        CHECK(Storage::StyleOf(Storage::DeviceId::MMCE_1) == DriverStyle::BASIC);
         CHECK(Storage::StyleOf(Storage::DeviceId::HOST) == DriverStyle::BASIC);
         CHECK(Storage::StyleOf(Storage::DeviceId::MEMORY_CARD_1) == DriverStyle::BASIC);
         CHECK(Storage::StyleOf(Storage::DeviceId::MEMORY_CARD_2) == DriverStyle::BASIC);
@@ -694,18 +695,13 @@ namespace
 
     void TestDirectoryMode()
     {
-        CHECK(monitor_is_directory_mode(1, 0x1000));
-        CHECK(monitor_is_directory_mode(1, 0x1000 | 0x01FF));
-        CHECK(!monitor_is_directory_mode(1, 0x2000 | 0x01FF));
-        CHECK(!monitor_is_directory_mode(1, 0x0020));
-
-        CHECK(monitor_is_directory_mode(0, 0x0020 | 0x0007));
-        CHECK(monitor_is_directory_mode(0, 0x0020 | 0x000F));
-        CHECK(!monitor_is_directory_mode(0, 0x0010 | 0x000F));
-        CHECK(!monitor_is_directory_mode(0, 0x0010 | 0x0007));
+        CHECK(monitor_is_directory_mode(0x0020 | 0x0007));
+        CHECK(monitor_is_directory_mode(0x0020 | 0x000F));
+        CHECK(!monitor_is_directory_mode(0x0010 | 0x000F));
+        CHECK(!monitor_is_directory_mode(0x0010 | 0x0007));
 
         // The attribute 0x1000 of a card entry is the PS1 flag, not a folder.
-        CHECK(!monitor_is_directory_mode(0, 0x1000 | 0x0010));
+        CHECK(!monitor_is_directory_mode(0x1000 | 0x0010));
     }
 }
 

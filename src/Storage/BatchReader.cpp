@@ -35,6 +35,8 @@ namespace Storage
         item.Year = header.year;
         item.Month = header.month;
         item.Day = header.day;
+        item.Hour = header.hour;
+        item.Minute = header.minute;
         item.IsDirectory = (header.flags & MONITOR_ENTRY_DIRECTORY) != 0;
 
         _offset += total;

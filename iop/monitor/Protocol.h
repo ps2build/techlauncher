@@ -110,7 +110,8 @@ struct monitor_entry
     uint8_t day;
     uint8_t flags;
     uint8_t name_length;
-    uint16_t reserved;
+    uint8_t hour;
+    uint8_t minute;
 };
 
 _Static_assert(sizeof(struct monitor_slot) == 16, "slot");

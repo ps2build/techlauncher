@@ -4,6 +4,7 @@
 #include "Core/SpscRing.h"
 #include "Platform/Lock.h"
 #include "Storage/BatchReader.h"
+#include "Storage/CardClock.h"
 #include "Storage/FileDate.h"
 #include "Storage/FileName.h"
 #include "Storage/HostStamp.h"
@@ -169,8 +170,21 @@ namespace Storage
             return ReadOutcome::DONE;
         }
 
-        // Returns false if the listing is full.
-        bool AppendBatch(const monitor_batch& batch)
+        // The memory card entries have the time of the console clock. The other devices have the local time.
+        Stamp LocalStamp(const BatchItem& item, const i32 shiftMinutes)
+        {
+            Stamp stamp;
+            stamp.Year = item.Year;
+            stamp.Month = item.Month;
+            stamp.Day = item.Day;
+            stamp.Hour = item.Hour;
+            stamp.Minute = item.Minute;
+
+            return AddMinutes(stamp, shiftMinutes);
+        }
+
+        // Returns false if the listing is full. `shiftMinutes` is added to the time of each entry.
+        bool AppendBatch(const monitor_batch& batch, const i32 shiftMinutes)
         {
             const usize first = workerListing.Count;
             BatchReader reader(batch);
@@ -184,9 +198,10 @@ namespace Storage
                 entry = Entry();
                 entry.Name.Assign(item.Name);
                 entry.Size = item.Size;
-                entry.Year = item.Year;
-                entry.Month = item.Month;
-                entry.Day = item.Day;
+                const Stamp stamp = LocalStamp(item, shiftMinutes);
+                entry.Year = stamp.Year;
+                entry.Month = stamp.Month;
+                entry.Day = stamp.Day;
                 entry.IsDirectory = item.IsDirectory;
 
                 if (!entry.Name.IsCut()) workerListing.Count++;
@@ -200,6 +215,7 @@ namespace Storage
         {
             static monitor_batch batch;
             u32 cursor = 0;
+            const i32 shiftMinutes = Describe(device).CardPort >= 0 ? CardClockShiftMinutes() : 0;
 
             for (;;)
             {
@@ -216,7 +232,7 @@ namespace Storage
                     return ReadOutcome::FAILED;
                 }
 
-                const bool hasRoom = AppendBatch(batch);
+                const bool hasRoom = AppendBatch(batch, shiftMinutes);
                 cursor = batch.next_cursor;
 
                 if (batch.is_last) return ReadOutcome::DONE;

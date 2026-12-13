@@ -373,8 +373,9 @@ static const char* name_of(const union raw_entry* const raw, const int is_usb)
     return is_usb ? raw->usb.name : raw->card.name;
 }
 
-// The mtime layout of both stat structures is the same: byte 4 is the day, byte 5 is the month, bytes 6 and 7 are the
-// year.
+// The mtime layout of both stat structures is the same: byte 2 is the minute, byte 3 is the hour, byte 4 is the day,
+// byte 5 is the month, bytes 6 and 7 are the year. A memory card stores the time of the console clock, which is Japan
+// time. The EE converts it. A mass storage entry has the local time of the volume.
 static void decode_entry(const struct server* const server, struct listed_entry* const entry)
 {
     const union raw_entry* const raw = &server->raw;
@@ -396,6 +397,8 @@ static void fill_fields(const struct server* const server, const struct listed_e
     fields->is_directory = monitor_is_directory_mode(server->is_usb, entry->mode) ? 1 : 0;
     fields->day = entry->mtime[4];
     fields->month = entry->mtime[5];
+    fields->hour = entry->mtime[3];
+    fields->minute = entry->mtime[2];
     fields->year = (uint16_t)(entry->mtime[6] | (entry->mtime[7] << 8));
 }
 

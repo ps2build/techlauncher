@@ -14,10 +14,17 @@ namespace Storage
         u8 Minute = 0;
     };
 
+    // The memory card stores the time of the console clock. The clock runs in Japan time.
+    inline constexpr i32 CARD_CLOCK_MINUTES_FROM_UTC = 540;
+
     [[nodiscard]] bool IsValidStamp(const Stamp& stamp);
 
     // Reads the 8-byte time field of an I/O stat: byte 1 is the second, byte 2 the minute, byte 3 the hour, byte 4 the
     // day, byte 5 the month, bytes 6 and 7 the year. A year below 200 is the number of years after 1900, as the PCSX2
     // host device gives it. Returns a stamp with the year 0 if the field is not a valid date.
     [[nodiscard]] Stamp ReadStamp(const u8 (&field)[8]);
+
+    // Returns the stamp that is `minutes` later. A negative value gives an earlier stamp. A stamp that is not valid
+    // does not change.
+    [[nodiscard]] Stamp AddMinutes(const Stamp& stamp, i32 minutes);
 }

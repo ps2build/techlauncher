@@ -205,6 +205,8 @@ namespace
         fields.year = 2026;
         fields.month = 12;
         fields.day = 12;
+        fields.hour = 23;
+        fields.minute = 41;
         CHECK(monitor_batch_add(&batch, &fields));
 
         fields.name = "BADATA-SYSTEM";
@@ -217,6 +219,7 @@ namespace
 
         CHECK(reader.Next(item));
         CHECK(item.Name == "icon.sys" && item.Size == 964 && item.Year == 2026 && item.Month == 12 && item.Day == 12);
+        CHECK(item.Hour == 23 && item.Minute == 41);
         CHECK(!item.IsDirectory);
 
         CHECK(reader.Next(item));
@@ -528,6 +531,17 @@ namespace
         CHECK(!monitor_is_refresh_open(0xFFFFFFFFu));
     }
 
+    Storage::Stamp StampOf(const u16 year, const u8 month, const u8 day, const u8 hour, const u8 minute)
+    {
+        Storage::Stamp stamp;
+        stamp.Year = year;
+        stamp.Month = month;
+        stamp.Day = day;
+        stamp.Hour = hour;
+        stamp.Minute = minute;
+        return stamp;
+    }
+
     bool IsStamp(const Storage::Stamp& stamp, const u16 year, const u8 month, const u8 day, const u8 hour, const u8 minute)
     {
         return stamp.Year == year && stamp.Month == month && stamp.Day == day && stamp.Hour == hour &&
@@ -551,6 +565,33 @@ namespace
 
         const u8 badHour[8] = {0, 0, 0, 24, 13, 12, 126, 0};
         CHECK(Storage::ReadStamp(badHour).Year == 0);
+    }
+
+    void TestAddMinutes()
+    {
+        const i32 JST_TO_CST = -15 * 60;
+
+        // The card shows a folder of the evening in the United States as the next day in Japan.
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 14, 12, 0), JST_TO_CST), 2026, 12, 13, 21, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 14, 0, 0), JST_TO_CST), 2026, 12, 13, 9, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 14, 14, 59), JST_TO_CST), 2026, 12, 13, 23, 59));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 14, 15, 0), JST_TO_CST), 2026, 12, 14, 0, 0));
+
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 13, 14, 19), 0), 2026, 12, 13, 14, 19));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 13, 14, 19), -9 * 60), 2026, 12, 13, 5, 19));
+
+        // Month, year and leap day borders.
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2027, 1, 1, 3, 0), -9 * 60), 2026, 12, 31, 18, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2024, 3, 1, 5, 0), -9 * 60), 2024, 2, 29, 20, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 3, 1, 5, 0), -9 * 60), 2026, 2, 28, 20, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 12, 31, 23, 0), 9 * 60), 2027, 1, 1, 8, 0));
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2100, 2, 28, 23, 0), 60), 2100, 3, 1, 0, 0));
+
+        // The daylight saving hour and a zone that is not a whole number of hours (UTC+5:30).
+        CHECK(IsStamp(Storage::AddMinutes(StampOf(2026, 7, 1, 0, 30), -9 * 60 + 330 + 60), 2026, 6, 30, 22, 0));
+
+        const Storage::Stamp none;
+        CHECK(Storage::AddMinutes(none, 600).Year == 0);
     }
 
     void TestDirectoryMode()
@@ -581,6 +622,7 @@ int main()
     TestCardStatus();
     TestDirectoryMode();
     TestReadStamp();
+    TestAddMinutes();
     TestFreeSize();
     TestRefreshWindow();
     TestCardExports();

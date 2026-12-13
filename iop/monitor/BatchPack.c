@@ -35,7 +35,8 @@ int monitor_batch_add(struct monitor_batch* const batch, const struct monitor_en
     header.day = fields->day;
     header.flags = fields->is_directory ? MONITOR_ENTRY_DIRECTORY : 0;
     header.name_length = (uint8_t)length;
-    header.reserved = 0;
+    header.hour = fields->hour;
+    header.minute = fields->minute;
 
     memcpy(slot, &header, sizeof header);
     memset(slot + sizeof header, 0, bytes - sizeof header);

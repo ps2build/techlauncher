@@ -8,7 +8,9 @@
 namespace Storage
 {
     inline constexpr u32 ICN_MAX_SHAPES = 8;
-    inline constexpr u32 ICN_MAX_VERTICES = 1024;
+    // A file with more vertices is not valid. The icons of one frame have a budget of 6144 vertices, see
+    // `Ui/AppIcon.cpp`: a larger icon cannot be drawn.
+    inline constexpr u32 ICN_MAX_VERTICES = 6144;
     inline constexpr u32 ICN_MAX_FRAMES = 32;
     inline constexpr u32 ICN_MAX_KEYS = 256;
     inline constexpr u32 ICN_TEXTURE_SIDE = 128;

@@ -81,7 +81,7 @@ as for the ELF loader.
 
 | Risk | Effect | Action |
 | --- | --- | --- |
-| `iomanx` from the SDK next to the ROM `ioman` | Other drivers (`bdm`, `bdmfs_fatfs`) can register with it too. | Check USB after the change (step 3). |
+| `iomanx` from the SDK next to the ROM `ioman` | Its legacy hook converts dread/getstat of extended devices to the old layout, and USB listings broke in an earlier test (`hardware-findings.md`, c702, c705). | Step 3 makes the monitor read USB the way iomanx returns it, or calls iomanx directly, and retests USB. |
 | The ROM `cdvdman` and `cdfs` in parallel with the monitor | A slow disc spin-up can block an IOP thread. | Poll the disc in its own monitor thread, as the USB poll does. |
 | `rom0:PS1DRV` arguments differ per ROM | PS1 start fails on some models. | Test on your console; log the ROM version (`Iop.cpp:57` reads `rom0:ROMVER`). |
 | DMA table size change | EE and IOP must agree. | Change `Protocol.h` once; host test the size. |

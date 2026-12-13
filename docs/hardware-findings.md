@@ -156,6 +156,7 @@ PCSX2 does not model IOP reset or module load time, and GS uploads are instant t
 | LTO fails at link: lld rejects the embedded IRX and libc++/libunwind objects next to LTO objects. Needs toolchain support. | c678 |
 | The 14 font atlases (4 bpp) are 169,984 bytes raw, 82 percent empty pixels, about 30 KB after LZMA. | c679 |
 | Run-time .bss about 7.6 MB on 2026-12-12 (4 MB icon cache). Large-icon work sized icon memory per icon and removed about 4.2 MB of static BSS. | c678, c732 |
+| A 77 KB packed test program (`scratch/packcheck`, 3 MB bss) also hangs through ps2link: ps2link loads it at 0x1cefa10, starts 0x1d0001c, and nothing prints; ping still answers. The fault is in the stub under ps2link, not in the launcher. ps2link itself (packed, payload 0x94000 to 0xf4220) does not overlap a payload at 0x100000. | Console | 2026-12-13 |
 | The packed ELF (ps2pack stub entry 0x1d0001c, payload at 0x1cac080) hangs on the console when started through ps2link: black screen with signal, console still answers ping. The same file boots in PCSX2. The unpacked ELF works on the console. The stub already calls FlushCache 0 and 2. Suspect: the stub calls SetupThread and ExecPS2 from inside a ps2link thread. Cause not confirmed. | c731, c733 |
 
 ## Save icons (.icn)

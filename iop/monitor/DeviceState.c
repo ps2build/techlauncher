@@ -60,3 +60,20 @@ int monitor_machine_observe(struct monitor_machine* const machine, const struct 
 
     return state != previous || is_online(state) != is_online(previous);
 }
+
+int monitor_classify_card_status(const int status)
+{
+    if (status >= 0 || status == -MONITOR_ERROR_NO_ENTRY) return MONITOR_PROBE_PRESENT;
+
+    const int is_missing = status == -MONITOR_ERROR_NO_DEVICE_ADDRESS || status == -MONITOR_ERROR_NO_DEVICE ||
+                           status == -MONITOR_ERROR_NO_FORMAT;
+
+    return is_missing ? MONITOR_PROBE_MISSING : MONITOR_PROBE_UNKNOWN;
+}
+
+int monitor_is_directory_mode(const int is_usb, const unsigned int mode)
+{
+    if (is_usb) return (mode & MONITOR_MODE_USB_TYPE_MASK) == MONITOR_MODE_USB_DIRECTORY;
+
+    return (mode & MONITOR_MODE_CARD_TYPE_MASK) == MONITOR_MODE_CARD_DIRECTORY;
+}

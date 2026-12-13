@@ -39,6 +39,9 @@ namespace Storage
 
     [[nodiscard]] bool IsAppCacheWriting();
 
+    // Does the steps of a running write until it ends. It does nothing if no write runs.
+    void FinishAppCacheWrite();
+
     // The worker thread calls this function when a launch pause is requested. It finishes the steps that must not stop
     // and drops the rest of the write.
     void StopAppCacheForLaunch();

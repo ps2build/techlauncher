@@ -347,11 +347,9 @@ namespace Storage
             return false;
         }
 
-        void WriteCacheWhenIdle()
+        // Starts the write of the cache file if the cache differs from the file.
+        void WriteCacheIfChanged()
         {
-            if (!isCacheTouched || IsAnyWalkLeft()) return;
-            if (IsWorkerPauseRequested() || !CanWriteAppCache()) return;
-
             isCacheTouched = false;
 
             const u32 signature = ContentSignatureOf(cache);
@@ -367,6 +365,18 @@ namespace Storage
             hasSavedSignature = true;
             cache.Sequence = sequence;
             BeginAppCacheWrite(cache);
+        }
+
+        bool CanCompareCache()
+        {
+            return isCacheTouched && !IsAnyWalkLeft() && CanWriteAppCache();
+        }
+
+        void WriteCacheWhenIdle()
+        {
+            if (IsWorkerPauseRequested() || !CanCompareCache()) return;
+
+            WriteCacheIfChanged();
         }
 
         void CheckStaleness(Volume& volume)
@@ -479,6 +489,15 @@ namespace Storage
         RefreshEntry(volume.Cached, path, details);
         RefreshEntry(volume.Walked, path, details);
         RequestPublish(true);
+    }
+
+    void FlushAppCacheForLaunch()
+    {
+        FinishAppCacheWrite();
+        if (!CanCompareCache()) return;
+
+        WriteCacheIfChanged();
+        FinishAppCacheWrite();
     }
 
     void ServiceAppDiscovery()

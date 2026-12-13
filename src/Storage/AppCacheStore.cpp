@@ -336,6 +336,11 @@ namespace Storage
         return isWriting;
     }
 
+    void FinishAppCacheWrite()
+    {
+        while (isWriting) StepWrite();
+    }
+
     void StopAppCacheForLaunch()
     {
         if (!isWriting) return;

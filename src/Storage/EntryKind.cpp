@@ -4,9 +4,9 @@ namespace Storage
 {
     namespace
     {
-        constexpr u32 BASIC_TYPE_MASK = 0x0038;
-        constexpr u32 BASIC_TYPE_FILE = 0x0010;
-        constexpr u32 BASIC_TYPE_FOLDER = 0x0020;
+        // The card driver also sets bit 0x08 for a copy-protected entry, thus each type is one bit.
+        constexpr u32 BASIC_FILE_BIT = 0x0010;
+        constexpr u32 BASIC_FOLDER_BIT = 0x0020;
 
         constexpr u32 EXTENDED_TYPE_MASK = 0xF000;
         constexpr u32 EXTENDED_TYPE_FILE = 0x2000;
@@ -25,11 +25,18 @@ namespace Storage
 
     EntryKind KindOfMode(const DriverStyle style, const u32 mode)
     {
-        const bool isExtended = style == DriverStyle::EXTENDED;
-        const u32 type = mode & (isExtended ? EXTENDED_TYPE_MASK : BASIC_TYPE_MASK);
+        if (style == DriverStyle::BASIC)
+        {
+            if ((mode & BASIC_FOLDER_BIT) != 0) return EntryKind::FOLDER;
+            if ((mode & BASIC_FILE_BIT) != 0) return EntryKind::FILE;
 
-        if (type == (isExtended ? EXTENDED_TYPE_FILE : BASIC_TYPE_FILE)) return EntryKind::FILE;
-        if (type == (isExtended ? EXTENDED_TYPE_FOLDER : BASIC_TYPE_FOLDER)) return EntryKind::FOLDER;
+            return EntryKind::OTHER;
+        }
+
+        const u32 type = mode & EXTENDED_TYPE_MASK;
+
+        if (type == EXTENDED_TYPE_FILE) return EntryKind::FILE;
+        if (type == EXTENDED_TYPE_FOLDER) return EntryKind::FOLDER;
 
         return EntryKind::OTHER;
     }

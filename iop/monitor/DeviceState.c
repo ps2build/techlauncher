@@ -75,7 +75,7 @@ int monitor_is_directory_mode(const int is_usb, const unsigned int mode)
 {
     if (is_usb) return (mode & MONITOR_MODE_USB_TYPE_MASK) == MONITOR_MODE_USB_DIRECTORY;
 
-    return (mode & MONITOR_MODE_CARD_TYPE_MASK) == MONITOR_MODE_CARD_DIRECTORY;
+    return (mode & MONITOR_MODE_CARD_DIRECTORY) != 0;
 }
 
 int monitor_is_refresh_open(const uint64_t elapsed_ticks)

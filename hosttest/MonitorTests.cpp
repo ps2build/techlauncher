@@ -655,6 +655,8 @@ namespace
         CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0016) == EntryKind::FILE);
         CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0027) == EntryKind::FOLDER);
         CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0026) == EntryKind::FOLDER);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x001F) == EntryKind::FILE);
+        CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x002F) == EntryKind::FOLDER);
 
         // The bits of the other style do not give a type.
         CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x2007) == EntryKind::OTHER);
@@ -697,6 +699,8 @@ namespace
         CHECK(!monitor_is_directory_mode(1, 0x0020));
 
         CHECK(monitor_is_directory_mode(0, 0x0020 | 0x0007));
+        CHECK(monitor_is_directory_mode(0, 0x0020 | 0x000F));
+        CHECK(!monitor_is_directory_mode(0, 0x0010 | 0x000F));
         CHECK(!monitor_is_directory_mode(0, 0x0010 | 0x0007));
 
         // The attribute 0x1000 of a card entry is the PS1 flag, not a folder.

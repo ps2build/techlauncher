@@ -34,6 +34,8 @@ namespace Ui
         constexpr i32 HEADER_GAP = 8;
         constexpr i32 HEADER_SIDE_GAP = 12;
         constexpr i32 TITLE_CENTRE = Layout::CONTENT_TOP + 13;
+        constexpr i32 TITLE_PANE_HEIGHT = 26;
+        constexpr i32 TITLE_PANE_PADDING = 6;
         constexpr i32 LINE_CENTRE = Layout::CONTENT_TOP + 34;
         constexpr std::string_view SIZE_SEPARATOR = "    ";
 
@@ -368,6 +370,10 @@ namespace Ui
             details.Append(SIZE_SEPARATOR);
             details.Append(Core::FormatByteSize(app.Size).View());
 
+            const i32 titleWidth = std::min(Gs::MeasureText(*fonts.Title.Data, app.Name), maxWidth);
+
+            DrawTitleSweep(list, {LEFT - TITLE_PANE_PADDING, Layout::CONTENT_TOP, titleWidth + TITLE_PANE_PADDING * 2,
+                                  TITLE_PANE_HEIGHT});
             DrawTextFitted(list, fonts.Title, LEFT, TITLE_CENTRE, maxWidth, app.Name, Palette::TEXT);
             DrawTextFitted(list, fonts.Small, LEFT, LINE_CENTRE, maxWidth, details.View(), Palette::DIM);
         }

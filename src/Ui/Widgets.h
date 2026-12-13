@@ -83,6 +83,10 @@ namespace Ui
     // The background of one row in a list or a column.
     void DrawRowPane(Gs::DrawList& list, Gs::Rect rect, RowLook look);
 
+    // A light band that crosses `pane` from left to right in 3.2 seconds and starts again. It stays inside the 1 pixel
+    // frame of the pane. It stands still, out of the pane, if the Motion setting is Reduced.
+    void DrawTitleSweep(Gs::DrawList& list, Gs::Rect pane);
+
     // Lines.
 
     inline constexpr i32 PATH_LINK_WIDTH = 16;

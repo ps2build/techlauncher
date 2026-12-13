@@ -40,38 +40,9 @@ namespace Ui
         constexpr i32 TICK_WIDTH = 10;
         constexpr i32 FOCUSED_TICK_WIDTH = 26;
 
-        // The sweep is a light band of 90 pixels that moves right through the pane and starts again.
-        constexpr float SWEEP_WIDTH = 90.0f;
-        constexpr float SWEEP_FROM = -140.0f;
-        constexpr float SWEEP_TO = 420.0f;
-        constexpr float SWEEP_OPACITY = 0.07f;
-
         Gs::Color WithShown(const Gs::Color color, const float shown)
         {
             return {color.R, color.G, color.B, Alpha(shown)};
-        }
-
-        void DrawSweep(Gs::DrawList& list)
-        {
-            const float progress = Motion::Ease(Motion::EASE_IN_OUT, Motion::PhaseOf(Motion::Token::SWEEP));
-            const float left =
-                static_cast<float>(PANE_LEFT + PANE_BORDER) + SWEEP_FROM + (SWEEP_TO - SWEEP_FROM) * progress;
-            const float middle = left + SWEEP_WIDTH / 2.0f;
-            const float top = static_cast<float>(CAPTION_TOP + PANE_BORDER);
-            const float bottom = static_cast<float>(CAPTION_TOP + PANE_HEIGHT - PANE_BORDER);
-            const float peak = SWEEP_OPACITY * 128.0f;
-
-            const Gs::ClipBox inside = {static_cast<float>(PANE_LEFT + PANE_BORDER), top,
-                                        static_cast<float>(PANE_LEFT + PANE_WIDTH - PANE_BORDER), bottom};
-            const Gs::AlphaVertex rising[] = {
-                {left, top, 0.0f}, {middle, top, peak}, {middle, bottom, peak}, {left, bottom, 0.0f}};
-            const Gs::AlphaVertex falling[] = {{middle, top, peak},
-                                               {middle + SWEEP_WIDTH / 2.0f, top, 0.0f},
-                                               {middle + SWEEP_WIDTH / 2.0f, bottom, 0.0f},
-                                               {middle, bottom, peak}};
-
-            list.FillAlphaPolygon({0xFF, 0xFF, 0xFF}, rising, inside);
-            list.FillAlphaPolygon({0xFF, 0xFF, 0xFF}, falling, inside);
         }
 
         void DrawName(Gs::DrawList& list, const Storage::Pin& pin, const bool isFocus, const float activeSeconds,
@@ -127,7 +98,7 @@ namespace Ui
                         const float activeSeconds, const Fonts& fonts)
     {
         DrawLitPane(list, {PANE_LEFT, CAPTION_TOP, PANE_WIDTH, PANE_HEIGHT});
-        DrawSweep(list);
+        DrawTitleSweep(list, {PANE_LEFT, CAPTION_TOP, PANE_WIDTH, PANE_HEIGHT});
 
         for (usize i = 0; i < carousel.Count; i++)
         {

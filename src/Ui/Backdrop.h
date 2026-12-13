@@ -17,7 +17,4 @@ namespace Ui
     // The two parts of `DrawBackdrop`. A screen with a scene draws the ground, then the scene, then the bands.
     void DrawGround(Gs::DrawList& list);
     void DrawBands(Gs::DrawList& list);
-
-    // The dark corners. Draw this after the content.
-    void DrawVignette(Gs::DrawList& list);
 }

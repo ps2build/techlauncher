@@ -1,6 +1,7 @@
 #include "Platform/Pad.h"
 
 #include "Core/Log.h"
+#include "Platform/InputScriptPlayer.h"
 #include "Platform/PadMapping.h"
 
 #include <libpad.h>
@@ -86,6 +87,16 @@ namespace Platform
             return leftStick;
         }
 
+        RawPad ScriptedRawPad(const ScriptedPad& script)
+        {
+            RawPad raw;
+            raw.Buttons = script.Buttons;
+            raw.HasSticks = true;
+            raw.Left = script.Left;
+            raw.Right = script.Right;
+            return raw;
+        }
+
         u16 RightDirections(const RawPad& raw)
         {
             return raw.HasSticks ? StickDirections(raw.Right, scrollTimer.Previous) : 0;
@@ -122,7 +133,8 @@ namespace Platform
 
     PadState ReadPad()
     {
-        const RawPad raw = ReadRawPad();
+        const ScriptedPad script = AdvanceScript();
+        const RawPad raw = script.IsActive ? ScriptedRawPad(script) : ReadRawPad();
         const u16 buttons = static_cast<u16>(raw.Buttons | LeftDirections(raw));
 
         PadState state;

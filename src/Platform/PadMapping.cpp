@@ -86,6 +86,21 @@ namespace Platform
         return (timer.HeldFrames - delay) % interval == 0 ? held : 0;
     }
 
+    u16 AdvanceGate(ReleaseGate& gate, const u16 held)
+    {
+        if (gate.FramesLeft > 0)
+        {
+            gate.FramesLeft--;
+            gate.Blocked = static_cast<u16>(gate.Blocked | held);
+        }
+        else
+        {
+            gate.Blocked = static_cast<u16>(gate.Blocked & held);
+        }
+
+        return static_cast<u16>(held & ~gate.Blocked);
+    }
+
     u16 AdvanceScroll(RepeatTimer& timer, const u16 held)
     {
         const u16 started = static_cast<u16>(held & ~timer.Previous);

@@ -23,6 +23,11 @@ namespace Storage
     // while the walk goes on, and writes the cache file when the programs changed. It publishes the new catalogue.
     void ServiceAppDiscovery();
 
+    // The worker thread calls this function when a launch pause is requested. It lets a running write of the cache file
+    // end. If no walk is left and the cache differs from the file, it writes the file and waits for the end of the
+    // write. It writes nothing if the cache is the same as the file.
+    void FlushAppCacheForLaunch();
+
     // The worker thread calls this function. The walk of the device starts again. The programs stay in the catalogue
     // until the new walk replaces them.
     void RequestAppRescan(DeviceId device);

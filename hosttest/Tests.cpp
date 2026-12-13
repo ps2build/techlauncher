@@ -103,7 +103,7 @@ namespace
         static Storage::OperationPlan plan;
 
         plan.Verdicts[0] = Storage::Verdict::EXISTS;
-        plan.Verdicts[Storage::MAX_ITEMS - 1] = Storage::Verdict::NOT_A_FILE;
+        plan.Verdicts[Storage::MAX_ITEMS - 1] = Storage::Verdict::NAME_INVALID;
         plan.Replaces[5] = true;
         plan.Stats[7].Bytes = 99;
         plan.Stats[Storage::MAX_ITEMS - 1].Files = 3;
@@ -699,6 +699,35 @@ namespace
         CHECK(unknown.Kind == "Unknown");
     }
 
+    void TestFolderRenameRules()
+    {
+        using namespace Storage;
+
+        TreeStats stats;
+        stats.Folders = 2;
+        stats.Files = 3;
+        stats.LongestName = 8;
+        stats.LongestRelativePath = 20;
+        stats.Depth = 2;
+
+        CHECK(JudgePlacement(PlacementOf("mc0:/SAVE", "mc0:/", "mc0:/SAVE2", DeviceId::MEMORY_CARD_1, false), stats) ==
+              Verdict::OK);
+        CHECK(JudgePlacement(PlacementOf("mass:/Work", "mass:/", "mass:/Best", DeviceId::USB, true), stats) ==
+              Verdict::EXISTS);
+        CHECK(JudgePlacement(PlacementOf("mass:/Work", "mass:/", "mass:/Best", DeviceId::USB, false), stats) ==
+              Verdict::OK);
+
+        stats.LongestName = 32;
+        CHECK(JudgePlacement(PlacementOf("mc0:/SAVE", "mc0:/", "mc0:/SAVE2", DeviceId::MEMORY_CARD_1, false), stats) ==
+              Verdict::NAME_TOO_LONG);
+
+        CHECK(JudgeName("BESLES-12345GAME", true, DeviceId::MEMORY_CARD_1, false) == Verdict::OK);
+        CHECK(JudgeName("BESLES-12345GAME", true, DeviceId::MEMORY_CARD_1, true) == Verdict::EXISTS);
+        CHECK(JudgeName("My Folder", true, DeviceId::MEMORY_CARD_1, false) == Verdict::OK);
+        CHECK(JudgeName("My Folder.", true, DeviceId::USB, false) == Verdict::NAME_INVALID);
+        CHECK(JudgeName("BA*DATA", true, DeviceId::MEMORY_CARD_1, false) == Verdict::NAME_INVALID);
+    }
+
     void TestNameRules()
     {
         using namespace Storage;
@@ -1185,6 +1214,7 @@ int main()
     TestHexText();
     TestRomVersion();
     TestNameRules();
+    TestFolderRenameRules();
     TestEditBuffer();
     TestCrc();
     TestReplaceFlow();

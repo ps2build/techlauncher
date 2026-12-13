@@ -28,6 +28,43 @@ namespace
         return static_cast<u16>(button);
     }
 
+    void GateTests()
+    {
+        const u16 triangle = Bit(Button::TRIANGLE);
+        const u16 cross = Bit(Button::CROSS);
+
+        Platform::ReleaseGate gate;
+        for (u32 frame = 0; frame < Platform::GATE_FRAMES + 20; frame++)
+        {
+            CHECK(Platform::AdvanceGate(gate, triangle) == 0);
+        }
+
+        CHECK(Platform::AdvanceGate(gate, 0) == 0);
+        CHECK(Platform::AdvanceGate(gate, triangle) == triangle);
+
+        Platform::ReleaseGate late;
+        CHECK(Platform::AdvanceGate(late, 0) == 0);
+        CHECK(Platform::AdvanceGate(late, triangle) == 0);
+        CHECK(Platform::AdvanceGate(late, triangle | cross) == 0);
+
+        for (u32 frame = 0; frame < Platform::GATE_FRAMES; frame++)
+        {
+            (void)Platform::AdvanceGate(late, cross);
+        }
+
+        CHECK(Platform::AdvanceGate(late, triangle) == triangle);
+        CHECK(Platform::AdvanceGate(late, triangle | cross) == (triangle | cross));
+
+        Platform::ReleaseGate clear;
+        for (u32 frame = 0; frame < Platform::GATE_FRAMES; frame++)
+        {
+            CHECK(Platform::AdvanceGate(clear, 0) == 0);
+        }
+
+        CHECK(Platform::AdvanceGate(clear, cross) == cross);
+        CHECK(Platform::AdvanceGate(clear, cross | triangle) == (cross | triangle));
+    }
+
     void StickTests()
     {
         const Platform::StickAxes centre;
@@ -204,6 +241,7 @@ namespace
 
 int main()
 {
+    GateTests();
     StickTests();
     RepeatTests();
     ConfirmTests();

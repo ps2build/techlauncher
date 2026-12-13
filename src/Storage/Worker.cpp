@@ -65,8 +65,8 @@ namespace Storage
 
         void RunWorker(void*)
         {
-            Platform::StartClock();
             ReadRomRegion();
+            Platform::StartClock();
             LoadDeviceModules();
 
             for (u32 tick = 0;; tick++)

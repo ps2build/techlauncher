@@ -4,6 +4,7 @@
 #include "Platform/Lock.h"
 #include "Storage/AppDiscovery.h"
 #include "Storage/FileTree.h"
+#include "Storage/Monitor.h"
 #include "Storage/OperationPlan.h"
 #include "Storage/TreeSupport.h"
 #include "Storage/ReplaceItem.h"
@@ -404,6 +405,16 @@ namespace Storage
             if (job.Kind != OperationKind::COPY) RescanDevice(job.Items.Folder.View());
         }
 
+        void RefreshAffectedSpace()
+        {
+            DeviceId device = {};
+            const bool isDestination = HasDestination(job.Kind) && FindDevice(job.Destination.View(), device);
+            if (isDestination) RequestFreeSpaceRefresh(device);
+
+            const bool isSource = job.Kind != OperationKind::COPY && FindDevice(job.Items.Folder.View(), device);
+            if (isSource) RequestFreeSpaceRefresh(device);
+        }
+
         void LogOutcome(const Outcome outcome)
         {
             const char* const result = outcome == Outcome::COMPLETE ? "finished"
@@ -419,6 +430,7 @@ namespace Storage
         {
             LogOutcome(outcome);
             RescanAffectedDevices();
+            RefreshAffectedSpace();
             FinishJob(outcome);
 
             isItemOpen = false;

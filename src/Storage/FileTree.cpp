@@ -209,7 +209,7 @@ namespace Storage
         DeviceId device = DeviceId::HOST;
         if (FindDevice(path.View(), device) && IsMonitored(device) && Describe(device).CardPort < 0)
         {
-            return FreeBytesOf(device, free);
+            return FreshFreeBytesOf(device, free);
         }
 
         struct statvfs details = {};

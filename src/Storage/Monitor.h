@@ -19,8 +19,8 @@ namespace Storage
     [[nodiscard]] bool IsServedByMonitor(DeviceId id);
 
     // The worker thread calls this function about once each second. It logs the state changes. About every 10 s it asks
-    // the IOP monitor to read the free space of the memory cards and waits for the answer. The worker does no memory
-    // card operation during the wait.
+    // the IOP monitor to read the free space of the memory cards and waits for the answer. The worker does no device
+    // operation during the wait. The free space of a USB volume is not requested before the IOP has read it once.
     void ServiceMonitor();
 
     // The worker thread calls this function in each tick, before any device work. If a free space request timed out on
@@ -43,9 +43,20 @@ namespace Storage
     // True if the rail shows the device: an optional device only while it is readable.
     [[nodiscard]] bool IsListed(DeviceId id);
 
-    // The free space of a readable memory card or USB device. Returns false if the monitor did not read it. The poll
-    // thread of the IOP reads the space when the worker asks for it. Any thread can call this function.
+    // The last free space that the monitor published for a readable memory card or USB device. Returns false if the
+    // monitor did not read it. The figure can be older than the last operation on the device. Any thread can call this
+    // function.
     [[nodiscard]] bool FreeBytesOf(DeviceId id, u64& bytes);
+
+    // The worker thread calls this function. It asks the IOP for a new reading of the free space and waits for the
+    // answer, thus the result is not older than the call. Returns false if the monitor does not serve the device, if
+    // the IOP has no first reading, or if the answer did not come in time. The function never starts the first
+    // reading, because the first reading of a USB volume can scan the whole FAT.
+    [[nodiscard]] bool FreshFreeBytesOf(DeviceId id, u64& bytes);
+
+    // The worker thread calls this function after an operation changed the device. The next call of `ServiceMonitor`
+    // asks for a new reading of the free space.
+    void RequestFreeSpaceRefresh(DeviceId id);
 
     enum class BatchResult : u8
     {

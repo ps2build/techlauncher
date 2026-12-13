@@ -246,9 +246,10 @@ namespace Storage
             return CallBroker(cardBroker, request, reply);
         }
 
-        // The IOP reads the free space in its card poll thread. The worker does no card operation until the IOP has
-        // ended the query of this request, or the request is not alive on the IOP.
-        void WaitForSize(const DeviceId id, const u32 token)
+        // The IOP reads the free space in the poll thread of the device. The worker does no operation on the device
+        // until the IOP has ended the query of this request, or the request is not alive on the IOP. Returns true if
+        // the IOP ended the query.
+        bool WaitForSize(const DeviceId id, const u32 token)
         {
             SizeWait wait;
             wait.Token = token;
@@ -259,19 +260,19 @@ namespace Storage
             {
                 const u32 waitedMs = static_cast<u32>(clock.ElapsedMilliseconds());
                 const SizeWaitResult result = StepSizeWait(wait, ReadSlot(id), waitedMs);
-                if (result == SizeWaitResult::DONE) return;
+                if (result == SizeWaitResult::DONE) return true;
 
                 if (result != SizeWaitResult::WAITING)
                 {
                     Core::Log("Storage: %s did not answer the free space request", Describe(id).Label);
-                    return;
+                    return false;
                 }
 
                 Platform::SleepMilliseconds(SIZE_POLL_MILLISECONDS);
             }
         }
 
-        // A request that timed out on the EE can still reach the IOP. The worker does no card operation until the
+        // A request that timed out on the EE can still reach the IOP. The worker does no device operation until the
         // broker has the late reply, and then it waits for the request. A launch or the hold limit ends the hold early.
         // Returns true if the hold is over.
         bool HoldForLateReply()
@@ -295,6 +296,16 @@ namespace Storage
             return true;
         }
 
+        // The free space of a USB volume is first read by the IOP, after the volume was idle. A request before that
+        // gets no figure, and the worker does not wait for it.
+        bool IsSizeRequestUseful(const DeviceId id)
+        {
+            if (Describe(id).CardPort >= 0) return true;
+
+            u64 bytes = 0;
+            return FreeBytesOf(id, bytes);
+        }
+
         void RefreshSize(const DeviceId id)
         {
             const usize index = static_cast<usize>(id);
@@ -304,6 +315,7 @@ namespace Storage
             if (callsSinceSize[index] < SIZE_REFRESH_CALLS) return;
 
             callsSinceSize[index] = 0;
+            if (!IsSizeRequestUseful(id)) return;
 
             lateSize.Token = 0;
             sizeToken = NextSizeToken(sizeToken);
@@ -479,6 +491,29 @@ namespace Storage
     }
 
 
+
+    bool FreshFreeBytesOf(const DeviceId id, u64& bytes)
+    {
+        u64 known = 0;
+        if (!IsServedByMonitor(id) || !FreeBytesOf(id, known)) return false;
+
+        if (lateSize.Token != 0) return false;
+
+        sizeToken = NextSizeToken(sizeToken);
+
+        const Platform::CallResult result = RequestSize(id, sizeToken);
+        if (result == Platform::CallResult::TIMED_OUT) lateSize = {id, sizeToken};
+        if (result != Platform::CallResult::OK || !WaitForSize(id, sizeToken)) return false;
+
+        return FreeBytesOf(id, bytes);
+    }
+
+    void RequestFreeSpaceRefresh(const DeviceId id)
+    {
+        if (!IsMonitored(id)) return;
+
+        callsSinceSize[static_cast<usize>(id)] = SIZE_REFRESH_CALLS;
+    }
 
     BatchResult ReadBatch(const DeviceId id, const std::string_view folder, const u32 generation, const u32 cursor,
 

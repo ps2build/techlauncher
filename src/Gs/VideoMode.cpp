@@ -4,6 +4,8 @@ namespace Gs
 {
     namespace
     {
+        constexpr i32 SPAN_SUBPIXELS = 16;
+
         i32 FloorDivide(const i32 value, const i32 divisor)
         {
             const i32 quotient = value / divisor;
@@ -33,6 +35,18 @@ namespace Gs
         }
 
         return false;
+    }
+
+    SpriteSpan SnapSpan(const i32 start, const i32 end, const ScaleAxis axis)
+    {
+        if (axis.Numerator == axis.Denominator) return {start * SPAN_SUBPIXELS, end * SPAN_SUBPIXELS};
+
+        const i32 first = FloorDivide(start * axis.Numerator * 2 + axis.Denominator, axis.Denominator * 2);
+        i32 last = FloorDivide(end * axis.Numerator * 2 + axis.Denominator, axis.Denominator * 2);
+
+        if (end > start && last <= first) last = first + 1;
+
+        return {first * SPAN_SUBPIXELS, last * SPAN_SUBPIXELS};
     }
 
     i32 ScaleFine(const i32 value, const ScaleAxis axis)

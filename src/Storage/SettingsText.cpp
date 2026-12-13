@@ -10,7 +10,21 @@ namespace Storage
         constexpr std::string_view COLOUR_NAMES[] = {"steel", "ice", "gunmetal", "cobalt"};
         constexpr std::string_view MOTION_NAMES[] = {"full", "reduced"};
         constexpr std::string_view CONFIRM_NAMES[] = {"region", "swapped"};
-        constexpr std::string_view VIDEO_NAMES[] = {"1080i", "720p", "480p", "480i", "576i"};
+
+        // The names come from the mode table, thus the order of the values is the order of the modes.
+        constexpr std::array<std::string_view, Gs::VIDEO_MODE_COUNT> VideoNames()
+        {
+            std::array<std::string_view, Gs::VIDEO_MODE_COUNT> names = {};
+
+            for (usize i = 0; i < Gs::VIDEO_MODE_COUNT; i++)
+            {
+                names[i] = Gs::VIDEO_MODES[i].Name;
+            }
+
+            return names;
+        }
+
+        constexpr std::array<std::string_view, Gs::VIDEO_MODE_COUNT> VIDEO_NAMES = VideoNames();
 
         static_assert(std::size(COLOUR_NAMES) == static_cast<usize>(ColourSet::COUNT));
         static_assert(std::size(MOTION_NAMES) == static_cast<usize>(MotionMode::COUNT));

@@ -30,13 +30,14 @@ namespace Storage
         COUNT,
     };
 
-    // The value 0 of each field is the default.
+    // The value 0 of each field is the default. `Video` is the stored mode. The mode on screen can differ for one run,
+    // see `Gs::ActiveModeId`.
     struct Settings
     {
         ColourSet Colours = ColourSet::STEEL;
         MotionMode Motion = MotionMode::FULL;
         ConfirmMode Confirm = ConfirmMode::REGION;
-        Gs::VideoModeId Video = Gs::VideoModeId::HD_1080I;
+        Gs::VideoModeId Video = Gs::DEFAULT_VIDEO_MODE;
 
         [[nodiscard]] bool operator==(const Settings&) const = default;
     };

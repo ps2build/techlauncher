@@ -88,11 +88,17 @@ namespace
         video.Video = Gs::VideoModeId::ED_480P;
         Check(Build("", video) == "video=480p\n", "video is added");
         Check(Build("video=720p\n", video) == "video=480p\n", "video is replaced");
-        Check(Build("video=480p\n", Storage::Settings{}) == "video=1080i\n", "video goes back");
+        Check(Build("video=480p\n", Storage::Settings{}) == "video=720p\n", "video goes back");
+        Check(Build("", Storage::Settings{}).empty(), "default video adds no line");
+        Check(Build("", Storage::Settings{Storage::ColourSet::STEEL, Storage::MotionMode::FULL,
+                                           Storage::ConfirmMode::REGION, Gs::VideoModeId::HD_1080I}) == "video=1080i\n",
+              "1080i is added");
+        Check(Storage::ParseConfigSettings("video=1080i\n").Video == Gs::VideoModeId::HD_1080I, "video 1080i");
+        Check(Storage::ParseConfigSettings("").Video == Gs::VideoModeId::HD_720P, "no line gives 720p");
         Check(Storage::ParseConfigSettings("video=576i\n").Video == Gs::VideoModeId::SD_576I, "video 576i");
         Check(Storage::ParseConfigSettings("video=480i\n").Video == Gs::VideoModeId::SD_480I, "video 480i");
         Check(Storage::ParseConfigSettings("video=720p\n").Video == Gs::VideoModeId::HD_720P, "video 720p");
-        Check(Storage::ParseConfigSettings("video=vga\n").Video == Gs::VideoModeId::HD_1080I, "unknown video");
+        Check(Storage::ParseConfigSettings("video=vga\n").Video == Gs::VideoModeId::HD_720P, "unknown video");
     }
 
     void PinsAndSettingsTests()

@@ -34,8 +34,8 @@ namespace Gs
         i32 Height = 0;
     };
 
-    // The GS positions have 4 fraction bits. A position in the frame is in 1/16 pixel. The pixel (x, y) has its
-    // centre at (x + 0.5, y + 0.5).
+    // The GS positions have 4 fraction bits. A position in the frame is in 1/16 pixel. The GS samples a texture at the
+    // top-left corner of the pixel (x, y), at the integer position (x, y).
     inline constexpr i32 SUBPIXELS = 16;
 
     struct FinePoint
@@ -144,7 +144,6 @@ namespace Gs
         // The only place where the UI space becomes buffer positions.
         void WriteFinePosition(FinePoint point);
         [[nodiscard]] u64 Filter() const;
-        void WriteTexel(i32 u, i32 v);
         void WriteFineTexel(u32 u, u32 v);
         void WritePrimitive(u64 primitive);
 

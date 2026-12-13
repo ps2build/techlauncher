@@ -49,6 +49,14 @@ namespace Gs
         return {first * SPAN_SUBPIXELS, last * SPAN_SUBPIXELS};
     }
 
+    i32 HalfPixelInTexels(const i32 texels, const SpriteSpan span)
+    {
+        const i32 length = span.End - span.Start;
+        if (length <= 0) return 0;
+
+        return (texels * SPAN_SUBPIXELS * SPAN_SUBPIXELS / 2 + length / 2) / length;
+    }
+
     i32 ScaleFine(const i32 value, const ScaleAxis axis)
     {
         if (axis.Numerator == axis.Denominator) return value;

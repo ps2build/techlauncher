@@ -66,6 +66,9 @@ int monitor_is_refresh_open(uint32_t elapsed_ms);
 // or if `free_clusters` is an error code.
 uint32_t monitor_free_kib(int card_type, int free_clusters);
 
+// The free space that stays after an observation. Only a card that opens keeps its free space.
+uint32_t monitor_free_after_media(uint8_t media, uint32_t free_kib);
+
 void monitor_machine_init(struct monitor_machine* machine);
 
 // Moves a machine that has not probed yet, or that is absent, to the probing state. Returns 1 if the state changed.

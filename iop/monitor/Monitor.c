@@ -211,7 +211,7 @@ static void apply_observation(const uint32_t index, const uint8_t media, const u
     observation.operation_age_ms = age;
 
     struct device* const device = &devices[index];
-    if (device->machine.state != MONITOR_STATE_READY && media != MONITOR_MEDIA_OPENABLE) device->free_kib = MONITOR_FREE_UNKNOWN;
+    device->free_kib = monitor_free_after_media(media, device->free_kib);
 
     if (monitor_machine_observe(&device->machine, &observation)) publish_device(index);
 }

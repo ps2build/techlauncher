@@ -390,6 +390,14 @@ namespace
         CHECK(typeCalls == 1 && freeCalls == 1);
     }
 
+    void TestFreeAfterMedia()
+    {
+        CHECK(monitor_free_after_media(MONITOR_MEDIA_OPENABLE, 700) == 700);
+        CHECK(monitor_free_after_media(MONITOR_MEDIA_NONE, 700) == MONITOR_FREE_UNKNOWN);
+        CHECK(monitor_free_after_media(MONITOR_MEDIA_DETECTED, 700) == MONITOR_FREE_UNKNOWN);
+        CHECK(monitor_free_after_media(MONITOR_MEDIA_NONE, MONITOR_FREE_UNKNOWN) == MONITOR_FREE_UNKNOWN);
+    }
+
     void TestRefreshWindow()
     {
         CHECK(monitor_is_refresh_open(0));
@@ -429,6 +437,7 @@ int main()
     TestRefreshWindow();
     TestCardExports();
     TestQueryOrder();
+    TestFreeAfterMedia();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

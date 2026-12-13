@@ -20,7 +20,8 @@ namespace Platform
     // iomanX loads before the USB and MMCE drivers. With it, the ROM ioman gives every device in its own entry layout.
     void LoadFileManagerModule();
 
-    // The MMCE driver needs SIO2MAN, MCMAN and iomanX.
+    // The MMCE driver needs SIO2MAN, MCMAN and iomanX. It shares the SIO2 bus with the pads only through the lock of
+    // a SIO2MAN newer than 1.1, thus the controller and card modules come from the SDK, not from the ROM.
     void LoadMmceModule();
 
     void LoadUsbModules();

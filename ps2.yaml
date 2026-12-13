@@ -49,6 +49,9 @@ targets:
       - elf-loader2
       - poweroff
     embed_irx:
+      - sio2man
+      - padman
+      - mcman
       - iomanx
       - mmceman
       - poweroff

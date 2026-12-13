@@ -2,8 +2,9 @@
 
 #include <stdint.h>
 
-// The only version of the library "mcman" that the export table check accepts. It is version 1.1 of `rom0:MCMAN`.
-#define MONITOR_MCMAN_VERSION 0x101u
+// The only version of the library "mcman" that the export table check accepts. It is version 2.3 of the SDK `mcman.irx`,
+// which the launcher loads.
+#define MONITOR_MCMAN_VERSION 0x203u
 #define MONITOR_MCMAN_ORDINAL_FREE_CLUSTERS 38u
 #define MONITOR_MCMAN_ORDINAL_CARD_TYPE 39u
 

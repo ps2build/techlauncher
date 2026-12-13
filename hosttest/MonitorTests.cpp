@@ -324,7 +324,7 @@ namespace
         CHECK(clusters == 0x234 && type == 0x1FC);
 
         clusters = type = 0;
-        CHECK(!monitor_check_card_exports(0x203, table, &clusters, &type));
+        CHECK(!monitor_check_card_exports(0x101, table, &clusters, &type));
         CHECK(!monitor_check_card_exports(0x102, table, &clusters, &type));
         CHECK(!monitor_check_card_exports(0, table, &clusters, &type));
         CHECK(clusters == 0 && type == 0);

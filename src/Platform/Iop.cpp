@@ -14,6 +14,7 @@
 
 #include "bdm_irx.h"
 #include "bdmfs_fatfs_irx.h"
+#include "cdfs_irx.h"
 #include "iomanx_irx.h"
 #include "mcman_irx.h"
 #include "mmceman_irx.h"
@@ -123,6 +124,11 @@ namespace Platform
     void LoadMmceModule()
     {
         LoadEmbeddedModule("mmceman", mmceman_irx, size_mmceman_irx);
+    }
+
+    void LoadDiscModule()
+    {
+        LoadEmbeddedModule("cdfs", cdfs_irx, size_cdfs_irx);
     }
 
     void LoadUsbModules()

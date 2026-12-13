@@ -630,7 +630,11 @@ namespace
 
         CHECK(Storage::IsMonitored(Storage::DeviceId::MEMORY_CARD_2));
         CHECK(!Storage::IsMonitored(Storage::DeviceId::HOST));
-        CHECK(!Storage::IsMonitored(Storage::DeviceId::DISC));
+        CHECK(Storage::IsMonitored(Storage::DeviceId::DISC));
+        CHECK(Storage::Describe(Storage::DeviceId::DISC).MonitorSlot == MONITOR_DEVICE_DISC);
+        CHECK(!Storage::Describe(Storage::DeviceId::DISC).IsWritable);
+        CHECK(!Storage::HasAppFiles(Storage::DeviceId::DISC));
+        CHECK(Storage::HasAppFiles(Storage::DeviceId::MMCE_1));
         CHECK(Storage::Describe(Storage::DeviceId::DISC).IsOptional);
         CHECK(Storage::Describe(Storage::DeviceId::MMCE_1).IsOptional);
 

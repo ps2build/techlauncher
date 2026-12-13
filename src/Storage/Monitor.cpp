@@ -143,7 +143,9 @@ namespace Storage
 
         {
 
-            return id == DeviceId::USB ? usbBroker : cardBroker;
+            // The disc waits for the drive, thus it does not share the server of the cards.
+            const DeviceKind kind = Describe(id).Kind;
+            return kind == DeviceKind::USB_DRIVE || kind == DeviceKind::DISC ? usbBroker : cardBroker;
 
         }
 

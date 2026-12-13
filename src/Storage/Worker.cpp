@@ -51,6 +51,7 @@ namespace Storage
             Platform::LoadFileManagerModule();
             Platform::LoadMmceModule();
 
+            Platform::LoadDiscModule();
             Platform::LoadUsbModules();
             (void)StartMonitor();
             isBooted = true;

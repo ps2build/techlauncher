@@ -78,6 +78,8 @@ The 2026-12-12 budget predates the video modes and large-icon work. A current pa
 | rom0 SIO2MAN and PADMAN (c706) and rom0 MCMAN (c713, c730) load without problems under ps2link on the rig. | Console | c706, c713, c730 |
 | mmceman 2.1 (sdk-world) imports `iomanx`, which neither the ps2link IOP nor a reset IOP has. With the SDK `iomanx` loaded first it loads (id > 0, ret 0) next to rom0 SIO2MAN and MCMAN; it does not need the SDK `sio2man`. | Console, PCSX2 | 2026-12-13 |
 | With mmceman loaded, `mc0:/` still lists, `mmce0:/` lists the SD card of the owner's MMCE in slot 1, and `mmce1:/` fails to open with no MMCE in slot 2. | Console | 2026-12-13 |
+| With the ROM SIO2MAN, mmceman installs no SIO2 locks: it hooks SIO2MAN only if the library version is above 1.1. The pads then fail on the console. The SDK `sio2man` (2.7), `padman` and `mcman` (2.3) fix it (a657bf8). The monitor binds to the free-space exports of `mcman` 2.3. | Console, source reading | 2026-12-13 |
+| An MMCE probe holds the SIO2 bus. A probe on a port without an MMCE lasts until a timeout. With several hundred folders on the SD card, the pad is late while the MMCE scan runs and while Apps reads icons from the SD card. Probes only after a card arrives, at most 3 (542539f), made it better, but scrolling Apps stays slow. | Console | 2026-12-13 |
 | The memory card throughput was not measured. MagicGate cards are 2 Mbit/s nominal (250 KB/s ceiling). | Not measured | plan |
 
 ## USB, BDM and file I/O
@@ -130,6 +132,7 @@ The 2026-12-12 budget predates the video modes and large-icon work. A current pa
 |---|---|---|
 | Apps launched from memory card and USB run on the console, including apps that need the current working directory. | Console | c714 |
 | The SDK elf-loader2 reads the whole ELF on the EE, resets the IOP, loads rom0 SIO2MAN/MCMAN/MCSERV, relocates through a stub at 0x84000, flushes caches and calls ExecPS2. A program started from USB must load its own USB modules. | Source reading | c599 |
+| An AthenaEnv app started from `mmce0:` shows a broken screen (horizontal lines). The loader resets the IOP before the app starts, thus `mmce0:` does not exist for the app. Likely cause, not confirmed. The app was not tried from USB. Deferred. | Console | 2026-12-13 |
 | elf-loader2 checks the entry point but not segment address ranges; its truncated-file check compares the offset only. The launcher checks every load segment is inside the file and inside 0x100000..32 MB, and the entry is inside a segment. | Source reading | c599 |
 
 ## Boot timing
@@ -159,6 +162,14 @@ PCSX2 does not model IOP reset or module load time, and GS uploads are instant t
 | Cause of the packed hang through ps2link: ps2link starts the ELF as a thread with its args block in a0, so the kernel holds no launch arguments. The stub passed argc 0 to ExecPS2, and the payload's `__start` then read a0 as an args pointer and hung before main. Colour markers on the console showed the stub reach ExecPS2 and the payload reach its entry. Fix: tools branch `ps2pack-ps2link-args` (3cd4c15) copies ps2link's args when the kernel has none. packcheck packed with it passes through ps2link with the right argv0, and the packed launcher (362,320 bytes) starts and runs through ps2link. | Console | 2026-12-13 |
 | A 77 KB packed test program (`scratch/packcheck`, 3 MB bss) also hangs through ps2link: ps2link loads it at 0x1cefa10, starts 0x1d0001c, and nothing prints; ping still answers. The fault is in the stub under ps2link, not in the launcher. ps2link itself (packed, payload 0x94000 to 0xf4220) does not overlap a payload at 0x100000. | Console | 2026-12-13 |
 | The packed ELF (ps2pack stub entry 0x1d0001c, payload at 0x1cac080) hangs on the console when started through ps2link: black screen with signal, console still answers ping. The same file boots in PCSX2. The unpacked ELF works on the console. The stub already calls FlushCache 0 and 2. Suspect: the stub calls SetupThread and ExecPS2 from inside a ps2link thread. Cause not confirmed. | c731, c733 |
+
+## Disc (cdfs)
+
+| Fact | Measured on | Source |
+|---|---|---|
+| The SDK `cdfs` reads ISO 9660 discs of type PS1 CD, PS2 CD, PS2 DVD and DVD video. It checks the tray with `sceCdTrayReq(SCECdTrayCheck)`, which clears a flag of the drive, thus the monitor reads only `sceCdGetDiskType`. | Source reading | 2026-12-13 |
+| `cdfs` does not set the time of a directory entry. The monitor sends 0 for disc entries. | PCSX2 | 2026-12-13 |
+| PCSX2 gives a disc type of 0xFF (illegal) when it cannot find `SYSTEM.CNF` in the image, and 0x12 (PS2 CD) for an image with `BOOT2` in `SYSTEM.CNF`. | PCSX2 | 2026-12-13 |
 
 ## Save icons (.icn)
 

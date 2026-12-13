@@ -9,7 +9,7 @@ namespace Storage
             {"Memory card 2", "mc1:/", DeviceKind::MEMORY_CARD, 1, 1, false, true},
             {"USB drive", "mass:/", DeviceKind::USB_DRIVE, -1, 2, false, true},
             {"Host", "host:/", DeviceKind::HOST, -1, -1, true, true},
-            {"Disc", "cdfs:/", DeviceKind::DISC, -1, -1, true, false},
+            {"Disc", "cdfs:/", DeviceKind::DISC, -1, 5, true, false},
             {"MMCE 1", "mmce0:/", DeviceKind::MMCE, -1, 3, true, true},
             {"MMCE 2", "mmce1:/", DeviceKind::MMCE, -1, 4, true, true},
         };
@@ -23,5 +23,10 @@ namespace Storage
     bool IsMonitored(const DeviceId id)
     {
         return Describe(id).MonitorSlot >= 0;
+    }
+
+    bool HasAppFiles(const DeviceId id)
+    {
+        return Describe(id).Kind != DeviceKind::DISC;
     }
 }

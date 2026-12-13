@@ -10,6 +10,7 @@ targets:
       - iop/monitor
     imports_lst: iop/monitor/imports.lst
     headers:
+      - cdvd
       - intrman
       - loadcore
       - sifcmd
@@ -54,6 +55,7 @@ targets:
       - mcman
       - iomanx
       - mmceman
+      - cdfs
       - poweroff
       - usbd
       - bdm

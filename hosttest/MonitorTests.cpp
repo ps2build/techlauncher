@@ -703,6 +703,22 @@ namespace
         // The attribute 0x1000 of a card entry is the PS1 flag, not a folder.
         CHECK(!monitor_is_directory_mode(0x1000 | 0x0010));
     }
+
+    void TestDiscClass()
+    {
+        CHECK(monitor_classify_disc(0x00) == MONITOR_DISC_EMPTY);
+        CHECK(monitor_classify_disc(-1) == MONITOR_DISC_SPINNING);
+
+        for (int type = 0x01; type <= 0x04; type++) CHECK(monitor_classify_disc(type) == MONITOR_DISC_SPINNING);
+        for (int type = 0x10; type <= 0x14; type++) CHECK(monitor_classify_disc(type) == MONITOR_DISC_READABLE);
+
+        CHECK(monitor_classify_disc(0xFE) == MONITOR_DISC_READABLE);
+        CHECK(monitor_classify_disc(0x05) == MONITOR_DISC_OTHER);
+        CHECK(monitor_classify_disc(0x15) == MONITOR_DISC_OTHER);
+        CHECK(monitor_classify_disc(0xFC) == MONITOR_DISC_OTHER);
+        CHECK(monitor_classify_disc(0xFD) == MONITOR_DISC_OTHER);
+        CHECK(monitor_classify_disc(0xFF) == MONITOR_DISC_OTHER);
+    }
 }
 
 int main()
@@ -717,6 +733,7 @@ int main()
     TestBatchDamaged();
     TestCardStatus();
     TestDirectoryMode();
+    TestDiscClass();
     TestReadStamp();
     TestAddMinutes();
     TestStampLimits();

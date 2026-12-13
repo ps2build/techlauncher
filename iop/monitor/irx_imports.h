@@ -3,6 +3,7 @@
 #include <irx.h>
 
 #include <bdm.h>
+#include <cdvdman.h>
 #include <errno.h>
 #include <intrman.h>
 #include <iox_stat.h>

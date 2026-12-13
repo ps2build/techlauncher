@@ -76,6 +76,16 @@ int monitor_is_directory_mode(const unsigned int mode)
     return (mode & MONITOR_MODE_CARD_DIRECTORY) != 0;
 }
 
+enum monitor_disc_class monitor_classify_disc(const int type)
+{
+    if (type == MONITOR_DISC_NONE) return MONITOR_DISC_EMPTY;
+    if (type < 0 || (type >= MONITOR_DISC_DETECTING && type <= MONITOR_DISC_DETECTING_DVD_DUAL))
+        return MONITOR_DISC_SPINNING;
+
+    const int is_game = type >= MONITOR_DISC_PS1_CD && type <= MONITOR_DISC_PS2_DVD;
+    return is_game || type == MONITOR_DISC_DVD_VIDEO ? MONITOR_DISC_READABLE : MONITOR_DISC_OTHER;
+}
+
 int monitor_is_refresh_open(const uint64_t elapsed_ticks)
 {
     return elapsed_ticks < (uint64_t)MONITOR_REFRESH_WINDOW_MS * MONITOR_TICKS_PER_MS;

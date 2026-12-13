@@ -73,4 +73,7 @@ namespace Storage
 
     // True if the IOP monitor watches the device. The device "host:" is not watched. Its files use the C library.
     [[nodiscard]] bool IsMonitored(DeviceId id);
+
+    // True if app discovery walks the device. A disc is one app: the disc itself.
+    [[nodiscard]] bool HasAppFiles(DeviceId id);
 }

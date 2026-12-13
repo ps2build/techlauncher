@@ -14,6 +14,11 @@ _Static_assert(MONITOR_ERROR_NO_DEVICE == ENODEV, "ENODEV");
 _Static_assert(MONITOR_ERROR_NO_FORMAT == EFORMAT, "EFORMAT");
 _Static_assert(MONITOR_MODE_CARD_TYPE_MASK == FIO_SO_IFMT, "FIO_SO_IFMT");
 _Static_assert(MONITOR_MODE_CARD_DIRECTORY == FIO_SO_IFDIR, "FIO_SO_IFDIR");
+_Static_assert(MONITOR_DISC_DETECTING == SCECdDETCT, "SCECdDETCT");
+_Static_assert(MONITOR_DISC_DETECTING_DVD_DUAL == SCECdDETCTDVDD, "SCECdDETCTDVDD");
+_Static_assert(MONITOR_DISC_PS1_CD == SCECdPSCD, "SCECdPSCD");
+_Static_assert(MONITOR_DISC_PS2_DVD == SCECdPS2DVD, "SCECdPS2DVD");
+_Static_assert(MONITOR_DISC_DVD_VIDEO == SCECdDVDV, "SCECdDVDV");
 
 IRX_ID("launcher_monitor", 1, 1);
 
@@ -65,7 +70,8 @@ struct server
     struct monitor_request request __attribute__((aligned(64)));
     struct monitor_batch batch __attribute__((aligned(64)));
     struct list_cursor cursor;
-    // iomanX gives the entries of the USB and MMCE drivers to the ROM ioman in its layout.
+    // iomanX gives the entries of the USB and MMCE drivers to the ROM ioman in its layout. The disc driver uses that
+    // layout.
     io_dirent_t raw __attribute__((aligned(64)));
     volatile uint32_t operation_start;
     volatile uint32_t operation_device;
@@ -209,6 +215,17 @@ static uint8_t probe_root(const char* const root)
 
 // A status request takes no file handle of the card driver. The driver has 3 handles for both cards, and file
 // operations of the EE can hold all of them.
+static void set_disc_type(const int type)
+{
+    if (type < 0 || table_image.disc_type == (uint32_t)type) return;
+
+    WaitSema(table_lock);
+    table_image.disc_type = (uint32_t)type;
+    SignalSema(table_lock);
+
+    publish_device(MONITOR_DEVICE_DISC);
+}
+
 static int probe_card(const char* const root)
 {
     io_stat_t details __attribute__((aligned(64)));
@@ -391,7 +408,7 @@ static void usb_poll_thread(void* const argument)
 
     for (uint32_t tick = 0;; tick++)
     {
-        const int is_busy = usb_server.operation_device != NO_DEVICE;
+        const int is_busy = usb_server.operation_device == MONITOR_DEVICE_USB;
         const uint32_t age = is_busy ? operation_age_ms(&usb_server) : 0;
         const int is_connecting = devices[MONITOR_DEVICE_USB].machine.state == MONITOR_STATE_MOUNTING;
         const int is_due = tick % USB_PROBE_TICKS == 0 || is_connecting || usb_connected != 0;
@@ -406,6 +423,53 @@ static void usb_poll_thread(void* const argument)
             apply_observation(MONITOR_DEVICE_USB, usb_media(), 0);
         }
 
+        DelayThread(POLL_MICROSECONDS);
+    }
+}
+
+// The disc has its own thread because the driver "cdfs" waits until the drive is ready. The disc listings use the USB
+// server. Only the driver "cdfs" checks the tray: the check clears a flag of the drive that the driver needs.
+static void poll_disc(void)
+{
+    struct device* const disc = &devices[MONITOR_DEVICE_DISC];
+
+    if (usb_server.operation_device == MONITOR_DEVICE_DISC)
+    {
+        apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_OPENABLE, operation_age_ms(&usb_server));
+        return;
+    }
+
+    const int type = sceCdGetDiskType();
+    set_disc_type(type);
+
+    const enum monitor_disc_class disc_class = monitor_classify_disc(type);
+    if (disc_class == MONITOR_DISC_SPINNING) return;
+
+    if (disc_class != MONITOR_DISC_READABLE)
+    {
+        apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_NONE, 0);
+        return;
+    }
+
+    if (is_online_state(disc->machine.state))
+    {
+        apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_OPENABLE, 0);
+        return;
+    }
+
+    if (disc->machine.mount_attempts >= MONITOR_MOUNT_ATTEMPT_LIMIT) return;
+
+    begin_probe(MONITOR_DEVICE_DISC);
+    apply_observation(MONITOR_DEVICE_DISC, probe_root(disc->root) ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_DETECTED, 0);
+}
+
+static void disc_poll_thread(void* const argument)
+{
+    (void)argument;
+
+    for (;;)
+    {
+        poll_disc();
         DelayThread(POLL_MICROSECONDS);
     }
 }
@@ -426,6 +490,9 @@ static void decode_entry(const struct server* const server, struct listed_entry*
     entry->size = raw->stat.size;
     entry->mode = raw->stat.mode;
     memcpy(entry->mtime, raw->stat.mtime, sizeof entry->mtime);
+
+    // The driver "cdfs" does not set the time of an entry.
+    if (server->request.device == MONITOR_DEVICE_DISC) memset(entry->mtime, 0, sizeof entry->mtime);
 }
 
 static void fill_fields(const struct listed_entry* const entry, struct monitor_entry_fields* const fields)
@@ -666,7 +733,8 @@ int _start(const int argc, char* argv[])
     bdm_RegisterCallback(usb_callback);
 
     const int isStarted = start_thread(rpc_thread, &card_server) && start_thread(rpc_thread, &usb_server) &&
-                          start_thread(card_poll_thread_main, NULL) && start_thread(usb_poll_thread, NULL);
+                          start_thread(card_poll_thread_main, NULL) && start_thread(usb_poll_thread, NULL) &&
+                          start_thread(disc_poll_thread, NULL);
     if (!isStarted) return MODULE_NO_RESIDENT_END;
 
     printf("launcher_monitor: started\n");

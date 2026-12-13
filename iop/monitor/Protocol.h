@@ -11,6 +11,17 @@
 #define MONITOR_DEVICE_MMCE_2 4u
 #define MONITOR_DEVICE_DISC 5u
 
+// Values of `disc_type`. They are the values of `sceCdGetDiskType`.
+#define MONITOR_DISC_NONE 0x00u
+#define MONITOR_DISC_DETECTING 0x01u
+#define MONITOR_DISC_DETECTING_DVD_DUAL 0x04u
+#define MONITOR_DISC_PS1_CD 0x10u
+#define MONITOR_DISC_PS1_CD_AUDIO 0x11u
+#define MONITOR_DISC_PS2_CD 0x12u
+#define MONITOR_DISC_PS2_CD_AUDIO 0x13u
+#define MONITOR_DISC_PS2_DVD 0x14u
+#define MONITOR_DISC_DVD_VIDEO 0xFEu
+
 #define MONITOR_SERVER_CARDS 0x4C500001
 #define MONITOR_SERVER_USB 0x4C500002
 
@@ -53,12 +64,13 @@ struct monitor_slot
 };
 
 // The IOP writes the whole table by one DMA. `sequence_head` and `sequence_tail` have the same value in a table that
-// is complete. The table is 112 bytes.
+// is complete. The table is 112 bytes. `disc_type` is the last disc type that the drive gave.
 struct monitor_table
 {
     uint32_t sequence_head;
     struct monitor_slot slots[MONITOR_DEVICE_COUNT];
-    uint32_t reserved[2];
+    uint32_t disc_type;
+    uint32_t reserved;
     uint32_t sequence_tail;
 };
 

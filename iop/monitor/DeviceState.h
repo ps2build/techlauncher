@@ -20,6 +20,14 @@ enum monitor_media
     MONITOR_MEDIA_OPENABLE
 };
 
+enum monitor_disc_class
+{
+    MONITOR_DISC_EMPTY = 0,
+    MONITOR_DISC_SPINNING,
+    MONITOR_DISC_READABLE,
+    MONITOR_DISC_OTHER
+};
+
 struct monitor_machine
 {
     uint8_t state;
@@ -62,6 +70,10 @@ int monitor_classify_card_status(int status);
 
 // The mode of an entry in the layout of the ROM ioman. iomanX gives the entries of its own devices in this layout too.
 int monitor_is_directory_mode(unsigned int mode);
+
+// `type` is a result of `sceCdGetDiskType`. A negative result is a failed request and counts as spinning: the state
+// stays as it is. A readable disc has a file system that the driver "cdfs" can read.
+enum monitor_disc_class monitor_classify_disc(int type);
 
 // Returns 1 if a request that is `elapsed_ticks` old can still start. The unit is a tick of the system clock.
 int monitor_is_refresh_open(uint64_t elapsed_ticks);

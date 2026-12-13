@@ -427,6 +427,23 @@ namespace
         CHECK(ContentCrcOf(AppList()) != ContentCrcOf(one));
     }
 
+    void TestFindInFolder()
+    {
+        AppList list;
+        CHECK(list.Add(EntryOf("mass:/b/zed.elf", "zed", 1, 0, 0, DeviceId::USB)));
+        CHECK(list.Add(EntryOf("mc0:/a/Alpha.elf", "Alpha", 2, 0, 0, DeviceId::MEMORY_CARD_1)));
+        CHECK(list.FindInFolder("mass:/b") == 0);
+        CHECK(list.FindInFolder("mc0:/a") == 1);
+        CHECK(list.FindInFolder("mc0:/missing") == list.Count());
+        CHECK(list.FindInFolder("mc0:") == list.Count());
+
+        CHECK(list.Add(EntryOf("mass:/b/second.elf", "second", 4, 0, 0, DeviceId::USB)));
+        CHECK(list.FindInFolder("mass:/b") == list.Count());
+
+        CHECK(list.Add(EntryOf("mass:/b/deep/third.elf", "third", 5, 0, 0, DeviceId::USB)));
+        CHECK(list.FindInFolder("mass:/b/deep") == 3);
+    }
+
     void TestAppList()
     {
         AppList list;
@@ -686,6 +703,7 @@ int main()
     TestPrune();
     TestContentCrc();
     TestAppList();
+    TestFindInFolder();
     TestFolderStack();
     TestVolumeIdentity();
     TestRootFingerprint();

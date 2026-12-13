@@ -51,7 +51,7 @@ namespace Motion
 
         inline constexpr Cycle CUBE = {16.0f, false};
         inline constexpr Cycle CUBE_FOCUSED = {5.0f, false};
-        inline constexpr Cycle HERO_CUBE = {16.0f, false};
+        inline constexpr Cycle HERO_CUBE = {12.0f, false};
         inline constexpr Cycle HERO_CUBE_FOCUSED = {6.0f, false};
         inline constexpr Cycle SPINNER = {1.4f, false};
         inline constexpr Cycle PULSE = {1.6f, false};

@@ -33,8 +33,6 @@ namespace Ui
         std::span<const BadgeHint> MoreBadges = {};
     };
 
-    // Draws the hints. If `activity` is not empty, it draws a turning square and the text at the right end. `frame` is
-    // the frame counter of the program.
-    void DrawButtonStrip(Gs::DrawList& list, const Strip& strip, std::string_view activity, u32 frame,
-                         const Fonts& fonts);
+    // Draws the hints. If `activity` is not empty, it draws a turning square and the text at the right end.
+    void DrawButtonStrip(Gs::DrawList& list, const Strip& strip, std::string_view activity, const Fonts& fonts);
 }

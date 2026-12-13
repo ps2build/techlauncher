@@ -24,6 +24,13 @@ namespace Motion
         NoteMoving();
     }
 
+    void Restart(Timeline& timeline)
+    {
+        timeline.Start = Now();
+        timeline.Fields = 0;
+        timeline.IsBegun = true;
+    }
+
     void Stop(Timeline& timeline)
     {
         timeline = Timeline{};

@@ -1,7 +1,6 @@
 #include "Ui/PulseSquare.h"
 
-#include "Motion/Curve.h"
-#include "Ui/Motion.h"
+#include "Motion/Loop.h"
 #include "Ui/Palette.h"
 
 #include <cmath>
@@ -10,7 +9,6 @@ namespace Ui
 {
     namespace
     {
-        constexpr float SECONDS_PER_PULSE = 1.6f;
         constexpr float LOWEST_OPACITY = 0.3f;
 
         // The CSS box is 6 pixels with a border of 1.5 pixels. The line is drawn 1 pixel wide on the middle of the
@@ -24,17 +22,12 @@ namespace Ui
         }
     }
 
-    float PulseOpacity(const u32 frame)
+    float PulseOpacity()
     {
-        const float turns = TurnsAt(frame, SECONDS_PER_PULSE);
-        const bool isFalling = turns < 0.5f;
-        const float half = isFalling ? turns * 2.0f : (turns - 0.5f) * 2.0f;
-        const float eased = Motion::Ease(Motion::EASE_IN_OUT, half);
-
-        return isFalling ? 1.0f - (1.0f - LOWEST_OPACITY) * eased : LOWEST_OPACITY + (1.0f - LOWEST_OPACITY) * eased;
+        return 1.0f - (1.0f - LOWEST_OPACITY) * Motion::SwingOf(Motion::Token::PULSE);
     }
 
-    i32 DrawPulseSquare(Gs::DrawList& list, const i32 x, const i32 centreY, const u32 frame, const Gs::Color color)
+    i32 DrawPulseSquare(Gs::DrawList& list, const i32 x, const i32 centreY, const Gs::Color color)
     {
         const float centreX = static_cast<float>(x) + static_cast<float>(PULSE_SQUARE_SIZE) / 2.0f;
         const float middle = static_cast<float>(centreY);
@@ -46,7 +39,7 @@ namespace Ui
         };
 
         Gs::Color faded = color;
-        faded.A = Alpha(PulseOpacity(frame) * static_cast<float>(color.A) / static_cast<float>(Alpha(1.0f)));
+        faded.A = Alpha(PulseOpacity() * static_cast<float>(color.A) / static_cast<float>(Alpha(1.0f)));
 
         list.DrawOutline(points, faded);
         return PULSE_SQUARE_SIZE;

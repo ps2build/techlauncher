@@ -15,6 +15,10 @@ namespace Motion
 
     void Begin(Timeline& timeline, float seconds);
 
+    // Starts a stopwatch: a timeline that measures the time since this call. It does not note motion, because the
+    // caller can restart it in each loop.
+    void Restart(Timeline& timeline);
+
     // Puts the timeline back to the state before `Begin`.
     void Stop(Timeline& timeline);
 

@@ -36,9 +36,4 @@ namespace Ui
 
         applied = wanted;
     }
-
-    bool IsMotionReduced()
-    {
-        return applied.Motion == Storage::MotionMode::REDUCED;
-    }
 }

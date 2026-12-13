@@ -1,6 +1,6 @@
 #include "Ui/AppIcon.h"
 
-#include "Ui/Appearance.h"
+#include "Motion/Loop.h"
 #include "Ui/IconMesh.h"
 
 namespace Ui
@@ -15,9 +15,12 @@ namespace Ui
         constexpr usize WRITES_FOR_SCREEN = 6000;
         constexpr usize WRITES_PER_VERTEX = 3;
 
+        // The animation clock of the icon files runs at 60 frames in one second.
+        constexpr float ICON_FRAMES_PER_SECOND = 60.0f;
+
         IconScratch scratch;
         IconMesh mesh;
-        u32 clockFrames = 0;
+        float clockFrames = 0.0f;
         u32 spentVertices = 0;
     }
 
@@ -25,7 +28,7 @@ namespace Ui
     {
         UpdateIconStore();
 
-        if (!IsMotionReduced()) clockFrames++;
+        clockFrames += Motion::LoopStepSeconds() * ICON_FRAMES_PER_SECOND;
         spentVertices = 0;
     }
 
@@ -46,7 +49,7 @@ namespace Ui
         if (spentVertices + vertices > FRAME_VERTEX_BUDGET) return false;
         if (list.WritesLeft() < vertices * WRITES_PER_VERTEX + WRITES_FOR_SCREEN) return false;
 
-        const IconPlacement placement = {shape, pose, static_cast<float>(clockFrames), opacity};
+        const IconPlacement placement = {shape, pose, clockFrames, opacity};
         if (!BuildIconMesh(icon.View, placement, scratch, mesh)) return false;
 
         spentVertices += vertices;

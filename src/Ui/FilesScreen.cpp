@@ -83,7 +83,7 @@ namespace Ui
             state.Folder.Assign(folder);
             state.Focus = 0;
             state.FirstVisible = 0;
-            state.ActiveFrames = 0;
+            Motion::Restart(state.Active);
             ClearMarks(state.Marks);
 
             if (!folder.empty()) Storage::RequestListing(folder);
@@ -166,13 +166,13 @@ namespace Ui
         }
 
         void DrawRowName(Gs::DrawList& list, const Gs::LoadedFont& font, const i32 centreY, const std::string_view name,
-                          const bool isActive, const i32 activeFrames)
+                          const bool isActive, const float activeSeconds)
         {
             const i32 maxWidth = NAME_RIGHT - NAME_X;
 
             if (isActive)
             {
-                DrawTextMarquee(list, font, NAME_X, centreY, maxWidth, name, Palette::TEXT, activeFrames);
+                DrawTextMarquee(list, font, NAME_X, centreY, maxWidth, name, Palette::TEXT, activeSeconds);
                 return;
             }
 
@@ -180,7 +180,7 @@ namespace Ui
         }
 
         void DrawRow(Gs::DrawList& list, const i32 y, const Row& row, const bool isMarked, const RowLook look,
-                     const i32 activeFrames, const Fonts& fonts)
+                     const float activeSeconds, const Fonts& fonts)
         {
             const i32 centreY = y + ROW_HEIGHT / 2;
             const Gs::LoadedFont& nameFont = look == RowLook::PLAIN ? fonts.Body : fonts.BodyStrong;
@@ -188,7 +188,7 @@ namespace Ui
             DrawRowPane(list, {LEFT, y, RIGHT - LEFT, ROW_HEIGHT}, look);
             DrawMarkBox(list, MARK_X, centreY, isMarked);
             DrawTextMiddle(list, fonts.Icons, ICON_X, centreY, IconOf(row), Palette::DIM);
-            DrawRowName(list, nameFont, centreY, row.Name, look == RowLook::FOCUSED, activeFrames);
+            DrawRowName(list, nameFont, centreY, row.Name, look == RowLook::FOCUSED, activeSeconds);
 
             if (row.Entry != nullptr) DrawRowDetails(list, centreY, *row.Entry, fonts);
         }
@@ -204,7 +204,7 @@ namespace Ui
                 const RowLook look = index == state.Focus ? currentLook : RowLook::PLAIN;
 
                 DrawRow(list, ROWS_TOP + i * ROW_HEIGHT, RowAt(index), IsMarked(state.Marks, index), look,
-                        state.ActiveFrames, fonts);
+                        Motion::SecondsOf(state.Active), fonts);
             }
         }
 
@@ -306,7 +306,7 @@ namespace Ui
 
     void RestartFilesMarquee(FilesState& state)
     {
-        state.ActiveFrames = 0;
+        Motion::Restart(state.Active);
     }
 
     bool HasFocusedFileRow(const FilesState& state)
@@ -356,7 +356,7 @@ namespace Ui
         const Storage::Path parent = Storage::ParentOf(state.Folder.View());
         if (pad.WasPressed(Platform::Button::CIRCLE) && !parent.IsEmpty()) OpenFolder(state, parent.View());
 
-        state.ActiveFrames = state.Focus == focusBefore ? state.ActiveFrames + 1 : 0;
+        if (state.Focus != focusBefore) Motion::Restart(state.Active);
     }
 
     void DrawFiles(Gs::DrawList& list, const FilesState& state, const bool hasFocus, const Fonts& fonts)

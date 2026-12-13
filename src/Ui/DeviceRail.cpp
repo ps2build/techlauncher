@@ -102,7 +102,7 @@ namespace Ui
         }
 
         void DrawRow(Gs::DrawList& list, const i32 y, const Row& row, const bool isCurrent, const bool hasFocus,
-                     const u32 frame, const Fonts& fonts)
+                     const Fonts& fonts)
         {
             const Gs::Rect rect = {Layout::SAFE_LEFT, y, Layout::RAIL_WIDTH, ROW_HEIGHT};
             const i32 centreY = y + ROW_HEIGHT / 2;
@@ -118,11 +118,11 @@ namespace Ui
 
             if (row.Kind == RowKind::BUSY)
             {
-                DrawSpinner(list, glyphX, centreY, frame, Palette::TEXT, SPINNER_SMALL_SIZE);
+                DrawSpinner(list, glyphX, centreY, Palette::TEXT, SPINNER_SMALL_SIZE);
             }
             else if (row.Kind == RowKind::SPINNING_UP)
             {
-                DrawPulseSquare(list, glyphX, centreY, frame, Palette::TEXT);
+                DrawPulseSquare(list, glyphX, centreY, Palette::TEXT);
             }
             else
             {
@@ -189,8 +189,7 @@ namespace Ui
         return -1;
     }
 
-    void DrawDeviceRail(Gs::DrawList& list, const i32 current, const bool hasFocus, const u32 frame,
-                        const Fonts& fonts)
+    void DrawDeviceRail(Gs::DrawList& list, const i32 current, const bool hasFocus, const Fonts& fonts)
     {
         constexpr i32 FIRST_ROW_Y = Layout::CONTENT_TOP + HEADER_HEIGHT + ROW_GAP;
 
@@ -206,7 +205,7 @@ namespace Ui
             const Core::FixedString<16> detail = DetailOf(id, kind);
             const i32 y = FIRST_ROW_Y + row * (ROW_HEIGHT + ROW_GAP);
 
-            DrawRow(list, y, {Storage::Describe(id).Label, detail.View(), kind}, current == row, hasFocus, frame, fonts);
+            DrawRow(list, y, {Storage::Describe(id).Label, detail.View(), kind}, current == row, hasFocus, fonts);
             row++;
         }
     }

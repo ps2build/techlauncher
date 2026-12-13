@@ -7,6 +7,7 @@
 #include "Ui/ButtonStrip.h"
 #include "Ui/Fonts.h"
 #include "Ui/HexView.h"
+#include "Motion/Timeline.h"
 #include "Ui/MarkSet.h"
 
 #include <span>
@@ -20,8 +21,8 @@ namespace Ui
         i32 Focus = 0;
         i32 FirstVisible = 0;
 
-        // The number of frames that the focused row has been the active item. The name marquee uses it.
-        i32 ActiveFrames = 0;
+        // The time that the focused row has been the active item. The name marquee uses it.
+        Motion::Timeline Active;
 
         // The marked rows of the open folder. A change of folder clears them.
         MarkSet Marks;

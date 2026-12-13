@@ -5,6 +5,7 @@
 #include "Storage/Path.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/Fonts.h"
+#include "Motion/Timeline.h"
 #include "Ui/PinCarousel.h"
 #include "Ui/PinReorder.h"
 
@@ -15,8 +16,8 @@ namespace Ui
         // The index of the focused pin.
         i32 Focus = 3;
 
-        // The number of frames that the focused pin has been the focus. The name marquee uses it.
-        i32 ActiveFrames = 0;
+        // The time that the focused pin has been the focus. The name marquee uses it.
+        Motion::Timeline Active;
 
         PinCarousel Carousel;
 
@@ -36,8 +37,7 @@ namespace Ui
     // it. Sets `options` to the focused pin if the user asks for its options.
     void UpdateHome(HomeState& state, Platform::PadState pad, Storage::Path& launch, Storage::Pin& options);
 
-    // `frame` is the frame counter of the program.
-    void DrawHome(Gs::DrawList& list, const HomeState& state, u32 frame, const Fonts& fonts);
+    void DrawHome(Gs::DrawList& list, const HomeState& state, const Fonts& fonts);
 
     // True if Home has the scene behind the metal bands. The screen with no pins has no scene.
     [[nodiscard]] bool HasHomeScene();

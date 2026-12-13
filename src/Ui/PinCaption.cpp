@@ -4,7 +4,8 @@
 #include "Gs/Display.h"
 #include "Storage/Pins.h"
 #include "Ui/Layout.h"
-#include "Ui/Motion.h"
+#include "Motion/Loop.h"
+#include "Motion/Tween.h"
 #include "Ui/Palette.h"
 #include "Ui/Widgets.h"
 
@@ -40,7 +41,6 @@ namespace Ui
         constexpr i32 FOCUSED_TICK_WIDTH = 26;
 
         // The sweep is a light band of 90 pixels that moves right through the pane and starts again.
-        constexpr float SWEEP_SECONDS = 3.2f;
         constexpr float SWEEP_WIDTH = 90.0f;
         constexpr float SWEEP_FROM = -140.0f;
         constexpr float SWEEP_TO = 420.0f;
@@ -51,9 +51,9 @@ namespace Ui
             return {color.R, color.G, color.B, Alpha(shown)};
         }
 
-        void DrawSweep(Gs::DrawList& list, const u32 frame)
+        void DrawSweep(Gs::DrawList& list)
         {
-            const float progress = Ease(EASE_IN_OUT, TurnsAt(frame, SWEEP_SECONDS));
+            const float progress = Motion::Ease(Motion::EASE_IN_OUT, Motion::PhaseOf(Motion::Token::SWEEP));
             const float left =
                 static_cast<float>(PANE_LEFT + PANE_BORDER) + SWEEP_FROM + (SWEEP_TO - SWEEP_FROM) * progress;
             const float middle = left + SWEEP_WIDTH / 2.0f;
@@ -74,7 +74,7 @@ namespace Ui
             list.FillAlphaPolygon({0xFF, 0xFF, 0xFF}, falling, inside);
         }
 
-        void DrawName(Gs::DrawList& list, const Storage::Pin& pin, const bool isFocus, const i32 activeFrames,
+        void DrawName(Gs::DrawList& list, const Storage::Pin& pin, const bool isFocus, const float activeSeconds,
                       const float shown, const Fonts& fonts)
         {
             const Gs::Color color = WithShown(Palette::TEXT, shown);
@@ -82,7 +82,7 @@ namespace Ui
             if (isFocus)
             {
                 DrawTextMarqueeCentred(list, fonts.Headline, CENTRE_X, NAME_CENTRE_Y, NAME_WIDTH, pin.Name.View(),
-                                       color, activeFrames);
+                                       color, activeSeconds);
                 return;
             }
 
@@ -124,19 +124,19 @@ namespace Ui
     }
 
     void DrawPinCaption(Gs::DrawList& list, const PinCarousel& carousel, const i32 focus, const PinReorder& order,
-                        const i32 activeFrames, const u32 frame, const Fonts& fonts)
+                        const float activeSeconds, const Fonts& fonts)
     {
         DrawLitPane(list, {PANE_LEFT, CAPTION_TOP, PANE_WIDTH, PANE_HEIGHT});
-        DrawSweep(list, frame);
+        DrawSweep(list);
 
         for (usize i = 0; i < carousel.Count; i++)
         {
-            const float shown = ValueOf(carousel.Pins[i].Shown, EASE_IN_OUT)[0];
+            const float shown = Motion::ValueOf(carousel.Pins[i].Shown)[0];
             if (Alpha(shown) == 0) continue;
 
             const Storage::Pin& pin = Storage::PinAt(static_cast<usize>(ShownIndex(order, static_cast<i32>(i))));
 
-            DrawName(list, pin, static_cast<i32>(i) == focus, activeFrames, shown, fonts);
+            DrawName(list, pin, static_cast<i32>(i) == focus, activeSeconds, shown, fonts);
             DrawDetails(list, pin, shown, fonts);
         }
 

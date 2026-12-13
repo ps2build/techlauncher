@@ -12,8 +12,7 @@
 #include "Storage/Monitor.h"
 #include "Storage/Pins.h"
 #include "Storage/RomRegion.h"
-#include "Ui/AnimationNote.h"
-#include "Ui/LaunchNotice.h"
+#include "Motion/Activity.h"
 
 namespace Ui
 {
@@ -22,11 +21,6 @@ namespace Ui
         bool IsAlwaysDrawn(const Section section)
         {
             return section == Section::HOME || section == Section::APPS;
-        }
-
-        bool IsVeilMoving(const Veil& veil)
-        {
-            return IsRunning(veil.Opacity) || veil.HoldFrames > 0 || veil.LaunchFrames >= 0;
         }
 
         bool IsDeviceBusy()
@@ -41,9 +35,9 @@ namespace Ui
 
         bool IsMotionRunning(const ShellState& shell)
         {
-            const bool isNoted = TakeAnimationNote();
+            const bool isNoted = Motion::TakeMoving();
 
-            return isNoted || IsLaunchNoticeShown(shell.Notice) || shell.IsStarting || shell.Entry.IsOpen || IsVeilMoving(shell.Fade) || !shell.Pending.IsEmpty() ||
+            return isNoted || shell.IsStarting || shell.Entry.IsOpen || !shell.Pending.IsEmpty() ||
                    Storage::ProgressOfOperation().IsActive || Storage::ProgressOfAppScan().IsScanning ||
                    IsDeviceBusy();
         }

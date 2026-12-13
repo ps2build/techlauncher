@@ -1,8 +1,7 @@
 #include "Ui/HomeScene.h"
 
 #include "Gs/Display.h"
-#include "Motion/Curve.h"
-#include "Ui/Motion.h"
+#include "Motion/Loop.h"
 #include "Ui/Palette.h"
 
 #include <cmath>
@@ -59,7 +58,6 @@ namespace Ui
         };
 
         constexpr float SHAFT_GLOW_OPACITY = 0.22f;
-        constexpr float SWAY_SECONDS = 16.0f;
         constexpr float SKEW_REST_DEGREES = -22.0f;
         constexpr float SKEW_SWAY_DEGREES = -14.0f;
         constexpr float SWAY_SHIFT = 40.0f;
@@ -88,7 +86,6 @@ namespace Ui
             {790.0f, 320.0f, 3.0f, 2.0f}, {860.0f, 370.0f, 2.0f, 5.0f}, {140.0f, 390.0f, 2.0f, 8.0f},
         };
 
-        constexpr float RISE_SECONDS = 9.0f;
         constexpr float RISE_DISTANCE = 190.0f;
         constexpr float RISE_PEAK_AT = 0.2f;
         constexpr float RISE_PEAK_OPACITY = 0.9f;
@@ -140,19 +137,9 @@ namespace Ui
             DrawGlow(list, SOFT_GLOW);
         }
 
-        // 0 at rest and 1 at the farthest sway, after `frame` frames. The sway eases in and out in both directions.
-        float SwayAt(const u32 frame, const float headStartSeconds)
+        void DrawShaft(Gs::DrawList& list, const Shaft& shaft)
         {
-            const float phase = TurnsAt(frame + static_cast<u32>(FramesOf(headStartSeconds)), SWAY_SECONDS);
-
-            if (phase < 0.5f) return Motion::Ease(Motion::EASE_IN_OUT, phase * 2.0f);
-
-            return 1.0f - Motion::Ease(Motion::EASE_IN_OUT, phase * 2.0f - 1.0f);
-        }
-
-        void DrawShaft(Gs::DrawList& list, const Shaft& shaft, const u32 frame)
-        {
-            const float sway = SwayAt(frame, shaft.HeadStartSeconds);
+            const float sway = Motion::SwingOf(Motion::Token::SWAY, shaft.HeadStartSeconds);
             const float skew =
                 std::tan((SKEW_REST_DEGREES + (SKEW_SWAY_DEGREES - SKEW_REST_DEGREES) * sway) * DEGREES_TO_RADIANS);
             const float shift = SWAY_SHIFT * sway;
@@ -202,9 +189,9 @@ namespace Ui
             return RISE_PEAK_OPACITY * (1.0f - phase) / (1.0f - RISE_PEAK_AT);
         }
 
-        void DrawDot(Gs::DrawList& list, const Dot& dot, const u32 frame)
+        void DrawDot(Gs::DrawList& list, const Dot& dot)
         {
-            const float phase = TurnsAt(frame + static_cast<u32>(FramesOf(dot.HeadStartSeconds)), RISE_SECONDS);
+            const float phase = Motion::PhaseOf(Motion::Token::RISE, dot.HeadStartSeconds);
             const float top = dot.Y - RISE_DISTANCE * phase;
             const float alpha = DotOpacityAt(phase) * ALPHA_OPAQUE;
 
@@ -212,20 +199,20 @@ namespace Ui
         }
     }
 
-    void DrawHomeScene(Gs::DrawList& list, const u32 frame)
+    void DrawHomeScene(Gs::DrawList& list)
     {
         DrawFloorAndGlow(list);
 
         for (const Shaft& shaft : SHAFTS)
         {
-            DrawShaft(list, shaft, frame);
+            DrawShaft(list, shaft);
         }
 
         DrawHorizonLine(list);
 
         for (const Dot& dot : DOTS)
         {
-            DrawDot(list, dot, frame);
+            DrawDot(list, dot);
         }
     }
 }

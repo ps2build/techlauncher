@@ -1,7 +1,7 @@
 #include "Ui/Widgets.h"
 
-#include "Ui/AnimationNote.h"
-#include "Ui/Motion.h"
+#include "Motion/Activity.h"
+#include "Motion/Loop.h"
 #include "Ui/Palette.h"
 #include "Ui/RoundedRect.h"
 
@@ -21,8 +21,6 @@ namespace Ui
         constexpr i32 CHIP_HEIGHT = 26;
         constexpr i32 CHIP_PADDING_X = 12;
 
-        // Times are in frames. The display shows one frame for each field, so 1 pixel for each frame is smooth.
-        constexpr i32 MARQUEE_HOLD_FRAMES = 60;
         constexpr i32 MARQUEE_GAP_PIXELS = 48;
 
         constexpr i32 LIT_PANE_BAND = 5;
@@ -52,7 +50,6 @@ namespace Ui
 
         // The CSS box has a border of 1.5 pixels. The line is drawn 1 pixel wide on the middle of the border.
         constexpr float SPINNER_FRAME_WIDTH = 1.5f;
-        constexpr float SPINNER_SECONDS_PER_TURN = 1.4f;
         constexpr float TURN_RADIANS = 6.2831853f;
 
         // The gradients of a box. Both start inside the frame of the box and fade in the direction of the box.
@@ -204,25 +201,27 @@ namespace Ui
         return DrawTextFitted(list, font, centreX - width / 2, centreY, maxWidth, text, color);
     }
 
-    i32 MarqueeOffset(const i32 age, const i32 textWidth, const i32 maxWidth)
+    i32 MarqueeOffset(const float seconds, const i32 textWidth, const i32 maxWidth)
     {
         if (textWidth <= maxWidth) return 0;
 
-        const i32 travel = textWidth + MARQUEE_GAP_PIXELS;
-        const i32 phase = age % (MARQUEE_HOLD_FRAMES + travel);
+        const float travelSeconds =
+            static_cast<float>(textWidth + MARQUEE_GAP_PIXELS) / Motion::Token::MARQUEE_PIXELS_PER_SECOND;
+        const float phase = std::fmod(seconds, Motion::Token::MARQUEE_HOLD_SECONDS + travelSeconds);
+        const float moving = std::max(0.0f, phase - Motion::Token::MARQUEE_HOLD_SECONDS);
 
-        return std::max(0, phase - MARQUEE_HOLD_FRAMES);
+        return static_cast<i32>(moving * Motion::Token::MARQUEE_PIXELS_PER_SECOND);
     }
 
     i32 DrawTextMarquee(Gs::DrawList& list, const Gs::LoadedFont& font, const i32 x, const i32 centreY,
-                        const i32 maxWidth, const std::string_view text, const Gs::Color color, const i32 age)
+                        const i32 maxWidth, const std::string_view text, const Gs::Color color, const float seconds)
     {
         const i32 textWidth = Gs::MeasureText(*font.Data, text);
         if (textWidth <= maxWidth) return DrawTextMiddle(list, font, x, centreY, text, color);
 
-        NoteAnimation();
+        Motion::NoteMoving();
 
-        const i32 first = x - MarqueeOffset(age, textWidth, maxWidth);
+        const i32 first = x - MarqueeOffset(seconds, textWidth, maxWidth);
 
         list.SetClip({x, 0, maxWidth, Gs::FRAME_HEIGHT});
         DrawTextMiddle(list, font, first, centreY, text, color);
@@ -233,11 +232,11 @@ namespace Ui
     }
 
     i32 DrawTextMarqueeCentred(Gs::DrawList& list, const Gs::LoadedFont& font, const i32 centreX, const i32 centreY,
-                               const i32 maxWidth, const std::string_view text, const Gs::Color color, const i32 age)
+                               const i32 maxWidth, const std::string_view text, const Gs::Color color, const float seconds)
     {
         const i32 width = std::min(Gs::MeasureText(*font.Data, text), maxWidth);
 
-        return DrawTextMarquee(list, font, centreX - width / 2, centreY, maxWidth, text, color, age);
+        return DrawTextMarquee(list, font, centreX - width / 2, centreY, maxWidth, text, color, seconds);
     }
 
     void DrawGlass(Gs::DrawList& list, const Gs::Rect rect, const Gs::Color fill, const float highlight,
@@ -393,13 +392,10 @@ namespace Ui
         DrawSquareFrame(list, rect, Palette::DIM);
     }
 
-    i32 DrawSpinner(Gs::DrawList& list, const i32 x, const i32 centreY, const u32 frame, const Gs::Color color,
-                    const i32 size)
+    i32 DrawSpinner(Gs::DrawList& list, const i32 x, const i32 centreY, const Gs::Color color, const i32 size)
     {
-        NoteAnimation();
-
         const float halfSide = (static_cast<float>(size) - SPINNER_FRAME_WIDTH) / 2.0f;
-        const float angle = TurnsAt(frame, SPINNER_SECONDS_PER_TURN) * TURN_RADIANS;
+        const float angle = Motion::PhaseOf(Motion::Token::SPINNER) * TURN_RADIANS;
         const float angleSin = std::sin(angle);
         const float angleCos = std::cos(angle);
         const float centreX = static_cast<float>(x) + static_cast<float>(size) / 2.0f;

@@ -1,5 +1,6 @@
 #include "Ui/OptionsMenu.h"
 
+#include "Motion/Timeline.h"
 #include "Storage/Device.h"
 #include "Ui/Layout.h"
 #include "Ui/Palette.h"
@@ -82,7 +83,7 @@ namespace Ui
             const i32 focusBefore = menu.Focus;
 
             menu.Focus = std::clamp(menu.Focus + StepOf(pad), 0, static_cast<i32>(menu.Count) - 1);
-            menu.ActiveFrames = menu.Focus == focusBefore ? menu.ActiveFrames + 1 : 0;
+            if (menu.Focus != focusBefore) Motion::Restart(menu.Active);
         }
 
         MenuAction ValueStepOf(const MenuRow& row, const Platform::PadState pad)
@@ -121,7 +122,7 @@ namespace Ui
         }
 
         void DrawRow(Gs::DrawList& list, const Gs::Rect rect, const MenuRow& row, const bool isFocus,
-                     const i32 activeFrames, const Fonts& fonts)
+                     const float activeSeconds, const Fonts& fonts)
         {
             if (!row.Value.empty())
             {
@@ -140,7 +141,7 @@ namespace Ui
             }
 
             DrawRowPane(list, rect, RowLook::SOLID);
-            DrawTextMarquee(list, fonts.BodyStrong, textX, centreY, textWidth, row.Label, Palette::INK, activeFrames);
+            DrawTextMarquee(list, fonts.BodyStrong, textX, centreY, textWidth, row.Label, Palette::INK, activeSeconds);
         }
     }
 
@@ -155,7 +156,7 @@ namespace Ui
         }
 
         menu.Focus = 0;
-        menu.ActiveFrames = 0;
+        Motion::Restart(menu.Active);
         menu.Header.Clear();
         menu.IsOpen = true;
     }
@@ -199,7 +200,7 @@ namespace Ui
 
         for (usize i = 0; i < menu.Count; i++)
         {
-            DrawRow(list, RowRect(menu, i), menu.Rows[i], static_cast<i32>(i) == menu.Focus, menu.ActiveFrames, fonts);
+            DrawRow(list, RowRect(menu, i), menu.Rows[i], static_cast<i32>(i) == menu.Focus, Motion::SecondsOf(menu.Active), fonts);
         }
     }
 

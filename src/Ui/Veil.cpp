@@ -1,84 +1,64 @@
 #include "Ui/Veil.h"
 
 #include "Gs/Display.h"
-#include "Ui/Appearance.h"
 #include "Ui/Palette.h"
 
 namespace Ui
 {
     namespace
     {
-        constexpr float HOLD_SECONDS = 0.15f;
-        constexpr float REVEAL_SECONDS = 0.4f;
-        constexpr float COVER_SECONDS = 0.3f;
-
-        constexpr Values<1> CLEAR = {0.0f};
-        constexpr Values<1> OPAQUE = {1.0f};
+        constexpr Motion::Values<1> CLEAR = {0.0f};
+        constexpr Motion::Values<1> OPAQUE = {1.0f};
 
         float OpacityOf(const Veil& veil)
         {
-            return ValueOf(veil.Opacity, EASE_IN_OUT)[0];
-        }
-
-        // Reduced motion skips the fade: the veil changes in one frame.
-        void MoveVeil(Veil& veil, const Values<1>& target, const float seconds)
-        {
-            if (IsMotionReduced())
-            {
-                Settle(veil.Opacity, target);
-                return;
-            }
-
-            Retarget(veil.Opacity, EASE_IN_OUT, target, seconds);
+            return Motion::ValueOf(veil.Opacity)[0];
         }
     }
 
     Veil StartVeil()
     {
         Veil veil;
-        Settle(veil.Opacity, OPAQUE);
-        veil.HoldFrames = FramesOf(HOLD_SECONDS);
+        Motion::Settle(veil.Opacity, OPAQUE);
+        Motion::Begin(veil.Hold, Motion::Token::VEIL_HOLD);
 
         return veil;
     }
 
     void AdvanceVeil(Veil& veil)
     {
-        Advance(veil.Opacity);
-        if (veil.LaunchFrames >= 0) veil.LaunchFrames++;
+        if (!veil.Hold.IsBegun || Motion::IsRunning(veil.Hold)) return;
 
-        if (veil.HoldFrames == 0) return;
-
-        veil.HoldFrames--;
-        if (veil.HoldFrames == 0) MoveVeil(veil, CLEAR, REVEAL_SECONDS);
+        Motion::Stop(veil.Hold);
+        Motion::Start(veil.Opacity, Motion::Token::VEIL_REVEAL, CLEAR);
     }
 
     void HoldVeil(Veil& veil)
     {
-        veil.HoldFrames = FramesOf(HOLD_SECONDS);
+        Motion::Begin(veil.Hold, Motion::Token::VEIL_HOLD);
     }
 
     void CoverVeil(Veil& veil)
     {
-        veil.HoldFrames = 0;
-        veil.LaunchFrames = 0;
-        MoveVeil(veil, OPAQUE, COVER_SECONDS);
+        Motion::Stop(veil.Hold);
+        veil.IsLaunching = true;
+        Motion::Start(veil.Opacity, Motion::Token::VEIL_COVER, OPAQUE);
     }
 
     void RevealVeil(Veil& veil)
     {
-        veil.LaunchFrames = -1;
-        MoveVeil(veil, CLEAR, REVEAL_SECONDS);
+        veil.IsLaunching = false;
+        Motion::Start(veil.Opacity, Motion::Token::VEIL_REVEAL, CLEAR);
     }
 
     bool IsVeilAcceptingInput(const Veil& veil)
     {
-        return veil.LaunchFrames < 0;
+        return !veil.IsLaunching;
     }
 
     bool IsVeilCovered(const Veil& veil)
     {
-        return veil.LaunchFrames >= 0 && !IsRunning(veil.Opacity) && OpacityOf(veil) >= 1.0f;
+        return veil.IsLaunching && !Motion::IsRunning(veil.Opacity) && OpacityOf(veil) >= 1.0f;
     }
 
     void DrawVeil(Gs::DrawList& list, const Veil& veil)

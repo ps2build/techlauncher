@@ -1,7 +1,8 @@
 #pragma once
 
 #include "Gs/DrawList.h"
-#include "Ui/Transition.h"
+#include "Motion/Timeline.h"
+#include "Motion/Tween.h"
 
 namespace Ui
 {
@@ -9,22 +10,22 @@ namespace Ui
     // launcher starts a program.
     struct Veil
     {
-        Transition<1> Opacity;
+        Motion::Tween<1> Opacity;
 
-        // The number of frames that the veil stays opaque at start. The value is 0 when the fade out has begun.
-        i32 HoldFrames = 0;
+        // The time that the veil stays opaque at start. The fade out begins when it ends.
+        Motion::Timeline Hold;
 
-        // The number of frames since the fade in for a launch began. The value is -1 if no launch is in progress.
-        i32 LaunchFrames = -1;
+        // True from the start of the fade in for a launch to the start of the fade out after a launch that failed.
+        bool IsLaunching = false;
     };
 
     // The veil as it is at start.
     [[nodiscard]] Veil StartVeil();
 
-    // Call this one time for each frame, before the other functions.
+    // Call this one time for each loop, before the other functions.
     void AdvanceVeil(Veil& veil);
 
-    // Keeps the veil opaque. Call it one time for each frame, before `AdvanceVeil`, for as long as the veil must stay.
+    // Keeps the veil opaque. Call it one time for each loop, before `AdvanceVeil`, for as long as the veil must stay.
     // The fade out begins after the hold time that follows the last call.
     void HoldVeil(Veil& veil);
 

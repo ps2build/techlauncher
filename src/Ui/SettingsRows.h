@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Types.h"
+#include "Storage/PicturePosition.h"
 #include "Storage/Settings.h"
 
 #include <span>
@@ -11,6 +12,7 @@ namespace Ui
 {
     enum class SettingId : u8
     {
+        PICTURE_POSITION,
         MOTION,
         ICON_ANIMATION,
         COLOUR_SET,
@@ -49,13 +51,15 @@ namespace Ui
 
     [[nodiscard]] std::span<const SettingGroup> SettingGroups();
 
-    // `direction` is -1 for the previous value and 1 for the next value. The last value is followed by the first.
-    [[nodiscard]] Storage::Settings Stepped(const Storage::Settings& settings, SettingId id, i32 direction);
+    // `direction` is -1 for the previous value and 1 for the next value. The last value is followed by the first. The
+    // picture position stops at its limits and changes the value of `axis` only.
+    [[nodiscard]] Storage::Settings Stepped(const Storage::Settings& settings, SettingId id, i32 direction,
+                                            Storage::PositionAxis axis);
 
     // The default value of the row.
     [[nodiscard]] Storage::Settings Reset(const Storage::Settings& settings, SettingId id);
 
-    // The value of a `TEXT` row.
+    // The value of a `TEXT` row. The view of the picture position stays valid until the next call.
     [[nodiscard]] std::string_view ValueTextOf(const Storage::Settings& settings, SettingId id);
 
     // The value of an `INFO` row. It is empty while the console information is not read.

@@ -24,6 +24,12 @@ namespace Ui
             {"O", "Back"},
         };
 
+        constexpr Hint POSITION_HINTS[] = {
+            {"T", "Reset"},
+            {"X", "Axis"},
+            {"O", "Back"},
+        };
+
         constexpr Hint BACK_HINTS[] = {{"O", "Back"}};
         constexpr Hint POWER_OFF_HINTS[] = {{"X", "Power off"}, {"O", "Back"}};
         constexpr Hint RAIL_HINTS[] = {{"X", "Open"}};
@@ -61,6 +67,9 @@ namespace Ui
         constexpr i32 RIGHT_ARROW_X = VALUE_RIGHT + ARROW_GAP;
 
         constexpr float NUDGE_PIXELS = 3.0f;
+
+        // The gap between the comma and the y value, in pixels.
+        constexpr i32 POSITION_GAP = 5;
 
         constexpr i32 SWATCH_COUNT = static_cast<i32>(Storage::ColourSet::COUNT);
         constexpr i32 SWATCHES_WIDTH = SWATCH_COUNT * SWATCH_SIZE + (SWATCH_COUNT - 1) * SWATCH_GAP;
@@ -185,7 +194,7 @@ namespace Ui
 
         void ChangeValue(SettingsState& state, ConfirmDialog& confirm, const SettingRow& row, const i32 direction)
         {
-            ApplySettings(state, confirm, row, Stepped(StartSettingsOf(row.Id), row.Id, direction));
+            ApplySettings(state, confirm, row, Stepped(StartSettingsOf(row.Id), row.Id, direction, state.Axis));
 
             Motion::Settle(state.ValueHidden, Motion::Values<1>{1.0f});
             Motion::Start(state.ValueHidden, Motion::Token::VALUE_CHANGE, Motion::Values<1>{0.0f});
@@ -221,6 +230,11 @@ namespace Ui
             Motion::Settle(state.RingIndex, chosen);
         }
 
+        void SwitchAxis(SettingsState& state)
+        {
+            state.Axis = state.Axis == Storage::PositionAxis::X ? Storage::PositionAxis::Y : Storage::PositionAxis::X;
+        }
+
         void UpdateRows(SettingsState& state, const Platform::PadState pad, ConfirmDialog& confirm)
         {
             const std::span<const SettingRow> rows = RowsOf(state);
@@ -232,6 +246,7 @@ namespace Ui
             const SettingRow& row = rows[static_cast<usize>(state.Row)];
 
             if (row.Kind == ValueKind::ACTION && pad.WasPressed(Platform::Button::CROSS)) AskToPowerOff(state, confirm);
+            if (row.Id == SettingId::PICTURE_POSITION && pad.WasPressed(Platform::Button::CROSS)) SwitchAxis(state);
 
             if (HasValueToChange(row))
             {
@@ -289,6 +304,27 @@ namespace Ui
             DrawSwatchRing(list, left + static_cast<i32>(std::lround(ringIndex * (SWATCH_SIZE + SWATCH_GAP))), centreY);
         }
 
+        Gs::Color PositionColour(const bool isActive, const SettingsState& state)
+        {
+            return isActive ? Faded(Palette::TEXT, 1.0f - Motion::ValueOf(state.ValueHidden)[0]) : Palette::DIM;
+        }
+
+        void DrawPositionValue(Gs::DrawList& list, const i32 centreY, const bool isFocused, const SettingsState& state,
+                               const Fonts& fonts)
+        {
+            const Storage::Settings settings = ShownSettings();
+            const bool isXActive = isFocused && state.Axis == Storage::PositionAxis::X;
+            const bool isYActive = isFocused && state.Axis == Storage::PositionAxis::Y;
+
+            DrawTextRight(list, isXActive ? fonts.BodyStrong : fonts.Body, VALUE_CENTRE, centreY,
+                          Storage::AxisText(settings.Position, Storage::PositionAxis::X).View(), PositionColour(isXActive, state));
+
+            const i32 commaWidth = DrawTextMiddle(list, fonts.Body, VALUE_CENTRE, centreY, ",", Palette::DIM);
+
+            DrawTextMiddle(list, isYActive ? fonts.BodyStrong : fonts.Body, VALUE_CENTRE + commaWidth + POSITION_GAP,
+                           centreY, Storage::AxisText(settings.Position, Storage::PositionAxis::Y).View(), PositionColour(isYActive, state));
+        }
+
         void DrawValue(Gs::DrawList& list, const SettingRow& row, const i32 centreY, const RowLook look,
                        const SettingsState& state, const Fonts& fonts)
         {
@@ -306,6 +342,10 @@ namespace Ui
             if (row.Kind == ValueKind::SWATCHES)
             {
                 DrawSwatchRow(list, centreY, state);
+            }
+            else if (row.Id == SettingId::PICTURE_POSITION)
+            {
+                DrawPositionValue(list, centreY, isFocused, state, fonts);
             }
             else
             {
@@ -405,6 +445,7 @@ namespace Ui
 
         if (row.Kind == ValueKind::ACTION && CanPowerOff()) return {POWER_OFF_HINTS, {}, true};
         if (row.Kind == ValueKind::ACTION) return {BACK_HINTS, {}, true};
+        if (row.Id == SettingId::PICTURE_POSITION) return {POSITION_HINTS, {CHANGE_BUTTONS, "Change"}, true};
         if (row.Kind == ValueKind::INFO) return {BACK_HINTS, {}, true};
 
         return {HINTS, {CHANGE_BUTTONS, "Change"}, true};

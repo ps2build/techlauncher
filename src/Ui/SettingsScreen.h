@@ -9,6 +9,7 @@
 #include "Ui/ConfirmDialog.h"
 #include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
+#include "Ui/SettingsRows.h"
 
 namespace Ui
 {
@@ -30,6 +31,9 @@ namespace Ui
         Gs::VideoModeId PreviousVideo = Gs::DEFAULT_VIDEO_MODE;
         Gs::VideoModeId TrialVideo = Gs::DEFAULT_VIDEO_MODE;
 
+        // The axis of the picture position that Left and Right change. Cross switches it.
+        Storage::PositionAxis Axis = Storage::PositionAxis::X;
+
         // The panes of the current group and of the current row.
         FocusGlide RailPane;
         FocusGlide RowPane;
@@ -46,7 +50,7 @@ namespace Ui
 
     // Right and Cross move the focus from the rail to the rows. Circle moves it back. In the rows, Up and Down move,
     // Left and Right change the value and Triangle sets the default value, in the rows that have a value to change. Cross
-    // on the power off row opens the power off question in `confirm`. A new video mode goes on screen at once and
+    // on the picture position row switches the axis. Cross on the power off row opens the power off question in `confirm`. A new video mode goes on screen at once and
     // opens a question that declines by itself after 15 seconds. The config file gets the mode only if the user keeps
     // it. The video row steps from the mode on screen.
     void UpdateSettingsScreen(SettingsState& state, Platform::PadState pad, ConfirmDialog& confirm);

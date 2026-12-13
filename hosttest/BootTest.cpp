@@ -1,4 +1,5 @@
 #include "Platform/BootTimeline.h"
+#include "Platform/Deadline.h"
 #include "Platform/DirtyGate.h"
 
 #include <cstdio>
@@ -55,6 +56,28 @@ namespace
         CHECK(timeline.ElapsedMilliseconds() == 40300);
     }
 
+    void TestStopwatch()
+    {
+        Platform::Stopwatch watch;
+        const u32 start = 0xFFFFFFFFu - 100 * TICKS_PER_MILLISECOND;
+
+        CHECK(watch.ElapsedMillisecondsAt(0) == 0);
+        CHECK(watch.ElapsedMillisecondsAt(start) == start / TICKS_PER_MILLISECOND);
+
+        Platform::Stopwatch wrapped;
+        u32 count = start;
+        CHECK(wrapped.ElapsedMillisecondsAt(count) == start / TICKS_PER_MILLISECOND);
+
+        const u64 base = wrapped.ElapsedMillisecondsAt(count);
+        for (int i = 0; i < 14; i++)
+        {
+            count += 1000 * TICKS_PER_MILLISECOND;
+            (void)wrapped.ElapsedMillisecondsAt(count);
+        }
+
+        CHECK(wrapped.ElapsedMillisecondsAt(count) == base + 14000);
+    }
+
     void TestTimelineFirstMarkWins()
     {
         BootTimeline timeline;
@@ -103,6 +126,7 @@ namespace
 
 int main()
 {
+    TestStopwatch();
     TestTimelineBasic();
     TestTimelineWrap();
     TestTimelineFirstMarkWins();

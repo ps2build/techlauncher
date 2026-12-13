@@ -3,45 +3,16 @@
 #include "CardExports.h"
 #include "CardSpace.h"
 #include "DeviceState.h"
-
-#include <stddef.h>
-
-struct library_key
-{
-    void* prev;
-    void* caller;
-    uint16_t version;
-    uint16_t flags;
-    char name[8];
-};
-
-_Static_assert(offsetof(struct library_key, version) == offsetof(iop_library_t, version), "version");
-_Static_assert(offsetof(struct library_key, name) == offsetof(iop_library_t, name), "name");
-
-#define VERSION_WORDS_BEFORE_TABLE 6u
+#include "LibraryTable.h"
 
 static monitor_card_query get_free_clusters = NULL;
 static monitor_card_query get_card_type = NULL;
 
-static const uint32_t* find_table(void)
-{
-    static struct library_key key = {NULL, NULL, MONITOR_MCMAN_VERSION, 0, "mcman"};
-
-    int old_state = 0;
-    CpuSuspendIntr(&old_state);
-    const void* const table = QueryLibraryEntryTable((iop_library_t*)&key);
-    CpuResumeIntr(old_state);
-
-    return table;
-}
-
 int card_space_resolve(void)
 {
-    const uint32_t* const table = find_table();
+    uint16_t version = 0;
+    const uint32_t* const table = monitor_find_library("mcman", MONITOR_MCMAN_VERSION, &version);
     if (table == NULL) return 0;
-
-    // The export table has its version 12 bytes before the first entry.
-    const uint16_t version = ((const uint16_t*)table)[-(int)VERSION_WORDS_BEFORE_TABLE];
 
     uint32_t free_clusters = 0;
     uint32_t card_type = 0;

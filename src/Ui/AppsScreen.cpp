@@ -266,12 +266,14 @@ namespace Ui
         }
 
         void DrawTileIcon(Gs::DrawList& list, const Storage::AppEntry& app, const i32 centreX, const i32 centreY,
-                          const float turns)
+                          const float turns, const bool isFocused)
         {
             const CubePose pose = {{centreX * Gs::SUBPIXELS, centreY * Gs::SUBPIXELS}, turns};
             const Storage::Path file(app.Path);
 
-            if (!DrawAppIcon(list, file, TILE_CUBE, pose, 1.0f)) DrawCube(list, centreX, centreY, AppColourOf(file), turns);
+            if (DrawAppIcon(list, file, TILE_CUBE, pose, 1.0f, isFocused)) return;
+
+            DrawCube(list, centreX, centreY, AppColourOf(file), turns);
         }
 
         void DrawTile(Gs::DrawList& list, const Gs::Rect rect, const Storage::AppEntry& app, const float cubeTurns,
@@ -284,7 +286,7 @@ namespace Ui
             const Gs::LoadedFont& nameFont = isCurrent ? fonts.BodyStrong : fonts.Body;
 
             if (!isCurrent) DrawRowPane(list, rect, RowLook::FAINT);
-            DrawTileIcon(list, app, centreX, contentTop + ICON_BOX / 2, cubeTurns);
+            DrawTileIcon(list, app, centreX, contentTop + ICON_BOX / 2, cubeTurns, isCurrent);
             const bool isMissing = (app.Flags & Storage::APP_MISSING) != 0;
 
             DrawTileName(list, nameFont, centreX, nameTop + NAME_LINE / 2, app.Name,

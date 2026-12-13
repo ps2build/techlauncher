@@ -101,7 +101,8 @@ namespace Ui
             return LIFTS[std::size(LIFTS) - 1];
         }
 
-        void DrawPin(Gs::DrawList& list, const PinMotion& motion, const Storage::Pin& pin, const float held)
+        void DrawPin(Gs::DrawList& list, const PinMotion& motion, const Storage::Pin& pin, const float held,
+                     const bool isFocused)
         {
             const Motion::Values<2> place = Motion::ValueOf(motion.Place);
             const float opacity = Motion::ValueOf(motion.Opacity)[0];
@@ -116,7 +117,7 @@ namespace Ui
             const float lift = LiftOf(scale) + HELD_LIFT * held * shown;
             const Gs::FinePoint centre = FineOf(x, ScaledY(CUBE_CENTRE_Y - lift, scale));
             const CubePose cube = {centre, turns, scale};
-            if (DrawAppIcon(list, pin.File, HERO_CUBE, cube, opacity)) return;
+            if (DrawAppIcon(list, pin.File, HERO_CUBE, cube, opacity, isFocused)) return;
 
             const CubePose reflection = {centre, turns, scale, true, lift};
 
@@ -219,7 +220,7 @@ namespace Ui
                 if (StepOf(i, focus) != step) continue;
 
                 const usize pin = static_cast<usize>(ShownIndex(order, static_cast<i32>(i)));
-                DrawPin(list, carousel.Pins[i], Storage::PinAt(pin), held);
+                DrawPin(list, carousel.Pins[i], Storage::PinAt(pin), held, step == 0);
             }
         }
     }

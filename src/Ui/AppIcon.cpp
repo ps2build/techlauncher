@@ -14,6 +14,13 @@ namespace Ui
         // icons inside the part of a field that is left after the rest of the screen.
         constexpr u32 FRAME_VERTEX_BUDGET = 6144;
 
+        // The icon that has the focus can use this many more vertices than the budget. The worst frame has 7168
+        // vertices.
+        constexpr u32 FOCUS_VERTEX_HEADROOM = 1024;
+
+        // An icon with more vertices than this one is drawn only if it has the focus. Other icons show a cube.
+        constexpr u32 LARGE_ICON_VERTICES = 2048;
+
         // The icons leave this many register writes in the draw list for the rest of the screen.
         constexpr usize WRITES_FOR_SCREEN = 6000;
         constexpr usize WRITES_PER_VERTEX = 3;
@@ -62,7 +69,7 @@ namespace Ui
     }
 
     bool DrawAppIcon(Gs::DrawList& list, const Storage::Path& program, const CubeShape& shape, const CubePose& pose,
-                     const float opacity)
+                     const float opacity, const bool isFocused)
     {
         NeedIcon(program, IconNeed::VISIBLE);
 
@@ -70,7 +77,10 @@ namespace Ui
         if (!FindReadyIcon(program, icon)) return false;
 
         const u32 vertices = icon.View.Header->VertexCount;
-        if (spentVertices + vertices > FRAME_VERTEX_BUDGET) return false;
+        const u32 budget = isFocused ? FRAME_VERTEX_BUDGET + FOCUS_VERTEX_HEADROOM : FRAME_VERTEX_BUDGET;
+
+        if (vertices > LARGE_ICON_VERTICES && !isFocused) return false;
+        if (spentVertices + vertices > budget) return false;
         if (list.WritesLeft() < vertices * WRITES_PER_VERTEX + WRITES_FOR_SCREEN) return false;
 
         const float frame = isAnimationOn ? clockFrames : 0.0f;
@@ -80,7 +90,7 @@ namespace Ui
         if (IsAnimated(icon.View)) Motion::NoteMoving();
 
         spentVertices += vertices;
-        list.DrawTriangles(icon.Texture, {mesh.Vertices, mesh.TriangleCount * 3});
+        list.DrawTriangles(icon.Texture, {mesh.Vertices.get(), mesh.TriangleCount * 3});
         return true;
     }
 }

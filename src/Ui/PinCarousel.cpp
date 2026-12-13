@@ -117,13 +117,12 @@ namespace Ui
             const float lift = LiftOf(scale) + HELD_LIFT * held * shown;
             const Gs::FinePoint centre = FineOf(x, ScaledY(CUBE_CENTRE_Y - lift, scale));
             const CubePose cube = {centre, turns, scale};
-            if (DrawAppIcon(list, pin.File, HERO_CUBE, cube, opacity, isFocused)) return;
-
-            const CubePose reflection = {centre, turns, scale, true, lift};
 
             const float reach = BOX * scale;
             const ReflectionArea area = {x - reach, FLOOR_EDGE_Y, x + reach, FLOOR_EDGE_Y + REFLECTION_LENGTH * scale};
+            if (DrawAppIcon(list, pin.File, HERO_CUBE, cube, opacity, isFocused, {FLOOR_EDGE_Y, area})) return;
 
+            const CubePose reflection = {centre, turns, scale, true, lift};
             DrawCubeReflection(list, HERO_CUBE, reflection, colour, opacity, area);
             DrawGlassCube(list, HERO_CUBE, cube, colour, opacity);
         }

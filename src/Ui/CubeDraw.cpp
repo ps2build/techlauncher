@@ -130,4 +130,27 @@ namespace Ui
         FillPanels(list, panels, opacity * FloorReflectance(shape, pose), &area);
         list.ClearClip();
     }
+
+    void DrawTexturedReflection(Gs::DrawList& list, const Gs::Image& texture, const std::span<Gs::MeshVertex> vertices,
+                                const CubeShape& shape, const CubePose& pose, const float floorY,
+                                const ReflectionArea& area)
+    {
+        const Gs::Rect clip = FrameRectOf(area);
+        if (clip.Width <= 0 || clip.Height <= 0) return;
+
+        const i32 mirrorY = static_cast<i32>(std::lround(2.0f * floorY * static_cast<float>(Gs::SUBPIXELS)));
+        const float reflectance = FloorReflectance(shape, pose);
+
+        for (Gs::MeshVertex& vertex : vertices)
+        {
+            vertex.Position.Y = mirrorY - vertex.Position.Y;
+
+            const float weight = static_cast<float>(vertex.Tint.A) / ALPHA_OPAQUE;
+            vertex.Tint.A = ToAlpha(weight * reflectance * FadeAt(area, static_cast<float>(vertex.Position.Y)));
+        }
+
+        list.SetClip(clip);
+        list.DrawTriangles(texture, vertices);
+        list.ClearClip();
+    }
 }

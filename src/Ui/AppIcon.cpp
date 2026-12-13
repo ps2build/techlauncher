@@ -4,6 +4,7 @@
 #include "Motion/Loop.h"
 #include "Ui/IconMesh.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace Ui
@@ -38,6 +39,7 @@ namespace Ui
 
         IconScratch scratch;
         IconMesh mesh;
+        IconMesh reflection;
         // The clock goes around at this many frames, so the float keeps its precision.
         constexpr float CLOCK_WRAP_FRAMES = 1048576.0f;
 
@@ -68,29 +70,68 @@ namespace Ui
         NeedIcon(program, need);
     }
 
+    namespace
+    {
+        bool HasRoomFor(const Gs::DrawList& list, const u32 vertices, const u32 budget)
+        {
+            const bool hasWrites = list.WritesLeft() >= vertices * WRITES_PER_VERTEX + WRITES_FOR_SCREEN;
+
+            return spentVertices + vertices <= budget && hasWrites;
+        }
+
+        // Draws a copy of the mesh mirrored in the floor.
+        void DrawMeshReflection(Gs::DrawList& list, const Gs::Image& texture, const CubeShape& shape,
+                                const CubePose& pose, const IconFloor& floor)
+        {
+            if (!reflection.Reserve(mesh.TriangleCount)) return;
+
+            const usize count = mesh.TriangleCount * 3;
+            std::copy(mesh.Vertices.get(), mesh.Vertices.get() + count, reflection.Vertices.get());
+
+            DrawTexturedReflection(list, texture, {reflection.Vertices.get(), count}, shape, pose, floor.Y, floor.Area);
+        }
+
+        bool DrawIcon(Gs::DrawList& list, const Storage::Path& program, const CubeShape& shape, const CubePose& pose,
+                      const float opacity, const bool isFocused, const IconFloor* const floor)
+        {
+            NeedIcon(program, IconNeed::VISIBLE);
+
+            ReadyIcon icon;
+            if (!FindReadyIcon(program, icon)) return false;
+
+            const u32 vertices = icon.View.Header->VertexCount;
+            const u32 budget = isFocused ? FRAME_VERTEX_BUDGET + FOCUS_VERTEX_HEADROOM : FRAME_VERTEX_BUDGET;
+
+            if (vertices > LARGE_ICON_VERTICES && !isFocused) return false;
+            if (!HasRoomFor(list, vertices, budget)) return false;
+
+            const float frame = isAnimationOn ? clockFrames : 0.0f;
+            const IconPlacement placement = {shape, pose, frame, opacity};
+            if (!BuildIconMesh(icon.View, placement, scratch, mesh)) return false;
+
+            if (IsAnimated(icon.View)) Motion::NoteMoving();
+
+            if (floor && HasRoomFor(list, 2 * vertices, budget))
+            {
+                spentVertices += vertices;
+                DrawMeshReflection(list, icon.Texture, shape, pose, *floor);
+            }
+
+            spentVertices += vertices;
+            list.DrawTriangles(icon.Texture, {mesh.Vertices.get(), mesh.TriangleCount * 3});
+            return true;
+        }
+    }
+
     bool DrawAppIcon(Gs::DrawList& list, const Storage::Path& program, const CubeShape& shape, const CubePose& pose,
                      const float opacity, const bool isFocused)
     {
-        NeedIcon(program, IconNeed::VISIBLE);
+        return DrawIcon(list, program, shape, pose, opacity, isFocused, nullptr);
+    }
 
-        ReadyIcon icon;
-        if (!FindReadyIcon(program, icon)) return false;
-
-        const u32 vertices = icon.View.Header->VertexCount;
-        const u32 budget = isFocused ? FRAME_VERTEX_BUDGET + FOCUS_VERTEX_HEADROOM : FRAME_VERTEX_BUDGET;
-
-        if (vertices > LARGE_ICON_VERTICES && !isFocused) return false;
-        if (spentVertices + vertices > budget) return false;
-        if (list.WritesLeft() < vertices * WRITES_PER_VERTEX + WRITES_FOR_SCREEN) return false;
-
-        const float frame = isAnimationOn ? clockFrames : 0.0f;
-        const IconPlacement placement = {shape, pose, frame, opacity};
-        if (!BuildIconMesh(icon.View, placement, scratch, mesh)) return false;
-
-        if (IsAnimated(icon.View)) Motion::NoteMoving();
-
-        spentVertices += vertices;
-        list.DrawTriangles(icon.Texture, {mesh.Vertices.get(), mesh.TriangleCount * 3});
-        return true;
+    bool DrawAppIcon(Gs::DrawList& list, const Storage::Path& program, const CubeShape& shape, const CubePose& pose,
+                     const float opacity, const bool isFocused, const IconFloor& floor)
+    {
+        return DrawIcon(list, program, shape, pose, opacity, isFocused, &floor);
     }
 }

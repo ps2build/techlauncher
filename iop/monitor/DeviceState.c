@@ -90,6 +90,14 @@ uint32_t monitor_free_kib(const int card_type, const int free_clusters)
     return (uint32_t)free_clusters;
 }
 
+uint32_t monitor_kib_of_bytes(const int result, const uint64_t bytes)
+{
+    if (result < 0) return MONITOR_FREE_UNKNOWN;
+
+    const uint64_t kib = bytes >> 10;
+    return kib >= MONITOR_FREE_UNKNOWN ? MONITOR_FREE_UNKNOWN - 1u : (uint32_t)kib;
+}
+
 uint32_t monitor_free_after_media(const uint8_t media, const uint32_t free_kib)
 {
     return media == MONITOR_MEDIA_OPENABLE ? free_kib : MONITOR_FREE_UNKNOWN;

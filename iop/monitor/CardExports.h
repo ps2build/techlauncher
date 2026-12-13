@@ -18,3 +18,12 @@ typedef int (*monitor_card_query)(int port, int slot);
 // The free space of the card in `port` in KiB, or `MONITOR_FREE_UNKNOWN`. The function calls `get_free` only if
 // `get_type` shows a PS2 card.
 uint32_t monitor_query_free_kib(monitor_card_query get_type, monitor_card_query get_free, uint32_t port);
+
+// The library "ioman" of the console ROM exports `AddDrv` and `DelDrv` at these ordinals.
+#define MONITOR_IOMAN_MAJOR_VERSION 1u
+#define MONITOR_IOMAN_ORDINAL_ADD_DRV 20u
+#define MONITOR_IOMAN_ORDINAL_DEL_DRV 21u
+
+// Returns 1 if the major version of the table is `MONITOR_IOMAN_MAJOR_VERSION` and the two ordinals hold different
+// functions. A table of another major version or with an empty entry is not safe to change.
+int monitor_check_ioman_exports(uint16_t version, const uint32_t* table);

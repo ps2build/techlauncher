@@ -354,6 +354,43 @@ namespace
         CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
     }
 
+    void TestIomanExports()
+    {
+        u32 table[22] = {};
+        table[MONITOR_IOMAN_ORDINAL_ADD_DRV] = 0x300;
+        table[MONITOR_IOMAN_ORDINAL_DEL_DRV] = 0x340;
+
+        CHECK(monitor_check_ioman_exports(0x101, table));
+        CHECK(monitor_check_ioman_exports(0x102, table));
+        CHECK(!monitor_check_ioman_exports(0x201, table));
+        CHECK(!monitor_check_ioman_exports(0, table));
+
+        table[MONITOR_IOMAN_ORDINAL_ADD_DRV] = 0;
+        CHECK(!monitor_check_ioman_exports(0x101, table));
+
+        table[MONITOR_IOMAN_ORDINAL_ADD_DRV] = 0x300;
+        table[MONITOR_IOMAN_ORDINAL_DEL_DRV] = 0;
+        CHECK(!monitor_check_ioman_exports(0x101, table));
+
+        table[MONITOR_IOMAN_ORDINAL_DEL_DRV] = 0x300;
+        CHECK(!monitor_check_ioman_exports(0x101, table));
+    }
+
+    void TestKibOfBytes()
+    {
+        CHECK(monitor_kib_of_bytes(0, 0) == 0);
+        CHECK(monitor_kib_of_bytes(0, 1023) == 0);
+        CHECK(monitor_kib_of_bytes(0, 1024) == 1);
+        CHECK(monitor_kib_of_bytes(0, 30ull * 1024 * 1024 * 1024) == 30u * 1024 * 1024);
+        CHECK(monitor_kib_of_bytes(-6, 4096) == MONITOR_FREE_UNKNOWN);
+        CHECK(monitor_kib_of_bytes(-1, 0) == MONITOR_FREE_UNKNOWN);
+
+        const u64 limit = static_cast<u64>(MONITOR_FREE_UNKNOWN) * 1024;
+        CHECK(monitor_kib_of_bytes(0, limit - 1024) == MONITOR_FREE_UNKNOWN - 1);
+        CHECK(monitor_kib_of_bytes(0, limit) == MONITOR_FREE_UNKNOWN - 1);
+        CHECK(monitor_kib_of_bytes(0, ~0ull) == MONITOR_FREE_UNKNOWN - 1);
+    }
+
     int typeCalls = 0;
     int freeCalls = 0;
     int cardType = 0;
@@ -727,6 +764,8 @@ int main()
     TestFreeSize();
     TestRefreshWindow();
     TestCardExports();
+    TestIomanExports();
+    TestKibOfBytes();
     TestQueryOrder();
     TestFreeAfterMedia();
     TestSizeWindow();

@@ -93,6 +93,10 @@ void monitor_size_finish(struct monitor_size* size);
 // or if `free_clusters` is an error code.
 uint32_t monitor_free_kib(int card_type, int free_clusters);
 
+// The free space in KiB of a size in bytes. `result` is the result of the device call that wrote `bytes`. Returns
+// `MONITOR_FREE_UNKNOWN` if `result` is negative. A size that does not fit is `MONITOR_FREE_UNKNOWN` minus 1.
+uint32_t monitor_kib_of_bytes(int result, uint64_t bytes);
+
 // The free space that stays after an observation. Only a card that opens keeps its free space.
 uint32_t monitor_free_after_media(uint8_t media, uint32_t free_kib);
 

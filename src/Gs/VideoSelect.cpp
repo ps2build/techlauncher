@@ -5,6 +5,7 @@ namespace Gs
     namespace
     {
         constexpr std::string_view KEEP_IOP = "keep-iop";
+        constexpr std::string_view RUN_STORAGE = "storage";
     }
 
     BootOptions ParseBootArguments(const int argc, const char* const* const argv)
@@ -18,6 +19,12 @@ namespace Gs
             if (argument == KEEP_IOP)
             {
                 options.KeepIop = true;
+                continue;
+            }
+
+            if (argument == RUN_STORAGE)
+            {
+                options.RunsStorage = true;
                 continue;
             }
 

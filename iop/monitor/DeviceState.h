@@ -41,6 +41,9 @@ struct monitor_observation
 #define MONITOR_ERROR_NO_DEVICE_ADDRESS 6
 #define MONITOR_ERROR_NO_DEVICE 19
 #define MONITOR_ERROR_NO_FORMAT 47
+
+// The card driver of a real console gives this result for a port that has no card.
+#define MONITOR_ERROR_NO_CARD 11
 #define MONITOR_MODE_USB_TYPE_MASK 0xF000u
 #define MONITOR_MODE_USB_DIRECTORY 0x1000u
 #define MONITOR_MODE_CARD_TYPE_MASK 0x0038u

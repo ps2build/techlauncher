@@ -12,6 +12,7 @@
 #include "Platform/Deadline.h"
 #include "Ui/AppsFilter.h"
 #include "Ui/ConfirmBody.h"
+#include "Ui/HelpRows.h"
 #include "Ui/ConfirmQuestion.h"
 #include "Ui/HexViewText.h"
 #include "Ui/KeyGrid.h"
@@ -852,6 +853,23 @@ namespace
         CHECK(Storage::DescribeSkips(0, Storage::Verdict::EXISTS).IsEmpty());
         CHECK(Storage::DescribeSkips(2, Storage::Verdict::EXISTS).View() == "2 skipped, Name exists");
     }
+    void TestHelpRows()
+    {
+        Ui::HelpRow rows[Ui::MAX_HELP_ROWS];
+
+        const usize home = Ui::HelpRowsOf(Ui::HelpPage::HOME, rows);
+        CHECK(home == 7);
+        CHECK(rows[0].Keys == "Left / Right");
+        CHECK(rows[home - 1].Keys == "SELECT");
+
+        const usize other = Ui::HelpRowsOf(Ui::HelpPage::OTHER, rows);
+        CHECK(other == 3);
+        CHECK(rows[0].Keys == "L1 / R1");
+
+        CHECK(Ui::HelpRowsOf(Ui::HelpPage::APPS, rows) == 6);
+        CHECK(Ui::HelpRowsOf(Ui::HelpPage::FILES, rows) == 9);
+        CHECK(Ui::HelpRowsOf(Ui::HelpPage::SETTINGS, rows) == 8);
+    }
 }
 
 int main()
@@ -889,6 +907,7 @@ int main()
     TestAppsFilter();
     TestConfirmBody();
     TestSkipText();
+    TestHelpRows();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

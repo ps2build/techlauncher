@@ -102,6 +102,15 @@ namespace Ui
             RestartFilesMarquee(state.Files);
         }
 
+        HelpPage HelpPageOf(const Section section)
+        {
+            if (section == Section::HOME) return HelpPage::HOME;
+            if (section == Section::APPS) return HelpPage::APPS;
+            if (section == Section::FILES) return HelpPage::FILES;
+
+            return section == Section::SETTINGS ? HelpPage::SETTINGS : HelpPage::OTHER;
+        }
+
         void UpdateRail(ShellState& state, const Platform::PadState pad)
         {
             RestartMarquees(state);
@@ -430,7 +439,7 @@ namespace Ui
         if (state.Current == Section::TOOLS) DrawTools(list, state.Tools, fonts);
 
         DrawMenu(list, state.Menu, fonts);
-        DrawHelp(list, state.Help, fonts);
+        DrawHelp(list, state.Help, HelpPageOf(state.Current), fonts);
         DrawConfirm(list, state.Confirm, fonts);
         DrawEntry(list, state.Entry, fonts);
 

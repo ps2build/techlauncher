@@ -3,12 +3,14 @@
 #include "Storage/Clipboard.h"
 #include "Storage/ConsoleInfoText.h"
 #include "Storage/CopyResume.h"
+#include "Storage/EntryOrder.h"
 #include "Storage/HexWindow.h"
 #include "Storage/ItemList.h"
 #include "Storage/OperationPlan.h"
 #include "Storage/Path.h"
 #include "Storage/ReplaceFlow.h"
 #include "Storage/SettingsMerge.h"
+#include "Storage/SortMode.h"
 #include "Storage/TextFile.h"
 #include "Storage/TransferRules.h"
 #include "Platform/Deadline.h"
@@ -20,6 +22,7 @@
 #include "Ui/HexViewText.h"
 #include "Ui/KeyGrid.h"
 #include "Ui/MarkSet.h"
+#include "Ui/SortCarry.h"
 #include "Ui/StripFit.h"
 
 #include <cstdio>
@@ -248,6 +251,12 @@ namespace
         CHECK(motionOnly.Motion == MotionMode::REDUCED);
         CHECK(motionOnly.Colours == ColourSet::COBALT);
 
+        Settings sortUser;
+        sortUser.FilesSort = SortMode::SIZE;
+        CHECK(ChangedFields(defaults, sortUser) == FIELD_FILES_SORT);
+        CHECK(MergeLoadedSettings(sortUser, file, FIELD_FILES_SORT).FilesSort == SortMode::SIZE);
+        CHECK(MergeLoadedSettings(sortUser, file, 0).FilesSort == SortMode::NAME);
+
         const Settings both = MergeLoadedSettings(user, file, FIELD_MOTION | FIELD_COLOURS);
         CHECK(both == user);
 
@@ -315,6 +324,114 @@ namespace
 
         Storage::ClearClipboard();
         CHECK(Storage::IsClipboardEmpty());
+    }
+
+    Storage::Entry MakeEntry(const char* const name, const bool isDirectory, const u32 size, const u16 year,
+                             const u8 month, const u8 day, const u16 id = 0)
+    {
+        Storage::Entry entry;
+        entry.Name.Assign(name);
+        entry.IsDirectory = isDirectory;
+        entry.Size = size;
+        entry.Year = year;
+        entry.Month = month;
+        entry.Day = day;
+        entry.Id = id;
+        return entry;
+    }
+
+    bool Before(const Storage::SortMode mode, const Storage::Entry& left, const Storage::Entry& right,
+                const char* const leftTitle = "", const char* const rightTitle = "")
+    {
+        return Storage::EntryComesBefore(mode, left, leftTitle, right, rightTitle);
+    }
+
+    void TestSortMode()
+    {
+        using Storage::SortMode;
+
+        CHECK(Storage::StepSortMode(SortMode::NAME, 1) == SortMode::CHANGED);
+        CHECK(Storage::StepSortMode(SortMode::CHANGED, 1) == SortMode::SIZE);
+        CHECK(Storage::StepSortMode(SortMode::SIZE, 1) == SortMode::TITLE);
+        CHECK(Storage::StepSortMode(SortMode::TITLE, 1) == SortMode::NAME);
+        CHECK(Storage::StepSortMode(SortMode::NAME, -1) == SortMode::TITLE);
+        CHECK(Storage::StepSortMode(SortMode::SIZE, -1) == SortMode::CHANGED);
+    }
+
+    void TestEntryOrder()
+    {
+        using Storage::SortMode;
+
+        const Storage::Entry folderB = MakeEntry("b", true, 0, 2020, 1, 1);
+        const Storage::Entry folderZ = MakeEntry("Z", true, 0, 2024, 1, 1);
+        const Storage::Entry fileA = MakeEntry("A.elf", false, 10, 2021, 5, 5);
+        const Storage::Entry fileC = MakeEntry("c.elf", false, 900, 2023, 5, 5);
+        const Storage::Entry fileD = MakeEntry("d.elf", false, 900, 2023, 5, 5);
+        const Storage::Entry undated = MakeEntry("a2.elf", false, 5000, 0, 0, 0);
+
+        for (u8 mode = 0; mode < static_cast<u8>(SortMode::COUNT); mode++)
+        {
+            const SortMode current = static_cast<SortMode>(mode);
+
+            CHECK(Before(current, folderZ, fileA));
+            CHECK(!Before(current, fileA, folderZ));
+            CHECK(!Before(current, fileA, fileA));
+        }
+
+        CHECK(Before(SortMode::NAME, folderB, folderZ));
+        CHECK(Before(SortMode::NAME, fileA, fileC));
+        CHECK(Before(SortMode::NAME, fileA, undated));
+
+        CHECK(Before(SortMode::CHANGED, fileC, fileA));
+        CHECK(Before(SortMode::CHANGED, folderZ, folderB));
+        CHECK(Before(SortMode::CHANGED, fileC, undated));
+        CHECK(!Before(SortMode::CHANGED, undated, fileA));
+        CHECK(Before(SortMode::CHANGED, fileC, fileD));
+
+        CHECK(Before(SortMode::SIZE, undated, fileC));
+        CHECK(Before(SortMode::SIZE, fileC, fileA));
+        CHECK(Before(SortMode::SIZE, fileC, fileD));
+        CHECK(!Before(SortMode::SIZE, fileD, fileC));
+        CHECK(Before(SortMode::SIZE, folderB, folderZ));
+
+        CHECK(Before(SortMode::TITLE, fileD, fileA, "Alpha", "Zulu"));
+        CHECK(Before(SortMode::TITLE, fileD, fileA, "alpha", "Zulu"));
+        CHECK(!Before(SortMode::TITLE, fileA, fileD, "Zulu", "alpha"));
+        CHECK(Before(SortMode::TITLE, fileA, fileC, "same", "SAME"));
+        CHECK(!Before(SortMode::TITLE, fileC, fileA, "same", "SAME"));
+    }
+
+    void TestSortCarry()
+    {
+        const Storage::Entry before[] = {MakeEntry("a", false, 0, 0, 0, 0, 0), MakeEntry("b", false, 0, 0, 0, 0, 1),
+                                         MakeEntry("c", false, 0, 0, 0, 0, 2), MakeEntry("d", false, 0, 0, 0, 0, 3)};
+        const Storage::Entry after[] = {before[3], before[1], before[0], before[2]};
+
+        Ui::MarkSet marks;
+        Ui::ToggleMark(marks, 0);
+        Ui::ToggleMark(marks, 2);
+
+        Ui::SortCarry carry;
+        Ui::CaptureCarry(carry, before, 2, marks);
+        CHECK(carry.IsValid);
+
+        i32 focus = 2;
+        Ui::ApplyCarry(carry, after, focus, marks);
+        CHECK(!carry.IsValid);
+        CHECK(focus == 3);
+        CHECK(marks.Count == 2);
+        CHECK(Ui::IsMarked(marks, 2) && Ui::IsMarked(marks, 3));
+        CHECK(!Ui::IsMarked(marks, 0) && !Ui::IsMarked(marks, 1));
+
+        Ui::CaptureCarry(carry, before, 1, Ui::MarkSet());
+        const Storage::Entry fewer[] = {before[0], before[2]};
+        focus = 1;
+        Ui::ApplyCarry(carry, fewer, focus, marks);
+        CHECK(focus == 1);
+        CHECK(marks.Count == 0);
+
+        Ui::CaptureCarry(carry, std::span<const Storage::Entry>(), -1, Ui::MarkSet());
+        CHECK(carry.IsValid);
     }
 
     void TestMarks()
@@ -970,6 +1087,9 @@ int main()
     TestItemList();
     TestClipboard();
     TestMarks();
+    TestSortMode();
+    TestEntryOrder();
+    TestSortCarry();
     TestCleanupBound();
     TestFileResume();
     TestFolderResume();

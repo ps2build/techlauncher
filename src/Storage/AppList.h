@@ -72,6 +72,9 @@ namespace Storage
         // Returns `Count` if no program has this path.
         [[nodiscard]] usize Find(std::string_view path) const;
 
+        // Returns `Count` if no program is directly in the folder `folder`. The path of the folder has no end slash.
+        [[nodiscard]] usize FindInFolder(std::string_view folder) const;
+
         [[nodiscard]] usize CountOf(DeviceId device) const;
 
         // Alphabetical order by name, then by path. The case of a letter makes no difference.

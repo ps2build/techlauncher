@@ -164,6 +164,22 @@ namespace Storage
         return _count;
     }
 
+    usize AppList::FindInFolder(const std::string_view folder) const
+    {
+        for (usize i = 0; i < _count; i++)
+        {
+            const std::string_view path = TextOf(_slots[i].PathOffset, _slots[i].PathLength);
+
+            if (path.size() > folder.size() + 1 && path.starts_with(folder) && path[folder.size()] == '/' &&
+                path.find('/', folder.size() + 1) == std::string_view::npos)
+            {
+                return i;
+            }
+        }
+
+        return _count;
+    }
+
     usize AppList::CountOf(const DeviceId device) const
     {
         usize count = 0;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Storage/AppList.h"
+#include "Storage/EntryKind.h"
 #include "Storage/FolderStack.h"
 
 namespace Storage
@@ -38,7 +39,7 @@ namespace Storage
 
     private:
         void ReadFolder(const Path& folder, u8 depth, AppList& found);
-        void ReadEntry(const Path& folder, u8 depth, const char* name, u8 type, AppList& found);
+        void ReadEntry(const Path& folder, u8 depth, const char* name, EntryKind kind, AppList& found);
         void AddProgram(const Path& path, std::string_view fileName, AppList& found);
         void ApplyFolderTitle(const Path& folder, usize firstApp, AppList& found);
         bool ReadIconSysFile(const Path& folder, IconSys& icon);

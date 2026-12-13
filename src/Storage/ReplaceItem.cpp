@@ -48,10 +48,10 @@ namespace Storage
 
         bool IsFileOfSize(const Path& path, const u64 size)
         {
-            struct stat details = {};
-            if (!ReadDetails(path, details)) return false;
+            EntryInfo info;
+            if (!ReadDetails(path, info)) return false;
 
-            return S_ISREG(details.st_mode) && static_cast<u64>(details.st_size) == size;
+            return info.Kind == EntryKind::FILE && info.Size == size;
         }
 
         // Returns false if the file cannot be read. `count` is the number of bytes that were read.

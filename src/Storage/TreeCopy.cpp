@@ -7,8 +7,6 @@
 #include "Storage/TransferRules.h"
 #include "Storage/TreeDelete.h"
 
-#include <cerrno>
-#include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -27,7 +25,7 @@ namespace Storage
 
         struct Frame
         {
-            DIR* Directory = nullptr;
+            FolderReader Reader;
             Path Source;
             Path Destination;
 
@@ -85,18 +83,11 @@ namespace Storage
             return isClosed;
         }
 
-        void CloseFolder(Frame& frame)
-        {
-            if (frame.Directory != nullptr) closedir(frame.Directory);
-
-            frame.Directory = nullptr;
-        }
-
         void CloseFolders()
         {
             for (usize i = 0; i < frameCount; i++)
             {
-                CloseFolder(frames[i]);
+                frames[i].Reader.Close();
             }
 
             frameCount = 0;
@@ -107,7 +98,7 @@ namespace Storage
         {
             for (usize i = 0; i < frameCount; i++)
             {
-                if (IsMemoryCardPath(frames[i].Source.View())) CloseFolder(frames[i]);
+                if (IsMemoryCardPath(frames[i].Source.View())) frames[i].Reader.Close();
             }
         }
 
@@ -254,18 +245,17 @@ namespace Storage
 
             if (IsMemoryCardPath(source.View())) SuspendCardFolders();
 
-            DIR* const directory = opendir(source.CStr());
-            if (directory == nullptr)
+            Frame& frame = frames[frameCount];
+            if (!frame.Reader.Open(source))
             {
                 Core::Log("Storage: Failed to open %s", source.CStr());
                 return TreeResult::FAILED;
             }
 
-            frames[frameCount].Directory = directory;
-            frames[frameCount].Source = source;
-            frames[frameCount].Destination = destination;
-            frames[frameCount].Consumed = 0;
-            frames[frameCount].Last.Clear();
+            frame.Source = source;
+            frame.Destination = destination;
+            frame.Consumed = 0;
+            frame.Last.Clear();
             frameCount++;
             return TreeResult::PENDING;
         }
@@ -289,10 +279,10 @@ namespace Storage
                 return TreeResult::FAILED;
             }
 
-            struct stat details = {};
-            if (!ReadDetails(entrySource, details)) return TreeResult::FAILED;
+            EntryInfo info;
+            if (!ReadDetails(entrySource, info)) return TreeResult::FAILED;
 
-            if (S_ISDIR(details.st_mode)) return PushFolder(entrySource, entryDestination);
+            if (info.Kind == EntryKind::FOLDER) return PushFolder(entrySource, entryDestination);
 
             return OpenFile(entrySource, entryDestination, transfer);
         }
@@ -355,34 +345,29 @@ namespace Storage
             return TreeResult::PENDING;
         }
 
-        // A read error ends the folder with `errno` set. The end of the folder leaves `errno` at 0.
-        const dirent* ReadEntry(DIR* const directory)
+        FolderRead ReadEntry(FolderReader& reader)
         {
             for (;;)
             {
-                errno = 0;
-
-                const dirent* const item = readdir(directory);
-                if (item == nullptr || !IsNavigationEntry(item->d_name)) return item;
+                const FolderRead read = reader.Next();
+                if (read != FolderRead::ENTRY || !IsNavigationEntry(reader.Name())) return read;
             }
         }
 
         TreeResult ReopenFolder(Frame& frame)
         {
-            frame.Directory = opendir(frame.Source.CStr());
-            if (frame.Directory == nullptr)
+            if (!frame.Reader.Open(frame.Source))
             {
                 Core::Log("Storage: Failed to reopen %s", frame.Source.CStr());
                 return TreeResult::FAILED;
             }
 
-            DIR* const directory = frame.Directory;
+            FolderReader& reader = frame.Reader;
             EntryName name;
-            const auto readName = [directory, &name]() -> const char* {
-                const dirent* const item = ReadEntry(directory);
-                if (item == nullptr) return nullptr;
+            const auto readName = [&reader, &name]() -> const char* {
+                if (ReadEntry(reader) != FolderRead::ENTRY) return nullptr;
 
-                name.Assign(item->d_name);
+                name.Assign(reader.Name());
                 return name.CStr();
             };
             const ResumeCheck check = SkipToResume(frame.Consumed, frame.Last.View(), readName);
@@ -404,31 +389,31 @@ namespace Storage
         {
             Frame& frame = frames[frameCount - 1];
 
-            if (frame.Directory == nullptr)
+            if (!frame.Reader.IsOpen())
             {
                 const TreeResult reopened = ReopenFolder(frame);
                 if (reopened != TreeResult::PENDING) return reopened;
             }
 
-            const dirent* const item = ReadEntry(frame.Directory);
-            if (item != nullptr)
+            const FolderRead read = ReadEntry(frame.Reader);
+            if (read == FolderRead::ENTRY)
             {
+                const char* const name = frame.Reader.Name();
                 frame.Consumed++;
-                frame.Last.Assign(item->d_name);
-                entrySource = JoinPath(frame.Source.View(), item->d_name);
-                entryDestination = JoinPath(frame.Destination.View(), item->d_name);
+                frame.Last.Assign(name);
+                entrySource = JoinPath(frame.Source.View(), name);
+                entryDestination = JoinPath(frame.Destination.View(), name);
                 hasEntry = true;
                 return TreeResult::PENDING;
             }
 
-            const int error = errno;
-            if (error != 0)
+            if (read == FolderRead::FAILED)
             {
-                Core::Log("Storage: Failed to read folder %s, error %d", frame.Source.CStr(), error);
+                Core::Log("Storage: Failed to read folder %s", frame.Source.CStr());
                 return TreeResult::FAILED;
             }
 
-            CloseFolder(frame);
+            frame.Reader.Close();
             frameCount--;
             return frameCount == 0 ? TreeResult::DONE : TreeResult::PENDING;
         }

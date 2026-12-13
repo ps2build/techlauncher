@@ -65,9 +65,11 @@ namespace Ui
         void UpdateRail(SettingsState& state, const Platform::PadState pad)
         {
             const i32 groupCount = static_cast<i32>(SettingGroups().size());
+            const i32 previousGroup = state.Group;
 
             if (pad.DidRepeat(Platform::Button::UP)) state.Group = (state.Group + groupCount - 1) % groupCount;
             if (pad.DidRepeat(Platform::Button::DOWN)) state.Group = (state.Group + 1) % groupCount;
+            if (state.Group != previousGroup) state.Row = 0;
 
             const bool entersRows = pad.WasPressed(Platform::Button::RIGHT) || pad.WasPressed(Platform::Button::CROSS);
             if (!entersRows || RowsOf(state).empty()) return;

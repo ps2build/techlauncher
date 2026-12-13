@@ -40,7 +40,7 @@ namespace Ui
         std::string_view Value = {};
     };
 
-    inline constexpr usize MAX_MENU_ROWS = 8;
+    inline constexpr usize MAX_MENU_ROWS = 10;
 
     // A panel at the right edge of the content area, below the top bar. The row that has the focus is a solid block.
     struct OptionsMenu

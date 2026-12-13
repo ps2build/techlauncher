@@ -131,7 +131,7 @@ namespace Ui
             if (isMove) Storage::ClearClipboard();
         }
 
-        // The names on the clipboard that the open folder has already.
+        // The names on the clipboard that the open folder has already as a file. A folder is never replaced.
         void CollectConflicts(Storage::ItemList& conflicts)
         {
             const Storage::ItemList& clipboard = Storage::ItemsOnClipboard();
@@ -141,7 +141,9 @@ namespace Ui
 
             for (usize i = 0; i < clipboard.Count; i++)
             {
-                if (FindListed(clipboard.Names[i].View()) != nullptr) Storage::AddItem(conflicts, clipboard.Names[i].View());
+                const Storage::Entry* const listed = FindListed(clipboard.Names[i].View());
+
+                if (listed != nullptr && !listed->IsDirectory) Storage::AddItem(conflicts, clipboard.Names[i].View());
             }
         }
 

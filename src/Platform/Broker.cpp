@@ -16,7 +16,8 @@ namespace Platform
 
         // One alarm tick is one horizontal scan line, about 15.7 kHz. The alarm time is 16 bits.
         constexpr u32 ALARM_TICKS_PER_MILLISECOND = 16;
-        constexpr u32 ALARM_MAX_MILLISECONDS = 0xFFFF / ALARM_TICKS_PER_MILLISECOND;
+        constexpr u32 ALARM_CHUNK_MILLISECONDS = 4000;
+        constexpr u16 ALARM_CHUNK_TICKS = ALARM_CHUNK_MILLISECONDS * ALARM_TICKS_PER_MILLISECOND;
 
         i32 CreateWakeSemaphore()
         {
@@ -63,14 +64,24 @@ namespace Platform
 
     void Broker::OnEnd(void* const argument)
     {
-        iSignalSema(static_cast<Broker*>(argument)->_wake);
+        Broker* const broker = static_cast<Broker*>(argument);
+
+        broker->_isEnded = true;
+        broker->_isQuarantined = false;
+        iSignalSema(broker->_wake);
     }
 
     void Broker::OnTimeout(s32, u16, void* const argument)
     {
         Broker* const broker = static_cast<Broker*>(argument);
 
-        broker->_isTimedOut = true;
+        broker->_chunksLeft = broker->_chunksLeft - 1;
+        if (broker->_chunksLeft > 0)
+        {
+            broker->_alarm = iSetAlarm(ALARM_CHUNK_TICKS, OnTimeout, argument);
+            return;
+        }
+
         iSignalSema(broker->_wake);
     }
 
@@ -106,37 +117,39 @@ namespace Platform
 
     CallResult Broker::Perform()
     {
-        const u32 timeout = _pending.TimeoutMilliseconds < ALARM_MAX_MILLISECONDS ? _pending.TimeoutMilliseconds
-                                                                                   : ALARM_MAX_MILLISECONDS;
-
         while (PollSema(_wake) >= 0)
         {
         }
 
-        _isTimedOut = false;
+        _isEnded = false;
+        _chunksLeft = (_pending.TimeoutMilliseconds + ALARM_CHUNK_MILLISECONDS - 1) / ALARM_CHUNK_MILLISECONDS;
         SifWriteBackDCache(_send, BROKER_REQUEST_BYTES);
         SifWriteBackDCache(_reply, BROKER_REPLY_BYTES);
 
-        const s32 alarm = SetAlarm(static_cast<u16>(timeout * ALARM_TICKS_PER_MILLISECOND), OnTimeout, this);
+        _alarm = SetAlarm(ALARM_CHUNK_TICKS, OnTimeout, this);
         const int started = SifCallRpc(&_client, static_cast<int>(_pending.Command), SIF_RPC_M_NOWAIT, _send,
                                        static_cast<int>(_pending.RequestSize), _reply, static_cast<int>(_pending.ReplySize),
                                        OnEnd, this);
         if (started < 0)
         {
-            ReleaseAlarm(alarm);
+            ReleaseAlarm(_alarm);
             return CallResult::UNAVAILABLE;
         }
 
         WaitSema(_wake);
 
-        if (_isTimedOut)
+        if (!_isEnded)
         {
             Core::Log("Broker: Server %08x did not answer, quarantined", static_cast<unsigned>(_serverId));
             _isQuarantined = true;
+
+            // The late reply can arrive before the flag is set. Then nothing clears the flag later.
+            if (_isEnded) _isQuarantined = false;
+
             return CallResult::TIMED_OUT;
         }
 
-        ReleaseAlarm(alarm);
+        ReleaseAlarm(_alarm);
         SifWriteBackDCache(_reply, BROKER_REPLY_BYTES);
         return CallResult::OK;
     }

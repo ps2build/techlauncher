@@ -78,6 +78,7 @@ namespace Ui
             if (IsMoved(state.Reorder))
             {
                 Storage::MovePin(static_cast<usize>(state.Reorder.Origin), static_cast<usize>(state.Reorder.Target));
+                RestampCarousel(state.Carousel);
             }
 
             state.SeenPinVersion = Storage::PinVersion();

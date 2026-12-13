@@ -26,6 +26,9 @@ namespace Ui
     // of its cube.
     void RebuildCarousel(PinCarousel& carousel, usize pinCount, i32 focus);
 
+    // Gives each motion the identity of the pin that now stands in its place. Call it after the pins change order.
+    void RestampCarousel(PinCarousel& carousel);
+
     // Turns the cubes by the last step of the clock. The cube of the pin that has the focus turns faster.
     void TurnCarousel(PinCarousel& carousel, i32 focus);
 

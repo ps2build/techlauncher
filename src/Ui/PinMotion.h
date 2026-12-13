@@ -27,6 +27,9 @@ namespace Ui
         u32 Identity = 0;
     };
 
+    // Sets the identity of each motion in `motions` to the entry of `identities` at the same index.
+    void StampIdentities(std::span<PinMotion> motions, std::span<const u32> identities);
+
     // Copies the turn of each pin in `previous` to the pin in `next` that has the same identity.
     void CarryTurns(std::span<PinMotion> next, std::span<const PinMotion> previous);
 }

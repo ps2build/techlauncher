@@ -160,6 +160,19 @@ namespace Ui
                    std::span<const PinMotion>(previous.Pins, previous.Count));
     }
 
+    void RestampCarousel(PinCarousel& carousel)
+    {
+        u32 identities[Storage::MAX_PINS];
+        const usize count = std::min(carousel.Count, Storage::PinCount());
+
+        for (usize i = 0; i < count; i++)
+        {
+            identities[i] = Core::HashFnv1aLowerCase(Storage::PinAt(i).File.View());
+        }
+
+        StampIdentities(std::span<PinMotion>(carousel.Pins, count), std::span<const u32>(identities, count));
+    }
+
     void TurnCarousel(PinCarousel& carousel, const i32 focus)
     {
         for (usize i = 0; i < carousel.Count; i++)

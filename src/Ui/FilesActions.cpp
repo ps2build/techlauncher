@@ -327,6 +327,9 @@ namespace Ui
                                   : Storage::SubmitMakeFolder(folder, entry.Text.View());
 
         if (!isQueued) Core::Log("Files: The operation queue is full");
-        if (isQueued && naming == Naming::RENAME) WatchRename(state, folder, menuTargets.Names[0].View(), entry.Text.View());
+        if (isQueued && naming == Naming::RENAME)
+        {
+            WatchRename(state, folder, menuTargets.Names[0].View(), entry.Text.View());
+        }
     }
 }

@@ -57,8 +57,8 @@ namespace Platform
     // frame.
     [[nodiscard]] u16 AdvanceRepeat(RepeatTimer& timer, u16 held, u32 delay, u32 interval);
 
-    // Returns the buttons of `held` that count. Call it one time for each frame in which the controller is ready. A button
-    // that is held in the first `GATE_FRAMES` frames does not count until a frame in which it is not held.
+    // Returns the buttons of `held` that count. Call it one time for each frame in which the controller is ready. A
+    // button that is held in the first `GATE_FRAMES` frames does not count until a frame in which it is not held.
     [[nodiscard]] u16 AdvanceGate(ReleaseGate& gate, u16 held);
 
     // The buttons that start in this frame, and then repeat at `SCROLL_INTERVAL` after `SCROLL_DELAY`.

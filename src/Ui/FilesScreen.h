@@ -17,8 +17,8 @@
 
 namespace Ui
 {
-    // A rename that the user queued. The pins below the old folder go when the rename is done, and the focus goes to the
-    // new name when the open folder is read again.
+    // A rename that the user queued. The pins below the old folder go when the rename is done, and the focus goes to
+    // the new name when the open folder is read again.
     struct RenameWatch
     {
         enum class Stage : u8

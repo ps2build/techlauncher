@@ -65,8 +65,8 @@ namespace Storage
     bool SubmitOperation(OperationKind kind, const ItemList& items, std::string_view destination,
                          bool replaceExisting = false);
 
-    // Queue a `RENAME` of the file or folder `name` in `folder`, or a `MAKE_FOLDER` of `name` in `folder`. The name rules of
-    // TransferRules.h apply, and a name that exists is skipped and logged. Return false if the queue is full.
+    // Queue a `RENAME` of the file or folder `name` in `folder`, or a `MAKE_FOLDER` of `name` in `folder`. The name
+    // rules of TransferRules.h apply, and a name that exists is skipped and logged. Return false if the queue is full.
     bool SubmitRename(std::string_view folder, std::string_view name, std::string_view newName);
     bool SubmitMakeFolder(std::string_view folder, std::string_view name);
 

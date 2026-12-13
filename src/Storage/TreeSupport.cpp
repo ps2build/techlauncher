@@ -2,6 +2,7 @@
 
 #include "Core/Log.h"
 
+#include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -34,9 +35,11 @@ namespace Storage
     {
         if (unlink(path) != 0) return false;
 
-        struct stat details = {};
-        if (stat(path, &details) != 0 || !S_ISDIR(details.st_mode)) return true;
+        // The status call of the memory card driver reports a folder for a path that does not exist.
+        DIR* const folder = opendir(path);
+        if (folder == nullptr) return true;
 
+        closedir(folder);
         return rmdir(path) == 0;
     }
 }

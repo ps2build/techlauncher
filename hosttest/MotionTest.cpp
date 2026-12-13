@@ -5,6 +5,7 @@
 #include "Motion/Curve.h"
 #include "Motion/Timeline.h"
 #include "Motion/Tween.h"
+#include "Ui/PinMotion.h"
 
 #include <cmath>
 #include <cstdio>
@@ -334,6 +335,28 @@ namespace
         CHECK(IsNear(Motion::SecondsOf(wall), 40.0f / 59.94f));
         CHECK(IsNear(Motion::SecondsOf(clamped), 4.0f / 59.94f));
     }
+
+    void TestTurnsFollowPinIdentity()
+    {
+        Ui::PinMotion before[3];
+        before[0].Identity = 11;
+        before[0].Turn.Turns = 0.25f;
+        before[1].Identity = 22;
+        before[1].Turn.Turns = 0.5f;
+        before[2].Identity = 33;
+        before[2].Turn.Turns = 0.75f;
+
+        Ui::PinMotion after[3];
+        after[0].Identity = 33;
+        after[1].Identity = 44;
+        after[2].Identity = 11;
+
+        Ui::CarryTurns(after, before);
+
+        CHECK(after[0].Turn.Turns == 0.75f);
+        CHECK(after[1].Turn.Turns == 0.0f);
+        CHECK(after[2].Turn.Turns == 0.25f);
+    }
 }
 
 int main()
@@ -354,6 +377,7 @@ int main()
     TestSwingCurve();
     TestClockClamp();
     TestWallStopwatchCountsStall();
+    TestTurnsFollowPinIdentity();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

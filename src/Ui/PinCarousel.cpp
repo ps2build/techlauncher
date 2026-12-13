@@ -1,5 +1,6 @@
 #include "Ui/PinCarousel.h"
 
+#include "Core/Hash.h"
 #include "Gs/Display.h"
 #include "Ui/AppColour.h"
 #include "Ui/AppIcon.h"
@@ -143,9 +144,20 @@ namespace Ui
             Motion::Settle(carousel.Pins[i].Place, targets.Place);
             Motion::Settle(carousel.Pins[i].Opacity, targets.Opacity);
             Motion::Settle(carousel.Pins[i].Shown, targets.Shown);
+            carousel.Pins[i].Identity = Core::HashFnv1aLowerCase(Storage::PinAt(i).File.View());
         }
 
         carousel.Count = std::min(pinCount, Storage::MAX_PINS);
+    }
+
+    void RebuildCarousel(PinCarousel& carousel, const usize pinCount, const i32 focus)
+    {
+        const PinCarousel previous = carousel;
+
+        carousel = PinCarousel();
+        SyncCarousel(carousel, pinCount, focus);
+        CarryTurns(std::span<PinMotion>(carousel.Pins, carousel.Count),
+                   std::span<const PinMotion>(previous.Pins, previous.Count));
     }
 
     void TurnCarousel(PinCarousel& carousel, const i32 focus)

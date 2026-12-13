@@ -441,7 +441,8 @@ namespace Ui
         DrawOperationReadout(list, operation, fonts);
         if (state.Current == Section::FILES && !operation.IsActive)
         {
-            DrawOperationResult(list, Storage::ResultOfLastOperation(), fonts);
+            const Core::FixedString<48> reason = Storage::ReasonOfLastOperation();
+            DrawOperationResult(list, Storage::ResultOfLastOperation(), reason.View(), fonts);
         }
         DrawOverlay(list);
         DrawVeil(list, state.Fade);

@@ -55,17 +55,15 @@ namespace Ui
         }
     }
 
-    void DrawOperationResult(Gs::DrawList& list, const Storage::OperationResult result, const Fonts& fonts)
+    void DrawOperationResult(Gs::DrawList& list, const Storage::OperationResult result, const std::string_view reason,
+                             const Fonts& fonts)
     {
-        if (result == Storage::OperationResult::FAILED)
-        {
-            DrawTextRight(list, fonts.Detail, Layout::SAFE_RIGHT, Layout::STRIP_CENTRE, "Failed", Palette::TEXT);
-        }
+        const bool isKept = result == Storage::OperationResult::TEMPORARY_KEPT;
+        const std::string_view text = isKept ? "Temp file kept" : reason;
 
-        if (result == Storage::OperationResult::TEMPORARY_KEPT)
-        {
-            DrawTextRight(list, fonts.Detail, Layout::SAFE_RIGHT, Layout::STRIP_CENTRE, "Temp file kept", Palette::TEXT);
-        }
+        if (text.empty()) return;
+
+        DrawTextRight(list, fonts.Detail, Layout::SAFE_RIGHT, Layout::STRIP_CENTRE, text, Palette::TEXT);
     }
 
     void DrawOperationReadout(Gs::DrawList& list, const Storage::OperationProgress& progress, const Fonts& fonts)

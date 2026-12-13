@@ -845,6 +845,13 @@ namespace
         Storage::AddItem(items, "x");
         CHECK(Ui::ReplaceBody(items, "Host").View() == "x will replace the item with the same name on Host.");
     }
+    void TestSkipText()
+    {
+        CHECK(std::strcmp(Storage::ShortVerdict(Storage::Verdict::EXISTS), "Name exists") == 0);
+        CHECK(std::strcmp(Storage::ShortVerdict(Storage::Verdict::TOO_WIDE), "Too many folders") == 0);
+        CHECK(Storage::DescribeSkips(0, Storage::Verdict::EXISTS).IsEmpty());
+        CHECK(Storage::DescribeSkips(2, Storage::Verdict::EXISTS).View() == "2 skipped, Name exists");
+    }
 }
 
 int main()
@@ -881,6 +888,7 @@ int main()
     TestTemporaryName();
     TestAppsFilter();
     TestConfirmBody();
+    TestSkipText();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

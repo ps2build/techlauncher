@@ -72,10 +72,12 @@ namespace Ui
         [[nodiscard]] bool Reserve(usize vertices);
     };
 
-    // Turns, projects and lights the icon, and sorts its triangles from far to near. A closed solid keeps only the
-    // triangles that face the viewer. The lights are fixed in the view and the icon turns in them. The colour of a vertex
-    // is its colour times (ambient + the sum over the lights of colour times the cosine, never below 0). A value of 128 is
-    // full colour, as in the GS. Returns false if a vertex is outside the frame or behind the viewer: `mesh` is empty then.
+    // Turns the icon about the vertical axis of the view, projects it in parallel, lights it, and sorts its triangles
+    // from far to near. The icon has no other rotation. A closed solid keeps only the triangles that face the viewer.
+    // The lights are fixed in the view and the icon turns in them. The light of a vertex is the ambient plus the sum
+    // over the lights of colour times the cosine, never below 0, and at most 1 for each channel. The colour of a vertex
+    // is its colour times that light. A value of 128 is full colour, as in the GS. Returns false if a vertex is outside
+    // the frame: `mesh` is empty then.
     [[nodiscard]] bool BuildIconMesh(const Storage::IconView& icon, const IconPlacement& placement, IconScratch& scratch,
                                      IconMesh& mesh);
 }

@@ -378,9 +378,9 @@ Pipeline from file to screen:
 | Read `icon.sys` (or `ICON.SYS`, at most 1024 bytes), take the list icon name | worker | `Storage::ParseIconSys`, `IconSys` | `src/Storage/IconSys.h` |
 | Read the `.icn` file (first buffer 64 KiB, grows to the largest valid file) | worker | `ServiceIconRead` | `src/Storage/IconRead.cpp:24-33`, `:212` |
 | Parse the `.icn`: up to 8 shapes, 6144 vertices, 32 animation frames, 256 keys, 128x128 16-bit texture (raw or compressed) | worker | `Storage::ParseIcn`, `IcnModel` | `src/Storage/IcnModel.h:10-17`, `src/Storage/IcnModel.cpp:243` |
-| Pack into one aligned block: normalised positions (centre at origin, farthest vertex at 1, y flipped), normals, UVs, colours, tracks, keys, lights from `icon.sys`, texture in PSMCT16 | worker | `Storage::PackIconAsset`, `IconAssetHeader`, `IconBytes` | `src/Storage/IconAsset.h:27-67`, `src/Storage/IconAsset.cpp:315` |
+| Pack into one aligned block: normalised positions (centre at origin, farthest vertex at 1, file y kept and z flipped to the view axes), normals, UVs, colours, tracks, keys, lights from `icon.sys`, texture in PSMCT16 | worker | `Storage::PackIconAsset`, `IconAssetHeader`, `IconBytes` | `src/Storage/IconAsset.h:27-67`, `src/Storage/IconAsset.cpp:315` |
 | Store takes results, keeps decoded icons, uploads textures | frame | `Ui::UpdateIconStore`, `ViewIconAsset` | `src/Ui/IconStore.cpp:378`, `src/Storage/IconAsset.cpp:339` |
-| Animate, turn, project, light, back-face cull (closed solids), sort far to near | frame | `Ui::WeightsAt`, `Ui::BuildIconMesh` | `src/Ui/IconMesh.cpp:280`, `:355` |
+| Animate, turn about the vertical axis only, project in parallel, light (each channel at most 1), back-face cull (closed solids), sort far to near | frame | `Ui::WeightsAt`, `Ui::BuildIconMesh` | `src/Ui/IconMesh.cpp:275`, `:350` |
 | Draw as triangles with the texture | frame | `Ui::DrawAppIcon`, `DrawList::DrawTriangles` | `src/Ui/AppIcon.cpp:71` |
 
 Real save icons are drawn with plain rotation only, no custom view matrix (decision in C733). The icon replaces the placeholder cube; its unit sphere has a radius of 1.3 half cube edges (`src/Ui/IconMesh.h:14`). If an icon is not ready, invalid or over budget, the caller draws the cube.

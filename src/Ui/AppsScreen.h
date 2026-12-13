@@ -9,6 +9,7 @@
 #include "Ui/ButtonStrip.h"
 #include "Motion/Loop.h"
 #include "Motion/Timeline.h"
+#include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
 
 #include <memory>
@@ -30,6 +31,8 @@ namespace Ui
 
         // The time that the focused app has been the active item. The name marquee uses it.
         Motion::Timeline Active;
+
+        FocusGlide Glide;
 
         // The file of the focused app. A change of the catalogue moves the focus to this file.
         Storage::Path FocusedFile;

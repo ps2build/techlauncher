@@ -8,6 +8,7 @@
 #include "Ui/Fonts.h"
 #include "Ui/HexView.h"
 #include "Motion/Timeline.h"
+#include "Ui/FocusGlide.h"
 #include "Ui/MarkSet.h"
 
 #include <span>
@@ -23,6 +24,8 @@ namespace Ui
 
         // The time that the focused row has been the active item. The name marquee uses it.
         Motion::Timeline Active;
+
+        FocusGlide Glide;
 
         // The marked rows of the open folder. A change of folder clears them.
         MarkSet Marks;

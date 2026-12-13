@@ -4,6 +4,7 @@
 #include "Gs/DrawList.h"
 #include "Motion/Timeline.h"
 #include "Motion/Tween.h"
+#include "Ui/FocusGlide.h"
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/Fonts.h"
@@ -59,7 +60,12 @@ namespace Ui
         Motion::Timeline Active;
 
         Motion::Tween<1> Rise;
+
+        FocusGlide Glide;
     };
+
+    // Shows `header` above the rows of the open menu. Call it right after `OpenMenu`.
+    void SetMenuHeader(OptionsMenu& menu, std::string_view header);
 
     // Opens the menu with the first row in focus. Does nothing if `rows` is empty. Extra rows are left out.
     void OpenMenu(OptionsMenu& menu, std::span<const MenuRow> rows);

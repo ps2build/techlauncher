@@ -10,6 +10,7 @@
 #include "Ui/ConfirmDialog.h"
 #include "Ui/ContentDim.h"
 #include "Ui/FilesScreen.h"
+#include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
 #include "Ui/HelpOverlay.h"
 #include "Ui/HomeScreen.h"
@@ -44,6 +45,9 @@ namespace Ui
 
         // The current row of the device rail of Files. Row 0 is the first device.
         i32 RailFocus = 0;
+
+        // The pane of the focused row of the device rail.
+        FocusGlide RailPane;
 
         HomeState Home;
         AppsState Apps;

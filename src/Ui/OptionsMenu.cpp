@@ -2,6 +2,7 @@
 
 #include "Motion/Timeline.h"
 #include "Storage/Device.h"
+#include "Gs/Display.h"
 #include "Ui/Layout.h"
 #include "Ui/PanelRise.h"
 #include "Ui/Palette.h"
@@ -9,6 +10,7 @@
 #include "Ui/Widgets.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace Ui
 {
@@ -71,11 +73,32 @@ namespace Ui
             return {PANEL_LEFT + ShiftOf(menu), PANEL_TOP, PANEL_WIDTH, height};
         }
 
-        Gs::Rect RowRect(const OptionsMenu& menu, const usize index)
+        Gs::Rect RowRect(const OptionsMenu& menu, const usize index, const i32 shift = 0)
         {
             const i32 y = PANEL_TOP + ROWS_INSET + HeaderSpace(menu) + static_cast<i32>(index) * (ROW_HEIGHT + ROW_GAP);
 
-            return {PANEL_LEFT + ShiftOf(menu) + ROWS_INSET, y, PANEL_WIDTH - ROWS_INSET * 2, ROW_HEIGHT};
+            return {PANEL_LEFT + shift + ROWS_INSET, y, PANEL_WIDTH - ROWS_INSET * 2, ROW_HEIGHT};
+        }
+
+        // The row that the pane covers most: the text of this row has the colour for the solid pane.
+        usize RowUnder(const OptionsMenu& menu, const Gs::Rect pane)
+        {
+            const i32 paneCentre = pane.Y + pane.Height / 2;
+            usize nearest = 0;
+            i32 nearestDistance = Gs::FRAME_HEIGHT;
+
+            for (usize i = 0; i < menu.Count; i++)
+            {
+                const Gs::Rect row = RowRect(menu, i);
+                const i32 distance = std::abs(row.Y + row.Height / 2 - paneCentre);
+
+                if (distance >= nearestDistance) continue;
+
+                nearest = i;
+                nearestDistance = distance;
+            }
+
+            return nearest;
         }
 
         i32 StepOf(const Platform::PadState pad)
@@ -91,6 +114,7 @@ namespace Ui
 
             menu.Focus = std::clamp(menu.Focus + StepOf(pad), 0, static_cast<i32>(menu.Count) - 1);
             if (menu.Focus != focusBefore) Motion::Restart(menu.Active);
+            MoveFocusPane(menu.Glide, RowRect(menu, static_cast<usize>(menu.Focus)));
         }
 
         MenuAction ValueStepOf(const MenuRow& row, const Platform::PadState pad)
@@ -120,7 +144,6 @@ namespace Ui
                 return;
             }
 
-            DrawRowPane(list, rect, RowLook::SOLID);
             DrawTextFitted(list, fonts.BodyStrong, textX, centreY, labelWidth, row.Label, Palette::INK);
             DrawTextFittedCentred(list, fonts.Small, valueRight - valueWidth / 2, centreY, valueWidth, row.Value,
                                   Palette::INK);
@@ -147,9 +170,14 @@ namespace Ui
                 return;
             }
 
-            DrawRowPane(list, rect, RowLook::SOLID);
             DrawTextMarquee(list, fonts.BodyStrong, textX, centreY, textWidth, row.Label, Palette::INK, activeSeconds);
         }
+    }
+
+    void SetMenuHeader(OptionsMenu& menu, const std::string_view header)
+    {
+        menu.Header.Assign(header);
+        ReplaceFocusPane(menu.Glide, RowRect(menu, static_cast<usize>(menu.Focus)));
     }
 
     void OpenMenu(OptionsMenu& menu, const std::span<const MenuRow> rows)
@@ -166,6 +194,7 @@ namespace Ui
         Motion::Restart(menu.Active);
         menu.Header.Clear();
         menu.IsOpen = true;
+        ReplaceFocusPane(menu.Glide, RowRect(menu, 0));
         StartRise(menu.Rise);
     }
 
@@ -195,6 +224,7 @@ namespace Ui
         if (!menu.IsOpen) return;
 
         const Gs::Rect panel = PanelRect(menu);
+        const i32 shift = ShiftOf(menu);
 
         DrawPanelShadow(list, panel);
         DrawMetalPanel(list, panel);
@@ -206,9 +236,15 @@ namespace Ui
                            menu.Header.View(), Palette::DIM);
         }
 
+        Gs::Rect pane = PaneOf(menu.Glide);
+        pane.X += shift;
+        DrawRowPane(list, pane, RowLook::SOLID);
+
+        const usize paneRow = RowUnder(menu, pane);
+
         for (usize i = 0; i < menu.Count; i++)
         {
-            DrawRow(list, RowRect(menu, i), menu.Rows[i], static_cast<i32>(i) == menu.Focus, Motion::SecondsOf(menu.Active), fonts);
+            DrawRow(list, RowRect(menu, i, shift), menu.Rows[i], i == paneRow, Motion::SecondsOf(menu.Active), fonts);
         }
     }
 

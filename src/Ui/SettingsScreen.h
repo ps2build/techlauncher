@@ -4,6 +4,7 @@
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/ConfirmDialog.h"
+#include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
 
 namespace Ui
@@ -19,6 +20,10 @@ namespace Ui
 
         // True while the power off question is open. `AnswerSettingsConfirm` clears it.
         bool IsAskingPowerOff = false;
+
+        // The panes of the current group and of the current row.
+        FocusGlide RailPane;
+        FocusGlide RowPane;
     };
 
     // Right and Cross move the focus from the rail to the rows. Circle moves it back. In the rows, Up and Down move,

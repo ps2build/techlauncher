@@ -15,6 +15,7 @@ namespace Ui
         constexpr i32 HEADER_HEIGHT = 22;
         constexpr i32 ROW_HEIGHT = 30;
         constexpr i32 ROW_GAP = 4;
+        constexpr i32 FIRST_ROW_Y = Layout::CONTENT_TOP + HEADER_HEIGHT + ROW_GAP;
         constexpr i32 ROW_PADDING = 11;
         constexpr i32 LABEL_OFFSET = 17;
         constexpr i32 DETAIL_GAP = 9;
@@ -114,7 +115,7 @@ namespace Ui
             const Gs::Color labelColor = isEmpty ? Palette::DIM : Palette::TEXT;
             const Gs::Color detailColor = isCurrent && !isEmpty ? Palette::TEXT : Palette::DIM;
 
-            DrawRowPane(list, rect, LookOf(isCurrent, hasFocus, row.Kind));
+            if (!isCurrent) DrawRowPane(list, rect, LookOf(false, hasFocus, row.Kind));
 
             if (row.Kind == RowKind::BUSY)
             {
@@ -189,11 +190,16 @@ namespace Ui
         return -1;
     }
 
-    void DrawDeviceRail(Gs::DrawList& list, const i32 current, const bool hasFocus, const Fonts& fonts)
+    Gs::Rect RailRowRect(const i32 row)
     {
-        constexpr i32 FIRST_ROW_Y = Layout::CONTENT_TOP + HEADER_HEIGHT + ROW_GAP;
+        return {Layout::SAFE_LEFT, FIRST_ROW_Y + row * (ROW_HEIGHT + ROW_GAP), Layout::RAIL_WIDTH, ROW_HEIGHT};
+    }
 
+    void DrawDeviceRail(Gs::DrawList& list, const i32 current, const bool hasFocus, const FocusGlide& pane,
+                        const Fonts& fonts)
+    {
         DrawHeader(list, fonts);
+        DrawRowPane(list, PaneOf(pane), hasFocus ? RowLook::FOCUSED : RowLook::SELECTED);
 
         i32 row = 0;
         for (usize i = 0; i < Storage::DEVICE_COUNT; i++)
@@ -203,7 +209,7 @@ namespace Ui
 
             const RowKind kind = KindOf(id);
             const Core::FixedString<16> detail = DetailOf(id, kind);
-            const i32 y = FIRST_ROW_Y + row * (ROW_HEIGHT + ROW_GAP);
+            const i32 y = RailRowRect(row).Y;
 
             DrawRow(list, y, {Storage::Describe(id).Label, detail.View(), kind}, current == row, hasFocus, fonts);
             row++;

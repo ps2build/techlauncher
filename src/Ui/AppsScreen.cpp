@@ -185,6 +185,7 @@ namespace Ui
 
             state.Focus = hasFocusedApp ? FocusAfterFilter(std::span<const u16>(&focusedApp, 1), 0, afterIndices) : 0;
             state.Filter = filter;
+            state.Glide.IsPlaced = false;
             Motion::Restart(state.Active);
             KeepFocusVisible(state, after.Count);
         }
@@ -280,7 +281,7 @@ namespace Ui
             const i32 labelTop = nameTop + NAME_LINE + CONTENT_GAP;
             const Gs::LoadedFont& nameFont = isCurrent ? fonts.BodyStrong : fonts.Body;
 
-            DrawRowPane(list, rect, LookOf(isCurrent, hasFocus));
+            if (!isCurrent) DrawRowPane(list, rect, RowLook::FAINT);
             DrawTileIcon(list, app, centreX, contentTop + ICON_BOX / 2, cubeTurns);
             const bool isMissing = (app.Flags & Storage::APP_MISSING) != 0;
 
@@ -325,6 +326,8 @@ namespace Ui
             const i32 last = std::min(first + PAGE_SIZE, visible.Count);
 
             WantNeighbourIcons(visible, first);
+
+            if (state.Focus < visible.Count) DrawRowPane(list, PaneOf(state.Glide), LookOf(true, hasFocus));
 
             for (i32 index = first; index < last; index++)
             {
@@ -394,6 +397,7 @@ namespace Ui
         state.Focus = std::clamp(state.Focus, 0, std::max(0, count - 1));
         KeepFocusVisible(state, count);
         RememberFocusedFile(state, visible);
+        MoveFocusPane(state.Glide, TileRect(state.Focus - state.FirstRow * COLUMNS));
     }
 
     void AdvanceAppCubes(AppsState& state)

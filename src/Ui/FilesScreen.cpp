@@ -48,6 +48,11 @@ namespace Ui
         constexpr i32 SIZE_RIGHT = DATE_RIGHT - 120;
         constexpr i32 NAME_RIGHT = SIZE_RIGHT - 80;
 
+        Gs::Rect RowRectOf(const i32 slot)
+        {
+            return {LEFT, ROWS_TOP + slot * ROW_HEIGHT, RIGHT - LEFT, ROW_HEIGHT};
+        }
+
         // One row of the list: a folder or a file.
         struct Row
         {
@@ -83,6 +88,7 @@ namespace Ui
             state.Folder.Assign(folder);
             state.Focus = 0;
             state.FirstVisible = 0;
+            state.Glide.IsPlaced = false;
             Motion::Restart(state.Active);
             ClearMarks(state.Marks);
 
@@ -185,7 +191,6 @@ namespace Ui
             const i32 centreY = y + ROW_HEIGHT / 2;
             const Gs::LoadedFont& nameFont = look == RowLook::PLAIN ? fonts.Body : fonts.BodyStrong;
 
-            DrawRowPane(list, {LEFT, y, RIGHT - LEFT, ROW_HEIGHT}, look);
             DrawMarkBox(list, MARK_X, centreY, isMarked);
             DrawTextMiddle(list, fonts.Icons, ICON_X, centreY, IconOf(row), Palette::DIM);
             DrawRowName(list, nameFont, centreY, row.Name, look == RowLook::FOCUSED, activeSeconds);
@@ -197,6 +202,8 @@ namespace Ui
         {
             const i32 count = RowCount(state);
             const RowLook currentLook = hasFocus ? RowLook::FOCUSED : RowLook::SELECTED;
+
+            if (state.Focus < count) DrawRowPane(list, PaneOf(state.Glide), currentLook);
 
             for (i32 i = 0; i < VISIBLE_ROWS && state.FirstVisible + i < count; i++)
             {
@@ -340,6 +347,7 @@ namespace Ui
         const i32 count = RowCount(state);
         state.Focus = std::clamp(state.Focus, 0, std::max(0, count - 1));
         KeepFocusVisible(state, count);
+        MoveFocusPane(state.Glide, RowRectOf(state.Focus - state.FirstVisible));
     }
 
     void UpdateFiles(FilesState& state, const Platform::PadState pad, Storage::Path& launch, Storage::Pin& options)

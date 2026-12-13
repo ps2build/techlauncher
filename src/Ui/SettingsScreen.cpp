@@ -63,6 +63,19 @@ namespace Ui
             return SettingGroups()[static_cast<usize>(state.Group)].Rows;
         }
 
+        Gs::Rect RailRectOf(const i32 group)
+        {
+            const i32 top = Layout::CONTENT_TOP + RAIL_HEADER_HEIGHT + RAIL_ROW_GAP;
+
+            return {Layout::SAFE_LEFT, top + group * (RAIL_ROW_HEIGHT + RAIL_ROW_GAP), Layout::RAIL_WIDTH,
+                    RAIL_ROW_HEIGHT};
+        }
+
+        Gs::Rect RowRectOf(const i32 row)
+        {
+            return {LEFT, ROWS_TOP + row * (ROW_HEIGHT + ROW_GAP), RIGHT - LEFT, ROW_HEIGHT};
+        }
+
         void UpdateRail(SettingsState& state, const Platform::PadState pad)
         {
             const i32 groupCount = static_cast<i32>(SettingGroups().size());
@@ -70,12 +83,17 @@ namespace Ui
 
             if (pad.DidRepeat(Platform::Button::UP)) state.Group = (state.Group + groupCount - 1) % groupCount;
             if (pad.DidRepeat(Platform::Button::DOWN)) state.Group = (state.Group + 1) % groupCount;
-            if (state.Group != previousGroup) state.Row = 0;
+            if (state.Group != previousGroup)
+            {
+                state.Row = 0;
+                state.RowPane.IsPlaced = false;
+            }
 
             const bool entersRows = pad.WasPressed(Platform::Button::RIGHT) || pad.WasPressed(Platform::Button::CROSS);
             if (!entersRows || RowsOf(state).empty()) return;
 
             state.Row = 0;
+            state.RowPane.IsPlaced = false;
             state.IsInRows = true;
         }
 
@@ -138,7 +156,7 @@ namespace Ui
             const Gs::Rect rect = {Layout::SAFE_LEFT, y, Layout::RAIL_WIDTH, RAIL_ROW_HEIGHT};
             const Gs::LoadedFont& font = look == RowLook::GLASS ? fonts.Body : fonts.BodyStrong;
 
-            DrawRowPane(list, rect, look);
+            if (look == RowLook::GLASS) DrawRowPane(list, rect, look);
             DrawTextMiddle(list, font, rect.X + RAIL_PADDING, y + RAIL_ROW_HEIGHT / 2, name, Palette::TEXT);
         }
 
@@ -150,6 +168,7 @@ namespace Ui
 
             DrawTextMiddle(list, fonts.Small, Layout::SAFE_LEFT, Layout::CONTENT_TOP + RAIL_HEADER_HEIGHT / 2,
                            RAIL_HEADER, Palette::DIM);
+            DrawRowPane(list, PaneOf(state.RailPane), currentLook);
 
             for (usize i = 0; i < groups.size(); i++)
             {
@@ -207,7 +226,6 @@ namespace Ui
             const i32 centreY = y + ROW_HEIGHT / 2;
             const Gs::LoadedFont& font = look == RowLook::PLAIN ? fonts.Body : fonts.BodyStrong;
 
-            DrawRowPane(list, {LEFT, y, RIGHT - LEFT, ROW_HEIGHT}, look);
             DrawTextMiddle(list, font, LEFT + ROW_PADDING, centreY, row.Label,
                            IsDisabled(row) ? Palette::DIM : Palette::TEXT);
             DrawValue(list, row, centreY, look, fonts);
@@ -220,6 +238,8 @@ namespace Ui
 
             DrawTextMiddle(list, fonts.Title, LEFT, TITLE_CENTRE, SettingGroups()[static_cast<usize>(state.Group)].Name,
                            Palette::TEXT);
+
+            DrawRowPane(list, PaneOf(state.RowPane), currentLook);
 
             for (usize i = 0; i < rows.size(); i++)
             {
@@ -237,10 +257,14 @@ namespace Ui
         if (state.IsInRows)
         {
             UpdateRows(state, pad, confirm);
-            return;
+        }
+        else
+        {
+            UpdateRail(state, pad);
         }
 
-        UpdateRail(state, pad);
+        MoveFocusPane(state.RailPane, RailRectOf(state.Group));
+        MoveFocusPane(state.RowPane, RowRectOf(state.Row));
     }
 
     bool AnswerSettingsConfirm(SettingsState& state, const ConfirmChoice choice)

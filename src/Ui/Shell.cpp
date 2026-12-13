@@ -213,6 +213,7 @@ namespace Ui
         {
             if (state.Current == Section::APPS) SyncApps(state.Apps);
             if (state.Current == Section::FILES) SyncFiles(state.Files);
+            if (state.Current == Section::FILES) MoveFocusPane(state.RailPane, RailRowRect(state.RailFocus));
         }
 
         void UpdateDeviceSection(ShellState& state, const Platform::PadState pad)
@@ -431,7 +432,7 @@ namespace Ui
         if (state.Current == Section::HOME) DrawHome(list, state.Home, fonts);
         if (HasDeviceRail(state.Current))
         {
-            DrawDeviceRail(list, state.RailFocus, state.Focus == Pane::RAIL, fonts);
+            DrawDeviceRail(list, state.RailFocus, state.Focus == Pane::RAIL, state.RailPane, fonts);
         }
 
         if (state.Current == Section::APPS)

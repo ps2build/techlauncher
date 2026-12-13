@@ -314,17 +314,6 @@ namespace Ui
         return IsListingReady() && state.Focus < RowCount(state);
     }
 
-    Storage::Path FocusedFilePath(const FilesState& state)
-    {
-        if (!HasFocusedFileRow(state)) return {};
-
-        const Row row = RowAt(state.Focus);
-        if (row.IsDirectory) return {};
-
-        const Storage::Path path = Storage::JoinPath(state.Folder.View(), row.Name);
-        return path.IsCut() ? Storage::Path() : path;
-    }
-
     bool TakeFilesMenuRequest(FilesState& state)
     {
         const bool isRequested = state.IsMenuRequested;
@@ -372,6 +361,12 @@ namespace Ui
 
     void DrawFiles(Gs::DrawList& list, const FilesState& state, const bool hasFocus, const Fonts& fonts)
     {
+        if (state.Hex.IsOpen)
+        {
+            DrawHexView(list, state.Hex, fonts);
+            return;
+        }
+
         DrawTrack(list, state, fonts);
         DrawItemCount(list, state, fonts);
         DrawColumnHeader(list, fonts);

@@ -19,6 +19,7 @@ namespace Ui
         constexpr MenuRow MOVE_ROW = {MenuAction::MOVE, "Move"};
         constexpr MenuRow PASTE_ROW = {MenuAction::PASTE_HERE, "Paste here"};
         constexpr MenuRow RENAME_ROW = {MenuAction::RENAME, "Rename"};
+        constexpr MenuRow HEX_ROW = {MenuAction::VIEW_AS_HEX, "View as hex"};
         constexpr MenuRow DELETE_ROW = {MenuAction::DELETE_ITEMS, "Delete"};
         constexpr MenuRow NEW_FOLDER_ROW = {MenuAction::NEW_FOLDER, "New folder"};
 
@@ -106,11 +107,20 @@ namespace Ui
             if (canQueue && IsSingleFile(menuTargets)) rows[count++] = RENAME_ROW;
             if (canQueue && hasTargets) rows[count++] = DELETE_ROW;
             if (canQueue) rows[count++] = NEW_FOLDER_ROW;
+            if (IsSingleFile(menuTargets)) rows[count++] = HEX_ROW;
 
             MenuRow pinRow;
             if (!pin.File.IsEmpty() && FindPinRow(pin, pinRow)) rows[count++] = pinRow;
 
             return count;
+        }
+
+        void OpenHexOfTarget(FilesState& state)
+        {
+            if (!IsSingleFile(menuTargets)) return;
+
+            const Storage::Path path = Storage::JoinPath(menuTargets.Folder.View(), menuTargets.Names[0].View());
+            if (!path.IsCut()) OpenHexView(state.Hex, path.View());
         }
 
         void SubmitPaste(const bool replaceExisting)
@@ -238,8 +248,10 @@ namespace Ui
         menu.Header.Assign(header);
     }
 
-    void RunFilesAction(const MenuAction action, ConfirmDialog& confirm, TextEntry& entry)
+    void RunFilesAction(const MenuAction action, FilesState& state, ConfirmDialog& confirm, TextEntry& entry)
     {
+        if (action == MenuAction::VIEW_AS_HEX) OpenHexOfTarget(state);
+
         if (action == MenuAction::COPY) Storage::SetClipboard(Storage::ClipboardMode::COPY, menuTargets);
         if (action == MenuAction::MOVE) Storage::SetClipboard(Storage::ClipboardMode::MOVE, menuTargets);
         if (action == MenuAction::PASTE_HERE) Paste(confirm);

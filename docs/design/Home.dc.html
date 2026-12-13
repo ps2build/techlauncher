@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home, pinned apps</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Atkinson+Hyperlegible:wght@400;700&family=Titillium+Web:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button:focus-visible{outline:2px solid #fff;outline-offset:4px}
+@keyframes turn{from{transform:rotateX(-18deg) rotateY(0)}to{transform:rotateX(-18deg) rotateY(360deg)}}
+@keyframes rise{from{transform:translateY(0);opacity:0}20%{opacity:.9}to{transform:translateY(-190px);opacity:0}}
+@keyframes sway{50%{transform:skewX(-14deg) translateX(40px)}}
+@keyframes sweep{from{transform:translateX(-140px)}to{transform:translateX(420px)}}
+@keyframes rot{to{transform:rotate(360deg)}}
+.cube{transform-style:preserve-3d;animation:turn 14s linear infinite}
+.rise{animation:rise 9s linear infinite}
+.sway{animation:sway 16s ease-in-out infinite}
+.sweep{animation:sweep 3.2s ease-in-out infinite}
+.rot{animation:rot 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.cube,.rise,.sway,.sweep,.rot{animation:none}}
+</style>
+</helmet>
+<div style="width: 960px; height: 540px; position: relative; overflow: hidden; box-sizing: border-box; background: radial-gradient(ellipse 38% 5% at 50% 41%, {{glowSoft}} 0%, transparent 100%), radial-gradient(ellipse 70% 24% at 50% 41%, {{glowFaint}} 0%, transparent 100%), linear-gradient(180deg, transparent 41%, rgba(0,0,0,.3) 41.2%, rgba(0,0,0,.3) 100%), linear-gradient(180deg, {{bgTop}} 0%, {{bgMid}} 16%, {{bgMid}} 84%, {{bgBot}} 100%); color: {{text}}; font-family: {{font}}; font-size: 16px">
+<div class="sway" aria-hidden="true" style="position: absolute; left: 150px; top: -60px; width: 150px; height: 330px; background: linear-gradient(180deg, {{glowSoft}}, transparent); transform: skewX(-22deg); filter: blur(10px); opacity: .28"></div>
+<div class="sway" aria-hidden="true" style="position: absolute; left: 610px; top: -60px; width: 90px; height: 310px; background: linear-gradient(180deg, {{glowSoft}}, transparent); transform: skewX(-22deg); filter: blur(10px); opacity: .2; animation-delay: -7s"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 221px; height: 1px; background: linear-gradient(90deg, transparent 4%, {{glow}} 50%, transparent 96%); opacity: .7"></div>
+<sc-for list="{{dots}}" as="d" hint-placeholder-count="9">
+<span class="rise" aria-hidden="true" style="position: absolute; left: {{d.x}}; top: {{d.y}}; width: {{d.s}}; height: {{d.s}}; background: {{glow}}; opacity: .6; animation-delay: {{d.t}}"></span>
+</sc-for>
+
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 68px; background: linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 4px, rgba(0,0,0,0) calc(100% - 7px), rgba(0,0,0,.32) 100%), repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px), {{metal}}; border-bottom: 1px solid {{line}}; box-shadow: 0 2px 0 rgba(0,0,0,.55)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 68px; background: linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 4px, rgba(0,0,0,0) calc(100% - 7px), rgba(0,0,0,.32) 100%), repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px), {{metal}}; border-top: 1px solid {{line}}; box-shadow: 0 -2px 0 rgba(0,0,0,.55)"></div>
+<div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; z-index: 20; background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 80%, rgba(0,0,0,.5) 100%), repeating-linear-gradient(0deg, rgba(0,0,0,.1) 0 1px, transparent 1px 3px), repeating-linear-gradient(112deg, rgba(255,255,255,.03) 0 1px, transparent 1px 9px), repeating-linear-gradient(23deg, rgba(0,0,0,.08) 0 2px, transparent 2px 13px)"></div>
+<div aria-hidden="true" style="position: absolute; left: -60px; top: 300px; width: 420px; height: 200px; pointer-events: none; background: radial-gradient(ellipse, rgba(0,0,0,.45), transparent 70%); filter: blur(14px)"></div>
+<div aria-hidden="true" style="position: absolute; right: -80px; top: -40px; width: 380px; height: 220px; pointer-events: none; background: radial-gradient(ellipse, rgba(0,0,0,.4), transparent 70%); filter: blur(14px)"></div>
+<div style="position: absolute; inset: 27px 48px; display: flex; flex-direction: column; gap: 10px">
+
+<div style="height: 34px; display: flex; align-items: center; gap: 20px">
+<span style="font-size: 13px; font-weight: 600; padding: 1px 7px; border: 1.5px solid {{dim}}; border-radius: {{radius}}; color: {{dim}}">L1</span>
+<span style="font-size: 18px; font-weight: 600; padding-bottom: 3px; border-bottom: 3px solid {{focus}}; ">Home</span>
+<span style="font-size: 18px; color: {{dim}}">Apps</span>
+<span style="font-size: 18px; color: {{dim}}">Files</span>
+<span style="font-size: 18px; color: {{dim}}">Tools</span>
+<span style="font-size: 18px; color: {{dim}}">Settings</span>
+<span style="font-size: 13px; font-weight: 600; padding: 1px 7px; border: 1.5px solid {{dim}}; border-radius: {{radius}}; color: {{dim}}">R1</span>
+<span style="flex-grow: 1"></span>
+<span style="font-size: 16px; color: {{dim}}; font-variant-numeric: tabular-nums">21:40</span>
+</div>
+
+<div style="height: 290px; position: relative">
+<sc-for list="{{pins}}" as="p" hint-placeholder-count="7">
+<button onClick="{{p.pick}}" aria-label="{{p.name}}" style="all: unset; cursor: pointer; position: absolute; left: calc(50% - 55px); top: 33px; width: 110px; transform-origin: 50% 117px; transform: translateX({{p.x}}) scale({{p.scale}}); opacity: {{p.opacity}}; z-index: {{p.z}}; pointer-events: {{p.events}}; transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .32s ease-out">
+<span aria-hidden="true" style="display: block; width: 110px; height: 110px; perspective: 520px">
+<span class="cube" style="display: block; position: relative; width: 110px; height: 110px; animation-duration: {{p.spin}}">
+<sc-for list="{{p.faces}}" as="fc" hint-placeholder-count="6"><span style="position: absolute; inset: 0; background: {{fc.bg}}; border: 1px solid rgba(255,255,255,.45); box-sizing: border-box; transform: {{fc.t}}"></span></sc-for>
+</span>
+</span>
+<span aria-hidden="true" style="display: block; width: 110px; height: 110px; margin-top: 14px; perspective: 520px; transform: scaleY(-1); opacity: .4; -webkit-mask-image: linear-gradient(180deg, transparent 25%, #000 100%); mask-image: linear-gradient(180deg, transparent 25%, #000 100%)">
+<span class="cube" style="display: block; position: relative; width: 110px; height: 110px; animation-duration: {{p.spin}}">
+<sc-for list="{{p.faces}}" as="fc" hint-placeholder-count="6"><span style="position: absolute; inset: 0; background: {{fc.bg}}; transform: {{fc.t}}"></span></sc-for>
+</span>
+</span>
+</button>
+</sc-for>
+</div>
+
+<div style="height: 76px; display: flex; flex-direction: column; align-items: center; gap: 4px">
+<div style="position: relative; overflow: hidden; padding: 2px 22px; border-radius: {{radius}}; background: linear-gradient(180deg, rgba(255,255,255,.2) 0, rgba(255,255,255,0) 5px, rgba(0,0,0,0) calc(100% - 5px), rgba(0,0,0,.22) 100%), {{glass}}; border: 1px solid {{line}}; border-top-color: {{focus}}; box-shadow: inset 0 1px 0 rgba(255,255,255,.25)">
+<span class="sweep" aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 90px; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.07), transparent)"></span>
+<h1 style="margin: 0; position: relative; font-size: 28px; line-height: 1.2; font-weight: 600; white-space: nowrap">{{focusName}}</h1>
+</div>
+<div style="display: flex; align-items: center; gap: 18px; font-size: 16px; color: {{dim}}"><span>{{focusDevice}}</span><span>{{focusSize}}</span><span style="color: {{focus}}">{{focusKey}}</span></div>
+<div aria-hidden="true" style="display: flex; gap: 6px; margin-top: 2px">
+<sc-for list="{{pins}}" as="p" hint-placeholder-count="7"><span style="width: {{p.tick}}; height: 3px; background: {{p.tickColor}}"></span></sc-for>
+</div>
+</div>
+
+<span style="flex-grow: 1"></span>
+
+<div style="height: 34px; box-sizing: border-box; display: flex; align-items: center; gap: 18px; font-size: 16px">
+<sc-for list="{{hints}}" as="h" hint-placeholder-count="3">
+<span style="display: flex; align-items: center; gap: 7px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 12 12" fill="none" stroke="{{h.c}}" stroke-width="1.8"><path d="{{h.d}}"></path></svg><span>{{h.label}}</span></span>
+</sc-for>
+<span style="display: flex; align-items: center; gap: 7px"><span style="font-size: 12px; font-weight: 600; padding: 1px 7px; border: 1.5px solid {{text}}; border-radius: {{radius}}">Left / Right</span><span>Browse</span></span>
+<span style="flex-grow: 1"></span>
+<span style="display: flex; align-items: center; gap: 8px; color: {{dim}}; font-size: 15px"><span class="rot" aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid {{dim}}; border-top-color: transparent"></span><span>3 devices ready, reading SD card</span></span>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"palette":{"editor":"enum","default":"Steel","options":["Steel","Ice","Gunmetal","Cobalt"]},"typeface":{"editor":"enum","default":"IBM Plex Sans","options":["IBM Plex Sans","Atkinson Hyperlegible","Titillium Web"]},"corner":{"editor":"range","default":2,"min":0,"max":12,"step":1,"unit":"px"},"$preview":{"width":960,"height":540}}'>
+class Component extends DCLogic {
+state = { focus: 3 };
+renderVals() {
+const sets = {
+Steel: { bgTop: '#07090C', bgMid: '#1C232B', bgBot: '#050608', glow: '#7F95A8', glowSoft: 'rgba(127,149,168,.22)', focus: '#B9CBD9', text: '#D6DCE1', dim: '#8E99A3', glass: 'rgba(120,140,160,.16)', line: 'rgba(185,203,217,.3)', metal: '#1A2027' },
+Ice: { bgTop: '#05090D', bgMid: '#132531', bgBot: '#04060A', glow: '#5F9DB8', glowSoft: 'rgba(95,157,184,.22)', focus: '#A9D3E3', text: '#D5DEE3', dim: '#88999F', glass: 'rgba(110,160,190,.16)', line: 'rgba(169,211,227,.3)', metal: '#14212A' },
+Gunmetal: { bgTop: '#08090A', bgMid: '#202326', bgBot: '#050606', glow: '#8C9499', glowSoft: 'rgba(140,148,153,.2)', focus: '#C4CACD', text: '#D8DADB', dim: '#929699', glass: 'rgba(150,156,160,.14)', line: 'rgba(196,202,205,.3)', metal: '#1D1F21' },
+Cobalt: { bgTop: '#05070F', bgMid: '#141D38', bgBot: '#03040A', glow: '#5870B0', glowSoft: 'rgba(88,112,176,.24)', focus: '#A7B6E0', text: '#D5D9E6', dim: '#8A91A6', glass: 'rgba(100,120,180,.16)', line: 'rgba(167,182,224,.3)', metal: '#141A2C' }
+};
+const c = sets[this.props.palette] ?? sets.Steel;
+const face = this.props.typeface ?? 'IBM Plex Sans';
+const f = this.state.focus;
+const sides = [
+['rotateY(0deg) translateZ(55px)', 0], ['rotateY(90deg) translateZ(55px)', .28],
+['rotateY(180deg) translateZ(55px)', .5], ['rotateY(-90deg) translateZ(55px)', .28],
+['rotateX(90deg) translateZ(55px)', -.3], ['rotateX(-90deg) translateZ(55px)', .65]
+];
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',');
+const shade = (col, a) => 'linear-gradient(145deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.05) 22%, rgba(255,255,255,0) 62%, rgba(255,255,255,.1) 100%), rgba(' + rgb(col) + ',' + (a < 0 ? .3 : (.14 + a * .2)) + ')';
+const apps = [
+['Open PS2 Loader', 'Memory card 1', '1.4 MB', 'Starts if R1 is held at boot', '#5C6E80'],
+['Neutrino', 'USB drive', '412 KB', '', '#3F6C8C'],
+['PS2Link', 'Memory card 1', '96 KB', 'Starts if L1 is held at boot', '#4A7A7A'],
+['EasyRPG Player', 'USB drive', '2.1 MB', '', '#6A7F74'],
+['RetroArch', 'USB drive', '5.8 MB', '', '#7A7F86'],
+['Simple Media System', 'USB drive', '1.1 MB', '', '#5F5C88'],
+['ps2dos', 'USB drive', '640 KB', '', '#8A8F98']
+];
+const xs = [0, 205, 350, 440];
+const scales = [1.15, .62, .42, .3];
+const fades = [1, .9, .55, 0];
+const pins = apps.map((a, i) => {
+const o = i - f; const n = Math.min(Math.abs(o), 3);
+return {
+name: a[0], x: (o < 0 ? -xs[n] : xs[n]) + 'px', scale: String(scales[n]), opacity: String(fades[n]),
+z: String(10 - n), events: n > 2 ? 'none' : 'auto', spin: n === 0 ? '6s' : '16s',
+faces: sides.map((s) => ({ t: s[0], bg: shade(a[4], s[1]) })),
+tick: n === 0 ? '26px' : '10px', tickColor: n === 0 ? c.focus : c.dim,
+pick: () => this.setState({ focus: i })
+};
+});
+const dots = [[90, 300, 3, 0], [210, 360, 2, -3], [330, 330, 3, -6], [470, 380, 2, -1], [560, 310, 3, -4], [680, 350, 2, -7], [790, 320, 3, -2], [860, 370, 2, -5], [140, 390, 2, -8]]
+.map((d) => ({ x: d[0] + 'px', y: d[1] + 'px', s: d[2] + 'px', t: d[3] + 's' }));
+return {
+...c, pins, dots,
+glowFaint: c.glowSoft.replace(/[\d.]+\)$/, '.07)'),
+font: "'" + face + "', sans-serif",
+radius: (this.props.corner ?? 2) + 'px',
+focusName: apps[f][0], focusDevice: apps[f][1], focusSize: apps[f][2], focusKey: apps[f][3],
+hints: [
+{ d: 'M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5', label: 'Launch', c: c.focus },
+{ d: 'M6 2L10.2 9.5H1.8Z', label: 'Options', c: c.focus },
+{ d: 'M2.5 2.5H9.5V9.5H2.5Z', label: 'Reorder', c: c.focus }
+]
+};
+}
+}
+</script>
+</body>
+</html>

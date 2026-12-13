@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Confirm prompt</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Atkinson+Hyperlegible:wght@400;700&family=Titillium+Web:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@keyframes turn{from{transform:rotateX(-18deg) rotateY(0)}to{transform:rotateX(-18deg) rotateY(360deg)}}
+@keyframes rot{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{opacity:.3}}
+@keyframes grow{from{width:38%}to{width:52%}}
+.cube{transform-style:preserve-3d;animation:turn 16s linear infinite}
+.rot{animation:rot 1.4s linear infinite}
+.pulse{animation:pulse 1.6s ease-in-out infinite}
+.grow{animation:grow 4s ease-out infinite alternate}
+@media (prefers-reduced-motion:reduce){.cube,.rot,.pulse,.grow{animation:none}}
+</style>
+</helmet>
+<div style="width: 960px; height: 540px; position: relative; overflow: hidden; box-sizing: border-box; background: linear-gradient(180deg, {{bgTop}} 0%, {{bgMid}} 16%, {{bgMid}} 84%, {{bgBot}} 100%); color: {{text}}; font-family: {{font}}; font-size: 16px">
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 68px; background: linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 4px, rgba(0,0,0,0) calc(100% - 7px), rgba(0,0,0,.32) 100%), repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px), {{metal}}; border-bottom: 1px solid {{line}}; box-shadow: 0 2px 0 rgba(0,0,0,.55)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 68px; background: linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 4px, rgba(0,0,0,0) calc(100% - 7px), rgba(0,0,0,.32) 100%), repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px), {{metal}}; border-top: 1px solid {{line}}; box-shadow: 0 -2px 0 rgba(0,0,0,.55)"></div>
+<div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; z-index: 20; background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 80%, rgba(0,0,0,.5) 100%), repeating-linear-gradient(0deg, rgba(0,0,0,.1) 0 1px, transparent 1px 3px), repeating-linear-gradient(112deg, rgba(255,255,255,.03) 0 1px, transparent 1px 9px), repeating-linear-gradient(23deg, rgba(0,0,0,.08) 0 2px, transparent 2px 13px)"></div>
+<div style="position: absolute; inset: 27px 48px; display: flex; flex-direction: column; gap: 10px">
+<div style="height: 34px; display: flex; align-items: center; gap: 20px">
+<span style="font-size: 13px; font-weight: 600; padding: 1px 7px; border: 1.5px solid {{dim}}; border-radius: {{radius}}; color: {{dim}}">L1</span>
+<span style="font-size: 18px; color: {{dim}}">Home</span>
+<span style="font-size: 18px; color: {{dim}}">Apps</span>
+<span style="font-size: 18px; font-weight: 600; padding-bottom: 3px; border-bottom: 3px solid {{focus}}">Files</span>
+<span style="font-size: 18px; color: {{dim}}">Tools</span>
+<span style="font-size: 18px; color: {{dim}}">Settings</span>
+<span style="font-size: 13px; font-weight: 600; padding: 1px 7px; border: 1.5px solid {{dim}}; border-radius: {{radius}}; color: {{dim}}">R1</span>
+<span style="flex-grow: 1"></span>
+<span style="font-size: 16px; color: {{dim}}; font-variant-numeric: tabular-nums">21:41</span>
+</div>
+<div style="flex-grow: 1; min-height: 0; display: flex; gap: 16px; position: relative">
+<div style="width: 190px; display: flex; flex-direction: column; gap: 4px">
+<div style="height: 22px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; color: {{dim}}"><span>Devices</span><span>L2 / R2</span></div>
+<div style="height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: {{radius}}; display: flex; align-items: center; gap: 9px; border: 1px solid transparent; background: linear-gradient(180deg, rgba(255,255,255,.09) 0, rgba(255,255,255,0) 3px), {{glass}}"><span style="width: 8px; height: 8px; background: {{focus}}"></span><span style="flex-grow: 1; white-space: nowrap">Memory card 1</span><span style="font-size: 14px; font-weight: 400; color: {{dim}}; white-space: nowrap">8 MB</span></div>
+<div style="height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: {{radius}}; display: flex; align-items: center; gap: 9px; border: 1px solid transparent; color: {{dim}}"><span style="width: 8px; height: 2px; background: {{dim}}"></span><span style="flex-grow: 1; white-space: nowrap">Memory card 2</span><span style="font-size: 14px; font-weight: 400; color: {{dim}}; white-space: nowrap">empty</span></div>
+<div style="height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: {{radius}}; display: flex; align-items: center; gap: 9px; border: 1px solid {{focus}}; background: linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 4px), {{glassHi}}; font-weight: 600"><span style="width: 8px; height: 8px; background: {{focus}}"></span><span style="flex-grow: 1; white-space: nowrap">USB drive</span><span style="font-size: 14px; font-weight: 400; color: {{text}}; white-space: nowrap">32 GB</span></div>
+<div style="height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: {{radius}}; display: flex; align-items: center; gap: 9px; border: 1px solid transparent; background: linear-gradient(180deg, rgba(255,255,255,.09) 0, rgba(255,255,255,0) 3px), {{glass}}"><span class="rot" style="width: 6px; height: 6px; border: 1.5px solid {{text}}"></span><span style="flex-grow: 1; white-space: nowrap">SD card</span><span style="font-size: 14px; font-weight: 400; color: {{dim}}; white-space: nowrap">reading</span></div>
+<div style="height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: {{radius}}; display: flex; align-items: center; gap: 9px; border: 1px solid transparent; background: linear-gradient(180deg, rgba(255,255,255,.09) 0, rgba(255,255,255,0) 3px), {{glass}}"><span class="pulse" style="width: 6px; height: 6px; border: 1.5px solid {{text}}"></span><span style="flex-grow: 1; white-space: nowrap">Hard disk</span><span style="font-size: 14px; font-weight: 400; color: {{dim}}; white-space: nowrap">spinning up</span></div>
+<div style="height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: {{radius}}; display: flex; align-items: center; gap: 9px; border: 1px solid transparent; color: {{dim}}"><span style="width: 8px; height: 2px; background: {{dim}}"></span><span style="flex-grow: 1; white-space: nowrap">Disc</span><span style="font-size: 14px; font-weight: 400; color: {{dim}}; white-space: nowrap">no disc</span></div>
+<div style="height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: {{radius}}; display: flex; align-items: center; gap: 9px; border: 1px solid transparent; color: {{dim}}"><span style="width: 8px; height: 2px; background: {{dim}}"></span><span style="flex-grow: 1; white-space: nowrap">Network</span><span style="font-size: 14px; font-weight: 400; color: {{dim}}; white-space: nowrap">off</span></div>
+</div>
+<div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+<div style="height: 40px; display: flex; align-items: center">
+<span style="height: 26px; box-sizing: border-box; padding: 0 12px; border-radius: {{radius}}; display: flex; align-items: center; font-size: 15px; border: 1px solid {{line}}">USB drive</span>
+<span aria-hidden="true" style="width: 16px; height: 1px; background: {{dim}}"></span>
+<span style="height: 26px; box-sizing: border-box; padding: 0 12px; border-radius: {{radius}}; display: flex; align-items: center; font-size: 15px; border: 1px solid {{line}}">APPS</span>
+<span aria-hidden="true" style="width: 16px; height: 1px; background: {{dim}}"></span>
+<span style="height: 26px; box-sizing: border-box; padding: 0 12px; border-radius: {{radius}}; display: flex; align-items: center; font-size: 15px; background: {{focus}}; color: #0A0D10; font-weight: 600">EASYRPG</span>
+<span style="flex-grow: 1"></span>
+<span style="font-size: 14px; color: {{dim}}">12 items, 3 marked</span>
+</div>
+<div style="height: 18px; display: flex; align-items: center; padding: 0 11px; font-size: 13px; color: {{dim}}"><span style="width: 44px"></span><span style="flex-grow: 1">Name</span><span style="width: 80px; text-align: right">Size</span><span style="width: 120px; text-align: right">Changed</span></div>
+<div style="display: flex; flex-direction: column">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="12">
+<div style="height: 24px; box-sizing: border-box; padding: 0 10px; border-radius: {{radius}}; display: flex; align-items: center; border: 1px solid {{r.edge}}; background: {{r.bg}}; font-weight: {{r.weight}}">
+<span style="width: 22px; display: flex; align-items: center"><span style="width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid {{r.markEdge}}; background: {{r.markFill}}"></span></span>
+<span aria-hidden="true" style="width: 22px; display: flex; align-items: center"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="{{dim}}" stroke-width="1.3"><path d="{{r.d}}"></path></svg></span>
+<span style="flex-grow: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+<span style="width: 80px; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums">{{r.size}}</span>
+<span style="width: 120px; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums">{{r.date}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+<div style="position: absolute; left: -48px; right: -48px; top: 41px; bottom: 41px; z-index: 5; background: rgba(4,6,9,.74); display: flex; align-items: center; justify-content: center">
+<div style="width: 440px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; border-radius: {{radius}}; border: 1px solid {{line}}; border-top-color: {{focus}}; background: linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 4px, rgba(0,0,0,0) calc(100% - 7px), rgba(0,0,0,.32) 100%), {{metal}}; box-shadow: 0 10px 26px rgba(0,0,0,.5); ">
+<h1 style="margin: 0; font-size: 20px; line-height: 1.2; font-weight: 600">Delete 3 items?</h1>
+<div style="font-size: 16px; line-height: 1.4">icon.sys, list.icn and copy.icn will be removed from USB drive. This cannot be undone.</div>
+<div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 4px">
+<span style="height: 34px; min-width: 150px; box-sizing: border-box; padding: 0 16px; border-radius: {{radius}}; display: flex; align-items: center; justify-content: center; border: 1px solid {{line}}">Delete</span>
+<span style="height: 34px; min-width: 150px; box-sizing: border-box; padding: 0 16px; border-radius: {{radius}}; display: flex; align-items: center; justify-content: center; border: 1px solid {{focus}}; background: linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 4px), {{glassHi}}; font-weight: 600">Keep</span>
+</div>
+</div>
+</div>
+<div style="height: 34px; display: flex; align-items: center; gap: 18px; font-size: 16px">
+<sc-for list="{{hints}}" as="h" hint-placeholder-count="2">
+<span style="display: flex; align-items: center; gap: 7px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 12 12" fill="none" stroke="{{h.c}}" stroke-width="1.8"><path d="{{h.d}}"></path></svg><span>{{h.label}}</span></span>
+</sc-for>
+<span style="flex-grow: 1"></span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"palette":{"editor":"enum","default":"Steel","options":["Steel","Ice","Gunmetal","Cobalt"]},"typeface":{"editor":"enum","default":"IBM Plex Sans","options":["IBM Plex Sans","Atkinson Hyperlegible","Titillium Web"]},"corner":{"editor":"range","default":2,"min":0,"max":12,"step":1,"unit":"px"},"$preview":{"width":960,"height":540}}'>
+class Component extends DCLogic {
+
+renderVals() {
+const sets = {
+Steel: { bgTop: '#07090C', bgMid: '#1C232B', bgBot: '#050608', focus: '#B9CBD9', text: '#D6DCE1', dim: '#8E99A3', glass: 'rgba(120,140,160,.16)', line: 'rgba(185,203,217,.3)', metal: '#1A2027' },
+Ice: { bgTop: '#05090D', bgMid: '#132531', bgBot: '#04060A', focus: '#A9D3E3', text: '#D5DEE3', dim: '#88999F', glass: 'rgba(110,160,190,.16)', line: 'rgba(169,211,227,.3)', metal: '#14212A' },
+Gunmetal: { bgTop: '#08090A', bgMid: '#202326', bgBot: '#050606', focus: '#C4CACD', text: '#D8DADB', dim: '#929699', glass: 'rgba(150,156,160,.14)', line: 'rgba(196,202,205,.3)', metal: '#1D1F21' },
+Cobalt: { bgTop: '#05070F', bgMid: '#141D38', bgBot: '#03040A', focus: '#A7B6E0', text: '#D5D9E6', dim: '#8A91A6', glass: 'rgba(100,120,180,.16)', line: 'rgba(167,182,224,.3)', metal: '#141A2C' }
+};
+const c = sets[this.props.palette] ?? sets.Steel;
+const glassHi = c.glass.replace(/[\d.]+\)$/, '.34)');
+const lit = 'linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 4px), ' + glassHi;
+const base = { ...c, glassHi, font: "'" + (this.props.typeface ?? 'IBM Plex Sans') + "', sans-serif", radius: (this.props.corner ?? 2) + 'px' };
+const X = 'M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5', T = 'M6 2L10.2 9.5H1.8Z', S = 'M2.5 2.5H9.5V9.5H2.5Z', O = 'M6 2A4 4 0 1 0 6.01 2Z';
+const H = (d, label) => ({ d, label, c: c.focus });
+const folder = 'M1.5 3H5L6 4.5H10.5V9.5H1.5Z', elf = 'M6 1.5L10.5 6L6 10.5L1.5 6Z', file = 'M3 1.5H7L9.5 4V10.5H3Z';
+const data = [
+['Save', '', '2026-11-30', folder, false], ['Soundfont', '', '2026-11-02', folder, false],
+['EASYRPG.ELF', '2.1 MB', '2026-12-08', elf, false], ['EASYRPG.ELF.arg', '64 B', '2026-12-08', file, false],
+['icon.sys', '964 B', '2026-12-08', file, true], ['list.icn', '38 KB', '2026-12-08', file, true],
+['copy.icn', '38 KB', '2026-12-08', file, true], ['title.cfg', '112 B', '2026-10-21', file, false],
+['RPG_RT.ini', '208 B', '2026-09-14', file, false], ['RPG_RT.ldb', '1.3 MB', '2026-09-14', file, false],
+['RPG_RT.lmt', '4 KB', '2026-09-14', file, false], ['easyrpg_log.txt', '9 KB', '2026-12-11', file, false]
+];
+const rows = data.map((r, i) => ({
+name: r[0], size: r[1], date: r[2], d: r[3],
+edge: i === 4 ? c.focus : 'transparent', bg: i === 4 ? lit : 'transparent', weight: i === 4 ? '600' : '400',
+markEdge: r[4] ? c.focus : c.dim, markFill: r[4] ? c.focus : 'transparent'
+}));
+return { ...base, rows, hints: [H(X, 'Choose'), H(O, 'Cancel')] };
+}
+}
+</script>
+</body>
+</html>

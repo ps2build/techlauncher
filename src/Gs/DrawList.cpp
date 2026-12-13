@@ -268,6 +268,18 @@ namespace Gs
         WriteTexturedSprite(source, target);
     }
 
+    void DrawList::DrawAlphaMap(const AlphaMap& map, const Rect source, const Rect target, const Color color)
+    {
+        Write(GS_REG_TEX0_1, GS_SET_TEX0(map.Address, map.BufferWidth, GS_PSM_8, map.WidthLog2, map.HeightLog2, 1,
+                                         TEXTURE_FUNCTION_MODULATE, map.ClutAddress, GS_PSM_32, 0, 0, 1));
+        Write(GS_REG_TEX1_1, GS_SET_TEX1(1, 0, TEXTURE_FILTER_LINEAR, TEXTURE_FILTER_LINEAR, 0, 0, 0));
+        Write(GS_REG_CLAMP_1, GS_SET_CLAMP(CLAMP_TO_EDGE, CLAMP_TO_EDGE, 0, 0, 0, 0));
+        WritePrimitive(TEXT_PRIMITIVE);
+        WriteColor(color);
+
+        WriteStretchedSprite(source, target);
+    }
+
     void DrawList::SetDither(const bool isEnabled)
     {
         _isDithering = isEnabled;
@@ -420,6 +432,17 @@ namespace Gs
         WriteTexel(source.X, source.Y);
         WriteSnappedCorner(across.Start, down.Start);
         WriteTexel(source.X + target.Width, source.Y + target.Height);
+        WriteSnappedCorner(across.End, down.End);
+    }
+
+    void DrawList::WriteStretchedSprite(const Rect source, const Rect target)
+    {
+        const SpriteSpan across = SnapSpan(target.X, target.X + target.Width, ScaleXOf(*_mode));
+        const SpriteSpan down = SnapSpan(target.Y, target.Y + target.Height, ScaleYOf(*_mode));
+
+        WriteTexel(source.X, source.Y);
+        WriteSnappedCorner(across.Start, down.Start);
+        WriteTexel(source.X + source.Width, source.Y + source.Height);
         WriteSnappedCorner(across.End, down.End);
     }
 

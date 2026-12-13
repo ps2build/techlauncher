@@ -113,6 +113,12 @@ namespace Gs
         // `target` is wider than the image and the width of the image is a power of 2, the image repeats.
         void DrawImage(const Image& image, Point source, Rect target);
 
+        // Draws the part of `map` that starts at `source` (in texels) over `target`. The GS stretches the part to the
+        // size of `target` and reads it with a bilinear filter in each video mode. The edges of `source` are the edges
+        // of `target`. The GS multiplies the colour of the map with `color`, and blends the result with the pixels. The
+        // alpha value of the pixel is the alpha value of the map times `color.A`, over 128.
+        void DrawAlphaMap(const AlphaMap& map, Rect source, Rect target, Color color);
+
         // The GS adds a noise to the colour before it rounds the colour to 5 bits for each channel. This call turns
         // the noise on or off for the shapes after it. The noise is on after `Begin`.
         void SetDither(bool isEnabled);
@@ -146,6 +152,7 @@ namespace Gs
         [[nodiscard]] u64 Filter() const;
         void WriteTexel(i32 u, i32 v);
         void WriteFineTexel(u32 u, u32 v);
+        void WriteStretchedSprite(Rect source, Rect target);
         void WritePrimitive(u64 primitive);
 
         void OpenSegment();

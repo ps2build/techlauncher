@@ -18,12 +18,17 @@ namespace Gs
         constexpr u32 VRAM_BLOCKS = 512 * BLOCKS_PER_PAGE;
         constexpr u32 PAGE_SIZE_4_BIT = 128;
         constexpr u32 PAGE_SIZE_16_BIT = 64;
+        constexpr u32 PAGE_WIDTH_8_BIT = 128;
+        constexpr u32 PAGE_HEIGHT_8_BIT = 64;
         constexpr u32 PIXEL_BYTES_16_BIT = 2;
         constexpr u32 QWORD_SIZE = 16;
 
         constexpr u32 CLUT_ENTRIES = 16;
         constexpr u32 CLUT_WIDTH = 8;
         constexpr u32 CLUT_HEIGHT = 2;
+        constexpr u32 CLUT_ENTRIES_8_BIT = 256;
+        constexpr u32 CLUT_SIDE_8_BIT = 16;
+        constexpr u32 ALPHA_OPAQUE = 0x80;
 
         // Textures start after the frame buffers of the largest mode. Each allocation starts on a page.
         u32 nextBlock = TEXTURE_BASE_PAGE * BLOCKS_PER_PAGE;
@@ -61,6 +66,15 @@ namespace Gs
             return across * down;
         }
 
+        // An 8-bit page is 128x64 pixels.
+        u32 PagesFor8Bit(const u32 width, const u32 height)
+        {
+            const u32 across = (width + PAGE_WIDTH_8_BIT - 1) / PAGE_WIDTH_8_BIT;
+            const u32 down = (height + PAGE_HEIGHT_8_BIT - 1) / PAGE_HEIGHT_8_BIT;
+
+            return across * down;
+        }
+
         // Layout: 1 register tag, 4 transfer registers, 1 image tag. The pixel data follows in a second transfer.
         void SendTransferHeader(const u32 address, const u32 bufferWidth, const u32 format, const u32 width,
                                 const u32 height, const u32 qwordCount)
@@ -91,6 +105,31 @@ namespace Gs
             SendTransferHeader(address, bufferWidth, format, width, height, qwordCount);
             SendToGif(pixels, qwordCount);
             WaitGifIdle();
+        }
+
+        // The GS swaps bits 3 and 4 of the index when it reads a 256-entry colour table that the CSM1 mode stores.
+        constexpr u32 ClutSlotOf(const u32 index)
+        {
+            return (index & ~0x18u) | (index & 0x08u) << 1 | (index & 0x10u) >> 1;
+        }
+
+        // Each entry is white. The alpha value of the entry is the index, up to 0x80.
+        u16 UploadAlphaTable()
+        {
+            alignas(16) static u32 entries[CLUT_ENTRIES_8_BIT];
+
+            const u16 address = AllocatePages(1);
+            if (address == 0) return 0;
+
+            for (u32 i = 0; i < CLUT_ENTRIES_8_BIT; i++)
+            {
+                const u32 alpha = i < ALPHA_OPAQUE ? i : ALPHA_OPAQUE;
+
+                entries[ClutSlotOf(i)] = alpha << 24 | 0x808080;
+            }
+
+            Upload(entries, sizeof(entries), address, 1, GS_PSM_32, CLUT_SIDE_8_BIT, CLUT_SIDE_8_BIT);
+            return address;
         }
 
         // All fonts share one colour table. The value 0 shows that the table is not in VRAM.
@@ -166,6 +205,31 @@ namespace Gs
 
         Upload(pixels, width * height * PIXEL_BYTES_16_BIT, image.Address, image.BufferWidth, GS_PSM_16, width, height);
         return image;
+    }
+
+    AlphaMap LoadAlphaMap(const u8* const levels, const u32 width, const u32 height)
+    {
+        const u32 byteCount = width * height;
+
+        if (byteCount / QWORD_SIZE > GIF_BLOCK_SIZE)
+        {
+            Core::Log("Gs: The alpha map is too large for one transfer");
+            return {};
+        }
+
+        AlphaMap map;
+        map.Address = AllocatePages(PagesFor8Bit(width, height));
+        if (map.Address == 0) return {};
+
+        map.ClutAddress = UploadAlphaTable();
+        if (map.ClutAddress == 0) return {};
+
+        map.BufferWidth = static_cast<u8>((width + PAGE_SIZE_16_BIT - 1) / PAGE_SIZE_16_BIT);
+        map.WidthLog2 = static_cast<u8>(std::bit_width(width - 1));
+        map.HeightLog2 = static_cast<u8>(std::bit_width(height - 1));
+
+        Upload(levels, byteCount, map.Address, map.BufferWidth, GS_PSM_8, width, height);
+        return map;
     }
 
     void ReloadImage16(const Image& image, const u16* const pixels)

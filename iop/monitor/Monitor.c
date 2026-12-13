@@ -4,6 +4,7 @@
 #include "CardSpace.h"
 #include "DeviceState.h"
 #include "Protocol.h"
+#include "UsbSpace.h"
 
 #include <errno.h>
 #include <string.h>
@@ -33,7 +34,7 @@ struct device
     uint32_t free_kib;
     uint32_t latency_ms;
 
-    // Only the card poll thread reads the free space of a card, in the same thread as the presence probe, thus the two
+    // Only the poll thread of the device reads the free space, in the same thread as the presence probe, thus the two
     // never run together.
     struct monitor_size size;
 };
@@ -253,9 +254,14 @@ static int poll_card(const uint32_t port, const uint32_t busy_device, const uint
     return probe == MONITOR_PROBE_PRESENT;
 }
 
-// The poll thread calls this function right after the probe of the card. A request that is not open is dropped
+// The poll thread of the device calls this function right after the probe. A request that is not open is dropped
 // without an answer. The EE does not wait for it. The EE does no card operation between the start and the end of the
 // query. The listings of the RPC thread wait for the EE.
+static uint32_t read_free_kib(const uint32_t index)
+{
+    return index == MONITOR_DEVICE_USB ? usb_space_read() : card_space_read(index);
+}
+
 static void answer_refresh(const uint32_t port, const int is_present)
 {
     struct device* const device = &devices[port];
@@ -266,7 +272,7 @@ static void answer_refresh(const uint32_t port, const int is_present)
     {
         monitor_size_start(&device->size);
 
-        if (publish_device(port)) device->free_kib = card_space_read(port);
+        if (publish_device(port)) device->free_kib = read_free_kib(port);
     }
 
     monitor_size_finish(&device->size);
@@ -360,6 +366,8 @@ static void usb_poll_thread(void* const argument)
             begin_probe(MONITOR_DEVICE_USB);
             apply_observation(MONITOR_DEVICE_USB, usb_media(), 0);
         }
+
+        if (!is_busy && devices[MONITOR_DEVICE_USB].size.is_pending) answer_refresh(MONITOR_DEVICE_USB, 1);
 
         DelayThread(POLL_MICROSECONDS);
     }
@@ -525,9 +533,10 @@ static void list_folder(struct server* const server)
 
 static void request_refresh(const uint32_t device, const uint32_t token)
 {
-    if (device >= MONITOR_DEVICE_USB) return;
+    if (device >= MONITOR_DEVICE_COUNT) return;
 
     monitor_size_accept(&devices[device].size, token, now_clock());
+    if (device == MONITOR_DEVICE_USB) return;
 
     is_card_poll_woken = 1;
     if (card_poll_thread_id > 0) WakeupThread(card_poll_thread_id);
@@ -625,6 +634,8 @@ int _start(const int argc, char* argv[])
     if (!create_lock()) return MODULE_NO_RESIDENT_END;
 
     if (!card_space_resolve()) printf("launcher_monitor: card free space is not available\n");
+
+    if (!usb_space_install()) printf("launcher_monitor: USB free space is not available\n");
 
     bdm_RegisterCallback(usb_callback);
 

@@ -11,9 +11,14 @@ namespace Motion
 {
     namespace
     {
+        bool IsRested(const Cycle& cycle)
+        {
+            return cycle.IsIconTurn && !IsIconTurnOn();
+        }
+
         bool IsStill(const Cycle& cycle)
         {
-            return IsReduced() && !cycle.RunsReduced;
+            return (IsReduced() && !cycle.RunsReduced) || IsRested(cycle);
         }
 
         u32 FieldsOf(const float seconds)
@@ -41,6 +46,12 @@ namespace Motion
 
     void Advance(Spin& spin, const Cycle& cycle)
     {
+        if (IsRested(cycle))
+        {
+            spin.Turns = cycle.StillPhase;
+            return;
+        }
+
         if (IsStill(cycle)) return;
 
         spin.Turns = std::fmod(spin.Turns + StepSeconds() / cycle.Seconds, 1.0f);

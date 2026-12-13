@@ -12,4 +12,9 @@ namespace Motion
     void SetMode(Mode mode);
 
     [[nodiscard]] bool IsReduced();
+
+    // Sets whether the cycles that turn an icon run. They rest in one pose while it is off. It is on at the start.
+    void SetIconTurn(bool isOn);
+
+    [[nodiscard]] bool IsIconTurnOn();
 }

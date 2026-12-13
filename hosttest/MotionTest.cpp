@@ -248,6 +248,46 @@ namespace
         CHECK(spin.Turns > slow + 0.15f);
     }
 
+    void TestIconTurnOff()
+    {
+        Motion::SetMode(Motion::Mode::FULL);
+
+        Motion::Spin spin;
+
+        for (u32 i = 0; i < 30; i++)
+        {
+            Step(1);
+            Motion::Advance(spin, Motion::Token::HERO_CUBE);
+        }
+
+        CHECK(spin.Turns > 0.0f);
+
+        Motion::SetIconTurn(false);
+        static_cast<void>(Motion::TakeMoving());
+        Step(1);
+        Motion::Advance(spin, Motion::Token::HERO_CUBE_FOCUSED);
+        CHECK(spin.Turns == Motion::Token::HERO_CUBE_FOCUSED.StillPhase);
+        CHECK(!Motion::TakeMoving());
+
+        Step(1);
+        Motion::Advance(spin, Motion::Token::CUBE);
+        CHECK(spin.Turns == 0.0f);
+        CHECK(!Motion::TakeMoving());
+
+        CHECK(Motion::PhaseOf(Motion::Token::CUBE) == 0.0f);
+        CHECK(!Motion::TakeMoving());
+
+        const float sway = Motion::PhaseOf(Motion::Token::SWAY);
+        CHECK(Motion::TakeMoving());
+        CHECK(sway >= 0.0f);
+
+        Motion::SetIconTurn(true);
+        Step(1);
+        Motion::Advance(spin, Motion::Token::CUBE);
+        CHECK(spin.Turns > 0.0f);
+        CHECK(Motion::TakeMoving());
+    }
+
     void TestEnvelope()
     {
         Motion::SetMode(Motion::Mode::FULL);
@@ -408,6 +448,7 @@ int main()
     TestTimeline();
     TestLoop();
     TestSpinKeepsAngleAcrossRates();
+    TestIconTurnOff();
     TestEnvelope();
     TestSwingTimeline();
     TestStillPhase();

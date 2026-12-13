@@ -2,10 +2,12 @@
 #include "Storage/BatchReader.h"
 #include "Storage/Device.h"
 #include "Storage/MonitorTable.h"
+#include "Storage/SizeWait.h"
 
 extern "C"
 {
 #include "BatchPack.h"
+#include "CardExports.h"
 #include "DeviceState.h"
 }
 
@@ -284,6 +286,247 @@ namespace
         CHECK(monitor_classify_card_status(-5) == MONITOR_PROBE_UNKNOWN);
     }
 
+    void TestFreeSize()
+    {
+        CHECK(monitor_free_kib(MONITOR_CARD_TYPE_PS2, 0) == 0);
+        CHECK(monitor_free_kib(MONITOR_CARD_TYPE_PS2, 7000) == 7000);
+        CHECK(monitor_free_kib(MONITOR_CARD_TYPE_PS2, -5) == MONITOR_FREE_UNKNOWN);
+        CHECK(monitor_free_kib(1, 100) == MONITOR_FREE_UNKNOWN);
+        CHECK(monitor_free_kib(0, 100) == MONITOR_FREE_UNKNOWN);
+    }
+
+    // The entries of `rom0:MCMAN` of one BIOS: a stub at ordinals 1 to 3 and real functions at 38 and 39.
+    void FillMcmanTable(u32 (&table)[44])
+    {
+        for (u32 i = 0; i < 43; i++) table[i] = 0x1000 + i * 4;
+
+        table[1] = table[2] = table[3] = 0xC4;
+        table[41] = table[42] = 0xC4;
+        table[MONITOR_MCMAN_ORDINAL_FREE_CLUSTERS] = 0x234;
+        table[MONITOR_MCMAN_ORDINAL_CARD_TYPE] = 0x1FC;
+        table[43] = 0;
+    }
+
+    void TestCardExports()
+    {
+        u32 table[44];
+        u32 clusters = 0;
+        u32 type = 0;
+
+        FillMcmanTable(table);
+        CHECK(monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+        CHECK(clusters == 0x234 && type == 0x1FC);
+
+        clusters = type = 0;
+        CHECK(!monitor_check_card_exports(0x203, table, &clusters, &type));
+        CHECK(!monitor_check_card_exports(0x102, table, &clusters, &type));
+        CHECK(!monitor_check_card_exports(0, table, &clusters, &type));
+        CHECK(clusters == 0 && type == 0);
+
+        FillMcmanTable(table);
+        table[MONITOR_MCMAN_ORDINAL_FREE_CLUSTERS] = 0xC4;
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+
+        FillMcmanTable(table);
+        table[MONITOR_MCMAN_ORDINAL_CARD_TYPE] = 0xC4;
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+
+        FillMcmanTable(table);
+        table[MONITOR_MCMAN_ORDINAL_CARD_TYPE] = table[MONITOR_MCMAN_ORDINAL_FREE_CLUSTERS];
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+
+        FillMcmanTable(table);
+        table[MONITOR_MCMAN_ORDINAL_FREE_CLUSTERS] = 0;
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+
+        // A table that ends at ordinal 38 has no function at ordinal 39.
+        FillMcmanTable(table);
+        table[MONITOR_MCMAN_ORDINAL_CARD_TYPE] = 0;
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+
+        FillMcmanTable(table);
+        table[20] = 0;
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+    }
+
+    int typeCalls = 0;
+    int freeCalls = 0;
+    int cardType = 0;
+    int clusterCount = 0;
+
+    int FakeType(int, int)
+    {
+        typeCalls++;
+        return cardType;
+    }
+
+    int FakeFree(int, int)
+    {
+        freeCalls++;
+        return clusterCount;
+    }
+
+    void TestQueryOrder()
+    {
+        typeCalls = freeCalls = 0;
+        cardType = MONITOR_CARD_TYPE_PS2;
+        clusterCount = 5000;
+        CHECK(monitor_query_free_kib(FakeType, FakeFree, 0) == 5000);
+        CHECK(typeCalls == 1 && freeCalls == 1);
+
+        typeCalls = freeCalls = 0;
+        cardType = 1;
+        CHECK(monitor_query_free_kib(FakeType, FakeFree, 1) == MONITOR_FREE_UNKNOWN);
+        CHECK(typeCalls == 1 && freeCalls == 0);
+
+        typeCalls = freeCalls = 0;
+        cardType = 0;
+        CHECK(monitor_query_free_kib(FakeType, FakeFree, 1) == MONITOR_FREE_UNKNOWN);
+        CHECK(typeCalls == 1 && freeCalls == 0);
+
+        typeCalls = freeCalls = 0;
+        cardType = MONITOR_CARD_TYPE_PS2;
+        clusterCount = -3;
+        CHECK(monitor_query_free_kib(FakeType, FakeFree, 0) == MONITOR_FREE_UNKNOWN);
+        CHECK(typeCalls == 1 && freeCalls == 1);
+    }
+
+    void TestFreeAfterMedia()
+    {
+        CHECK(monitor_free_after_media(MONITOR_MEDIA_OPENABLE, 700) == 700);
+        CHECK(monitor_free_after_media(MONITOR_MEDIA_NONE, 700) == MONITOR_FREE_UNKNOWN);
+        CHECK(monitor_free_after_media(MONITOR_MEDIA_DETECTED, 700) == MONITOR_FREE_UNKNOWN);
+        CHECK(monitor_free_after_media(MONITOR_MEDIA_NONE, MONITOR_FREE_UNKNOWN) == MONITOR_FREE_UNKNOWN);
+    }
+
+    monitor_slot SlotOf(const monitor_size& size)
+    {
+        monitor_slot slot = {};
+        slot.size_token = size.token;
+        slot.size_phase = size.phase;
+        return slot;
+    }
+
+    void TestSizeWindow()
+    {
+        monitor_size size = {};
+
+        CHECK(!monitor_size_take(&size, 0));
+
+        monitor_size_accept(&size, 5, 1000);
+        CHECK(monitor_size_take(&size, 1000 + MONITOR_REFRESH_WINDOW_MS - 1));
+        CHECK(size.token == 5 && size.phase == MONITOR_SIZE_IDLE);
+        CHECK(!monitor_size_take(&size, 1000));
+
+        monitor_size_start(&size);
+        CHECK(size.phase == MONITOR_SIZE_STARTED);
+        monitor_size_finish(&size);
+        CHECK(size.phase == MONITOR_SIZE_DONE && size.token == 5);
+
+        // A request that is not open is dropped. The slot keeps the answer to the earlier request.
+        monitor_size_accept(&size, 6, 5000);
+        CHECK(!monitor_size_take(&size, 5000 + MONITOR_REFRESH_WINDOW_MS));
+        CHECK(size.token == 5 && size.phase == MONITOR_SIZE_DONE);
+        CHECK(!monitor_size_take(&size, 5000));
+
+        // The clock of the IOP wraps.
+        monitor_size_accept(&size, 7, 0xFFFFFF00u);
+        CHECK(monitor_size_take(&size, 0x100u));
+        CHECK(size.token == 7);
+
+        monitor_size_accept(&size, 8, 0xFFFFFF00u);
+        CHECK(!monitor_size_take(&size, 0xFFFFFF00u + MONITOR_REFRESH_WINDOW_MS));
+    }
+
+    void TestSizeWait()
+    {
+        Storage::SizeWait wait;
+        wait.Token = 6;
+
+        monitor_slot slot = {};
+        slot.size_token = 5;
+        slot.size_phase = MONITOR_SIZE_DONE;
+
+        // The answer to an earlier request does not end this wait, and a stale start does not start it.
+        CHECK(Storage::StepSizeWait(wait, slot, 0) == Storage::SizeWaitResult::WAITING);
+        slot.size_phase = MONITOR_SIZE_STARTED;
+        CHECK(Storage::StepSizeWait(wait, slot, 100) == Storage::SizeWaitResult::WAITING);
+        CHECK(!wait.IsStarted);
+        CHECK(Storage::StepSizeWait(wait, slot, Storage::SIZE_START_LIMIT_MS - 1) == Storage::SizeWaitResult::WAITING);
+        CHECK(Storage::StepSizeWait(wait, slot, Storage::SIZE_START_LIMIT_MS) == Storage::SizeWaitResult::NOT_STARTED);
+
+        wait = {};
+        wait.Token = 6;
+        slot.size_token = 6;
+        slot.size_phase = MONITOR_SIZE_IDLE;
+        CHECK(Storage::StepSizeWait(wait, slot, 0) == Storage::SizeWaitResult::WAITING);
+        CHECK(!wait.IsStarted);
+
+        slot.size_phase = MONITOR_SIZE_STARTED;
+        CHECK(Storage::StepSizeWait(wait, slot, 40) == Storage::SizeWaitResult::WAITING);
+        CHECK(wait.IsStarted && wait.StartedAtMs == 40);
+
+        // After the start the start limit does not apply, the long limit does.
+        CHECK(Storage::StepSizeWait(wait, slot, Storage::SIZE_START_LIMIT_MS + 5000) == Storage::SizeWaitResult::WAITING);
+        CHECK(Storage::StepSizeWait(wait, slot, 40 + Storage::SIZE_DONE_LIMIT_MS - 1) == Storage::SizeWaitResult::WAITING);
+        CHECK(Storage::StepSizeWait(wait, slot, 40 + Storage::SIZE_DONE_LIMIT_MS) == Storage::SizeWaitResult::TOO_LONG);
+
+        slot.size_phase = MONITOR_SIZE_DONE;
+        CHECK(Storage::StepSizeWait(wait, slot, 3000) == Storage::SizeWaitResult::DONE);
+
+        // An answer without a seen start ends the wait.
+        wait = {};
+        wait.Token = 9;
+        slot.size_token = 9;
+        CHECK(Storage::StepSizeWait(wait, slot, 20) == Storage::SizeWaitResult::DONE);
+
+        CHECK(Storage::NextSizeToken(0) == 1);
+        CHECK(Storage::NextSizeToken(41) == 42);
+        CHECK(Storage::NextSizeToken(0xFFFFFFFFu) == 1);
+    }
+
+    // The EE sends a request, gives up, and sends the next one. The late answer to the first request must not end the
+    // wait for the second request.
+    void TestLateAnswer()
+    {
+        monitor_size size = {};
+        monitor_size_accept(&size, 1, 0);
+        CHECK(monitor_size_take(&size, 10));
+        monitor_size_start(&size);
+
+        Storage::SizeWait first;
+        first.Token = 1;
+        CHECK(Storage::StepSizeWait(first, SlotOf(size), 20) == Storage::SizeWaitResult::WAITING);
+        CHECK(first.IsStarted);
+
+        // The query of request 1 is still active. The EE sends request 2 after its limit.
+        Storage::SizeWait second;
+        second.Token = 2;
+        monitor_size_accept(&size, 2, 20000);
+        CHECK(Storage::StepSizeWait(second, SlotOf(size), 0) == Storage::SizeWaitResult::WAITING);
+
+        monitor_size_finish(&size);
+        CHECK(Storage::StepSizeWait(first, SlotOf(size), 30) == Storage::SizeWaitResult::DONE);
+        CHECK(Storage::StepSizeWait(second, SlotOf(size), 40) == Storage::SizeWaitResult::WAITING);
+        CHECK(!second.IsStarted);
+
+        CHECK(monitor_size_take(&size, 20100));
+        CHECK(Storage::StepSizeWait(second, SlotOf(size), 50) == Storage::SizeWaitResult::WAITING);
+        monitor_size_start(&size);
+        CHECK(Storage::StepSizeWait(second, SlotOf(size), 60) == Storage::SizeWaitResult::WAITING);
+        CHECK(second.IsStarted);
+        monitor_size_finish(&size);
+        CHECK(Storage::StepSizeWait(second, SlotOf(size), 70) == Storage::SizeWaitResult::DONE);
+    }
+
+    void TestRefreshWindow()
+    {
+        CHECK(monitor_is_refresh_open(0));
+        CHECK(monitor_is_refresh_open(MONITOR_REFRESH_WINDOW_MS - 1));
+        CHECK(!monitor_is_refresh_open(MONITOR_REFRESH_WINDOW_MS));
+        CHECK(!monitor_is_refresh_open(0xFFFFFFFFu));
+    }
+
     void TestDirectoryMode()
     {
         CHECK(monitor_is_directory_mode(1, 0x1000));
@@ -311,6 +554,14 @@ int main()
     TestBatchDamaged();
     TestCardStatus();
     TestDirectoryMode();
+    TestFreeSize();
+    TestRefreshWindow();
+    TestCardExports();
+    TestQueryOrder();
+    TestFreeAfterMedia();
+    TestSizeWindow();
+    TestSizeWait();
+    TestLateAnswer();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

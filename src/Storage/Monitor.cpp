@@ -7,10 +7,12 @@
 #include "Platform/Broker.h"
 
 #include "Platform/Iop.h"
+#include "Platform/Lock.h"
+#include "Platform/Thread.h"
 
-#include "Storage/MemoryCard.h"
 
 #include "Storage/MonitorTable.h"
+#include "Storage/SizeWait.h"
 
 #include "Storage/Path.h"
 
@@ -36,7 +38,10 @@ namespace Storage
 
         constexpr u32 SIZE_REFRESH_CALLS = 10;
 
-        constexpr u32 SIZE_UNKNOWN = 0xFFFFFFFF;
+        constexpr u32 BYTES_PER_KIB = 1024;
+
+        constexpr u32 SIZE_POLL_MILLISECONDS = 20;
+
 
 
         // The time is longer than the UNRESPONSIVE limit of the monitor, thus a device that is only slow stays usable.
@@ -79,13 +84,16 @@ namespace Storage
 
 
 
-        // Only the worker writes these tables. A value is one word, thus a read is always complete.
+        // The frame thread and the worker read the table. The lock makes the update of `snapshot` one step.
+        Platform::Lock snapshotLock;
+        monitor_table snapshot;
 
-        volatile u32 freeBytes[DEVICE_COUNT] = {SIZE_UNKNOWN, SIZE_UNKNOWN, SIZE_UNKNOWN, SIZE_UNKNOWN};
-
+        // Only the worker writes these tables.
         DeviceState logged[DEVICE_COUNT] = {};
 
         u32 callsSinceSize[DEVICE_COUNT] = {};
+
+        u32 sizeToken = 0;
 
 
 
@@ -129,30 +137,24 @@ namespace Storage
 
 
 
-        DeviceState ReadState(const DeviceId id)
-
+        // A table that is not complete leaves the last complete table in the snapshot.
+        monitor_slot ReadSlot(const DeviceId id)
         {
+            monitor_table fresh;
+            const bool isComplete = ReadTable(UncachedTable(), fresh);
 
+            const Platform::ScopedLock scope(snapshotLock);
+            if (isComplete) snapshot = fresh;
+
+            return snapshot.slots[static_cast<usize>(id)];
+        }
+
+        DeviceState ReadState(const DeviceId id)
+        {
             if (!IsMonitored(id)) return isHostRegistered && !isHostUnavailable ? DeviceState::READY : DeviceState::ABSENT;
 
-
-
-            static monitor_table snapshot;
-
-
-
-            // A table that is not complete leaves the last complete table in the snapshot.
-
-            monitor_table fresh;
-
-            if (ReadTable(UncachedTable(), fresh)) snapshot = fresh;
-
-
-
-            const u8 state = snapshot.slots[static_cast<usize>(id)].state;
-
+            const u8 state = ReadSlot(id).state;
             return state < static_cast<u8>(DeviceState::COUNT) ? static_cast<DeviceState>(state) : DeviceState::ABSENT;
-
         }
 
 
@@ -221,7 +223,7 @@ namespace Storage
 
             Core::Log("Storage: %s is %s", Describe(id).Label, NameOf(state));
 
-            if (!IsReadable(state)) freeBytes[index] = SIZE_UNKNOWN;
+
 
             callsSinceSize[index] = SIZE_REFRESH_CALLS;
 
@@ -229,8 +231,40 @@ namespace Storage
 
 
 
-        void RefreshSize(const DeviceId id)
+        bool RequestSize(const DeviceId id, const u32 token)
+        {
+            monitor_request request = {};
+            request.command = MONITOR_COMMAND_REFRESH_SIZE;
+            request.device = static_cast<u32>(id);
+            request.size_token = token;
 
+            static monitor_batch reply;
+            return CallMonitor(cardBroker, request, reply);
+        }
+
+        // The IOP reads the free space in its card poll thread. The worker does no card operation until the IOP has
+        // ended the query of this request, or the request is not alive on the IOP.
+        void WaitForSize(const DeviceId id, const u32 token)
+        {
+            SizeWait wait;
+            wait.Token = token;
+
+            for (u32 waited = 0;; waited += SIZE_POLL_MILLISECONDS)
+            {
+                const SizeWaitResult result = StepSizeWait(wait, ReadSlot(id), waited);
+                if (result == SizeWaitResult::DONE) return;
+
+                if (result != SizeWaitResult::WAITING)
+                {
+                    Core::Log("Storage: %s did not answer the free space request", Describe(id).Label);
+                    return;
+                }
+
+                Platform::SleepMilliseconds(SIZE_POLL_MILLISECONDS);
+            }
+        }
+
+        void RefreshSize(const DeviceId id)
         {
 
             const DeviceInfo& device = Describe(id);
@@ -249,11 +283,8 @@ namespace Storage
 
             callsSinceSize[index] = 0;
 
-
-
-            CardInfo info;
-
-            freeBytes[index] = ReadCardInfo(device.CardPort, info) && info.IsFormatted ? info.FreeBytes : SIZE_UNKNOWN;
+            sizeToken = NextSizeToken(sizeToken);
+            if (RequestSize(id, sizeToken)) WaitForSize(id, sizeToken);
 
         }
 
@@ -409,14 +440,14 @@ namespace Storage
 
     {
 
-        const u32 value = freeBytes[static_cast<usize>(id)];
+        if (!IsMonitored(id) || Describe(id).CardPort < 0) return false;
 
-        if (value == SIZE_UNKNOWN) return false;
+        const monitor_slot slot = ReadSlot(id);
+        const bool isKnown = slot.free_kib != MONITOR_FREE_UNKNOWN && slot.state < static_cast<u8>(DeviceState::COUNT) &&
+                             IsReadable(static_cast<DeviceState>(slot.state));
+        if (!isKnown) return false;
 
-
-
-        bytes = value;
-
+        bytes = slot.free_kib * BYTES_PER_KIB;
         return true;
 
     }

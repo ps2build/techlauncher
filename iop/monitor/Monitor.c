@@ -1,6 +1,7 @@
 #include "irx_imports.h"
 
 #include "BatchPack.h"
+#include "CardSpace.h"
 #include "DeviceState.h"
 #include "Protocol.h"
 
@@ -32,6 +33,10 @@ struct device
     const char* root;
     uint32_t free_kib;
     uint32_t latency_ms;
+
+    // Only the card poll thread reads the free space of a card, in the same thread as the presence probe, thus the two
+    // never run together.
+    struct monitor_size size;
 };
 
 // The card driver fills an `io_dirent_t`. The mass storage driver fills an `iox_dirent_t`, which is larger and has the
@@ -77,9 +82,9 @@ struct server
 };
 
 static struct device devices[MONITOR_DEVICE_COUNT] = {
-    {{0}, "mc0:/", MONITOR_FREE_UNKNOWN, 0},
-    {{0}, "mc1:/", MONITOR_FREE_UNKNOWN, 0},
-    {{0}, "mass:/", MONITOR_FREE_UNKNOWN, 0},
+    {{0}, "mc0:/", MONITOR_FREE_UNKNOWN, 0, {0}},
+    {{0}, "mc1:/", MONITOR_FREE_UNKNOWN, 0, {0}},
+    {{0}, "mass:/", MONITOR_FREE_UNKNOWN, 0, {0}},
 };
 
 static struct server card_server = {.id = MONITOR_SERVER_CARDS, .operation_device = NO_DEVICE};
@@ -92,11 +97,19 @@ static uint32_t table_sequence = 0;
 
 static volatile int usb_connected = 0;
 
+static volatile int card_poll_thread_id = 0;
+static volatile int is_card_poll_woken = 0;
+
 static uint32_t now_ticks(void)
 {
     iop_sys_clock_t clock;
     GetSystemTime(&clock);
     return clock.lo;
+}
+
+static uint32_t now_ms(void)
+{
+    return now_ticks() / TICKS_PER_MILLISECOND;
 }
 
 static uint32_t elapsed_ms(const uint32_t start)
@@ -122,9 +135,10 @@ static uint32_t operation_age_ms(const struct server* const server)
 
 // region Table
 
-static void send_table(void)
+// Returns 1 if the table went into the SIF queue.
+static int send_table(void)
 {
-    if (table_destination == 0) return;
+    if (table_destination == 0) return 0;
 
     SifDmaTransfer_t transfer;
     transfer.src = &table_image;
@@ -137,9 +151,11 @@ static void send_table(void)
     const int id = sceSifSetDma(&transfer, 1);
     CpuResumeIntr(old_state);
 
-    if (id == 0) return;
+    if (id == 0) return 0;
 
     for (uint32_t waits = 0; waits < 200 && sceSifDmaStat(id) >= 0; waits++) DelayThread(100);
+
+    return 1;
 }
 
 static void fill_slot(const uint32_t index)
@@ -148,14 +164,14 @@ static void fill_slot(const uint32_t index)
     struct monitor_slot* const slot = &table_image.slots[index];
 
     slot->state = device->machine.state;
-    slot->error = 0;
+    slot->size_phase = device->size.phase;
     slot->generation = device->machine.generation;
     slot->free_kib = device->free_kib;
     slot->latency_ms = device->latency_ms;
-    slot->reserved = 0;
+    slot->size_token = device->size.token;
 }
 
-static void publish_device(const uint32_t index)
+static int publish_device(const uint32_t index)
 {
     WaitSema(table_lock);
 
@@ -163,9 +179,11 @@ static void publish_device(const uint32_t index)
     table_sequence++;
     table_image.sequence_head = table_sequence;
     table_image.sequence_tail = table_sequence;
-    send_table();
+    const int is_queued = send_table();
 
     SignalSema(table_lock);
+
+    return is_queued;
 }
 
 static void bind_table(const uint32_t destination)
@@ -204,7 +222,7 @@ static void apply_observation(const uint32_t index, const uint8_t media, const u
     observation.operation_age_ms = age;
 
     struct device* const device = &devices[index];
-    if (device->machine.state != MONITOR_STATE_READY && media != MONITOR_MEDIA_OPENABLE) device->free_kib = MONITOR_FREE_UNKNOWN;
+    device->free_kib = monitor_free_after_media(media, device->free_kib);
 
     if (monitor_machine_observe(&device->machine, &observation)) publish_device(index);
 }
@@ -214,40 +232,98 @@ static void begin_probe(const uint32_t index)
     if (monitor_machine_begin_probe(&devices[index].machine)) publish_device(index);
 }
 
-static void poll_card(const uint32_t port, const uint32_t busy_device, const uint32_t age)
+// Returns 1 if the probe found the card.
+static int poll_card(const uint32_t port, const uint32_t busy_device, const uint32_t age)
 {
     if (busy_device == port)
     {
         apply_observation(port, MONITOR_MEDIA_OPENABLE, age);
-        return;
+        return 0;
     }
 
-    if (busy_device != NO_DEVICE) return;
+    if (busy_device != NO_DEVICE) return 0;
 
     begin_probe(port);
 
     const int probe = probe_card(devices[port].root);
-    if (probe == MONITOR_PROBE_UNKNOWN) return;
+    if (probe == MONITOR_PROBE_UNKNOWN) return 0;
 
     apply_observation(port, probe == MONITOR_PROBE_PRESENT ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_NONE, 0);
+    return probe == MONITOR_PROBE_PRESENT;
 }
 
-static void card_poll_thread(void* const argument)
+// The poll thread calls this function right after the probe of the card. A request that is not open is dropped
+// without an answer. The EE does not wait for it. The EE does no card operation between the start and the end of the
+// query. The listings of the RPC thread wait for the EE.
+static void answer_refresh(const uint32_t port, const int is_present)
+{
+    struct device* const device = &devices[port];
+    if (!monitor_size_take(&device->size, now_ms())) return;
+
+    const int is_query = is_present && device->machine.state == MONITOR_STATE_READY;
+    if (is_query)
+    {
+        monitor_size_start(&device->size);
+
+        if (publish_device(port)) device->free_kib = card_space_read(port);
+    }
+
+    monitor_size_finish(&device->size);
+    publish_device(port);
+}
+
+static unsigned int wake_thread_alarm(void* const thread)
+{
+    iWakeupThread((int)thread);
+    return 0;
+}
+
+// Returns 1 if the time of one tick ended. Returns 0 if a request woke the thread. A wake-up that arrives while the
+// thread runs stays counted, thus the thread does not sleep after it.
+static int sleep_until_tick_or_request(void)
+{
+    iop_sys_clock_t interval;
+    USec2SysClock(POLL_MICROSECONDS, &interval);
+
+    const int thread = card_poll_thread_id;
+    if (SetAlarm(&interval, wake_thread_alarm, (void*)thread) < 0)
+    {
+        DelayThread(POLL_MICROSECONDS);
+        return 1;
+    }
+
+    SleepThread();
+    CancelAlarm(wake_thread_alarm, (void*)thread);
+
+    const int is_request = is_card_poll_woken;
+    is_card_poll_woken = 0;
+
+    return !is_request;
+}
+
+static void card_poll_thread_main(void* const argument)
 {
     (void)argument;
 
-    for (uint32_t tick = 0;; tick++)
+    card_poll_thread_id = GetThreadId();
+
+    for (uint32_t tick = 0;;)
     {
         for (uint32_t port = 0; port < 2; port++)
         {
             const uint32_t busy_device = card_server.operation_device;
             const uint32_t age = busy_device == NO_DEVICE ? 0 : operation_age_ms(&card_server);
-            const int is_due = tick % CARD_POLL_TICKS == 0;
+            const int is_requested = devices[port].size.is_pending;
+            const int is_due = tick % CARD_POLL_TICKS == 0 || is_requested;
+            int is_present = 0;
 
-            if (busy_device == port || (is_due && busy_device == NO_DEVICE)) poll_card(port, busy_device, age);
+            const int is_polled = busy_device == port || (is_due && busy_device == NO_DEVICE);
+
+            if (is_polled) is_present = poll_card(port, busy_device, age);
+            if (is_requested) answer_refresh(port, is_present);
         }
 
-        DelayThread(POLL_MICROSECONDS);
+        tick += sleep_until_tick_or_request();
     }
 }
 
@@ -443,6 +519,16 @@ static void list_folder(struct server* const server)
 
 // region Rpc
 
+static void request_refresh(const uint32_t device, const uint32_t token)
+{
+    if (device >= MONITOR_DEVICE_USB) return;
+
+    monitor_size_accept(&devices[device].size, token, now_ms());
+
+    is_card_poll_woken = 1;
+    if (card_poll_thread_id > 0) WakeupThread(card_poll_thread_id);
+}
+
 static void* serve(const int command, void* const data, const int size)
 {
     (void)command;
@@ -461,6 +547,12 @@ static void* serve(const int command, void* const data, const int size)
     {
         close_cursor(&server->cursor);
         monitor_batch_begin(&server->batch, request->generation, 0);
+        server->batch.is_last = 1;
+    }
+    else if (request->command == MONITOR_COMMAND_REFRESH_SIZE)
+    {
+        request_refresh(request->device, request->size_token);
+        monitor_batch_begin(&server->batch, 0, 0);
         server->batch.is_last = 1;
     }
     else if (request->command == MONITOR_COMMAND_LIST)
@@ -528,10 +620,12 @@ int _start(const int argc, char* argv[])
 
     if (!create_lock()) return MODULE_NO_RESIDENT_END;
 
+    if (!card_space_resolve()) printf("launcher_monitor: card free space is not available\n");
+
     bdm_RegisterCallback(usb_callback);
 
     const int isStarted = start_thread(rpc_thread, &card_server) && start_thread(rpc_thread, &usb_server) &&
-                          start_thread(card_poll_thread, NULL) && start_thread(usb_poll_thread, NULL);
+                          start_thread(card_poll_thread_main, NULL) && start_thread(usb_poll_thread, NULL);
     if (!isStarted) return MODULE_NO_RESIDENT_END;
 
     printf("launcher_monitor: started\n");

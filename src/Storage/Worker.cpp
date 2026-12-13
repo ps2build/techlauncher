@@ -5,7 +5,7 @@
 #include "Platform/Event.h"
 #include "Platform/Iop.h"
 #include "Platform/Thread.h"
-#include "Storage/MemoryCard.h"
+
 #include "Storage/AppCacheStore.h"
 #include "Storage/AppDiscovery.h"
 #include "Storage/Config.h"
@@ -44,7 +44,7 @@ namespace Storage
             if (isBooted) return;
 
             Platform::LoadMemoryCardModules();
-            StartMemoryCards();
+
             Platform::LoadUsbModules();
             (void)StartMonitor();
             isBooted = true;

@@ -11,6 +11,7 @@ targets:
     imports_lst: iop/monitor/imports.lst
     headers:
       - intrman
+      - loadcore
       - sifcmd
       - sifman
       - threadman
@@ -43,7 +44,6 @@ targets:
       - src/Ui/*.cpp
     libs:
       - cdvd
-      - mc
       - pad
       - patches
       - elf-loader2

@@ -14,9 +14,9 @@
 #include "Storage/RomRegion.h"
 #include "Storage/Worker.h"
 #include "Ui/AppIcon.h"
-#include "Ui/Backdrop.h"
 #include "Ui/Appearance.h"
 #include "Ui/AppsMenu.h"
+#include "Ui/Backdrop.h"
 #include "Ui/ButtonMap.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/DeviceRail.h"
@@ -45,7 +45,7 @@ namespace Ui
         {
             if (IsWorkerReady() || state.IsWorkerWaitOver) return false;
 
-            if (!state.BootWait.IsBegun) Motion::Restart(state.BootWait);
+            if (!state.BootWait.IsBegun) Motion::RestartWall(state.BootWait);
             if (Motion::SecondsOf(state.BootWait) < Motion::Token::WORKER_WAIT) return true;
 
             state.IsWorkerWaitOver = true;
@@ -262,7 +262,7 @@ namespace Ui
             if (!state.IsStarting) return false;
             if (IsWaitingForWorker(state)) return true;
 
-            if (!state.StartWait.IsBegun) Motion::Restart(state.StartWait);
+            if (!state.StartWait.IsBegun) Motion::RestartWall(state.StartWait);
 
             const bool isLoaded = Storage::IsConfigLoaded();
             const bool isTimedOut = Motion::SecondsOf(state.StartWait) >= Motion::Token::CONFIG_WAIT;
@@ -444,6 +444,7 @@ namespace Ui
         CoverHexChange(state);
         UpdateContentDim(state.Dim, state.Help.IsOpen || state.Confirm.IsOpen || state.Entry.IsOpen);
         UpdateReadout(state);
+        UpdateLaunchNotice(state.Notice);
     }
 
     void DrawShell(Gs::DrawList& list, const ShellState& state, const Fonts& fonts)

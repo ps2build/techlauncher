@@ -1,8 +1,8 @@
 #include "Ui/LaunchNotice.h"
 
 #include "Motion/Tokens.h"
-#include "Ui/Layout.h"
 #include "Ui/LaunchText.h"
+#include "Ui/Layout.h"
 #include "Ui/Palette.h"
 #include "Ui/Widgets.h"
 
@@ -24,7 +24,13 @@ namespace Ui
 
     bool IsLaunchNoticeShown(const LaunchNotice& notice)
     {
-        return Motion::IsRunning(notice.Shown);
+        return Motion::IsOpen(notice.Shown);
+    }
+
+    void UpdateLaunchNotice(const LaunchNotice& notice)
+    {
+        Motion::NoteEnvelope(notice.Shown, Motion::Token::NOTICE_IN, Motion::Token::NOTICE_HOLD,
+                             Motion::Token::NOTICE_OUT);
     }
 
     void DrawLaunchNotice(Gs::DrawList& list, const LaunchNotice& notice, const Fonts& fonts)

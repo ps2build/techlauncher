@@ -36,13 +36,14 @@ namespace Ui
         constexpr std::string_view EMPTY_TEXT = "Nothing pinned yet";
 
         // Keeps the focus on a pin that exists and gives new pins their motion. The cubes start again at rest if a pin
-        // was added or removed.
+        // was added or removed, and the cubes that stay keep their turn.
         void SyncHome(HomeState& state)
         {
-            if (state.SeenPinVersion != Storage::PinVersion())
+            const bool isChanged = state.SeenPinVersion != Storage::PinVersion();
+
+            if (isChanged)
             {
                 Release(state.Reorder);
-                state.Carousel = PinCarousel();
                 state.SeenPinVersion = Storage::PinVersion();
                 Motion::Restart(state.Active);
             }
@@ -50,6 +51,7 @@ namespace Ui
             const i32 count = static_cast<i32>(Storage::PinCount());
 
             state.Focus = std::clamp(state.Focus, 0, std::max(0, count - 1));
+            if (isChanged) RebuildCarousel(state.Carousel, Storage::PinCount(), state.Focus);
             SyncCarousel(state.Carousel, Storage::PinCount(), state.Focus);
         }
 
@@ -76,6 +78,7 @@ namespace Ui
             if (IsMoved(state.Reorder))
             {
                 Storage::MovePin(static_cast<usize>(state.Reorder.Origin), static_cast<usize>(state.Reorder.Target));
+                RestampCarousel(state.Carousel);
             }
 
             state.SeenPinVersion = Storage::PinVersion();

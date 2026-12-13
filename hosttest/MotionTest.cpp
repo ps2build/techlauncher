@@ -321,6 +321,79 @@ namespace
         Motion::Tick(40);
         CHECK(Motion::Now() - before == 4);
     }
+
+    void TestWallStopwatchCountsStall()
+    {
+        Motion::Timeline wall;
+        Motion::Timeline clamped;
+        Motion::RestartWall(wall);
+        Motion::Restart(clamped);
+
+        Motion::Tick(40);
+
+        CHECK(IsNear(Motion::SecondsOf(wall), 40.0f / 59.94f));
+        CHECK(IsNear(Motion::SecondsOf(clamped), 4.0f / 59.94f));
+    }
+
+    void TestBeginClearsWall()
+    {
+        Motion::Timeline timeline;
+        Motion::RestartWall(timeline);
+        Motion::Begin(timeline, 1.0f);
+
+        Motion::Tick(40);
+
+        CHECK(!timeline.IsWall);
+        CHECK(IsNear(Motion::SecondsOf(timeline), 4.0f / 59.94f));
+    }
+
+    void TestNoteEnvelopeNotes()
+    {
+        const Motion::Move in = {0.15f, Motion::EASE_OUT, 0.15f};
+        const Motion::Move out = {0.3f, Motion::EASE_IN_OUT, 0.3f};
+        Motion::Timeline envelope;
+
+        Motion::BeginEnvelope(envelope, in, 4.0f, out);
+        CHECK(Motion::TakeMoving());
+
+        Motion::NoteEnvelope(envelope, in, 4.0f, out);
+        CHECK(Motion::TakeMoving());
+
+        Step(60);
+        Motion::NoteEnvelope(envelope, in, 4.0f, out);
+        CHECK(!Motion::TakeMoving());
+    }
+
+    void TestEnvelopeNotesOnlyInAndOut()
+    {
+        const Motion::Move in = {0.15f, Motion::EASE_OUT, 0.15f};
+        const Motion::Move out = {0.3f, Motion::EASE_IN_OUT, 0.3f};
+        Motion::Timeline envelope;
+
+        Motion::BeginEnvelope(envelope, in, 4.0f, out);
+        CHECK(Motion::TakeMoving());
+
+        (void)Motion::EnvelopeOf(envelope, in, 4.0f, out);
+        CHECK(Motion::TakeMoving());
+
+        Step(60);
+        CHECK(Motion::EnvelopeOf(envelope, in, 4.0f, out) == 1.0f);
+        CHECK(!Motion::TakeMoving());
+        CHECK(Motion::IsOpen(envelope));
+        CHECK(!Motion::TakeMoving());
+
+        Step(150);
+        CHECK(Motion::EnvelopeOf(envelope, in, 4.0f, out) == 1.0f);
+        CHECK(!Motion::TakeMoving());
+
+        Step(40);
+        CHECK(Motion::EnvelopeOf(envelope, in, 4.0f, out) < 1.0f);
+        CHECK(Motion::TakeMoving());
+
+        Step(30);
+        CHECK(Motion::EnvelopeOf(envelope, in, 4.0f, out) == 0.0f);
+        CHECK(!Motion::IsOpen(envelope));
+    }
 }
 
 int main()
@@ -340,6 +413,10 @@ int main()
     TestStillPhase();
     TestSwingCurve();
     TestClockClamp();
+    TestWallStopwatchCountsStall();
+    TestEnvelopeNotesOnlyInAndOut();
+    TestBeginClearsWall();
+    TestNoteEnvelopeNotes();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

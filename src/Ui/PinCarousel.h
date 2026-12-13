@@ -1,29 +1,13 @@
 #pragma once
 
 #include "Gs/DrawList.h"
-#include "Ui/PinReorder.h"
-#include "Storage/Pins.h"
-#include "Motion/Loop.h"
 #include "Motion/Tween.h"
+#include "Storage/Pins.h"
+#include "Ui/PinMotion.h"
+#include "Ui/PinReorder.h"
 
 namespace Ui
 {
-    // The motion of one pin in the row of cubes. All values move when the focus moves.
-    struct PinMotion
-    {
-        // The x offset from the middle of the frame, in pixels, and the scale of the cube and its reflection.
-        Motion::Tween<2> Place;
-
-        // The opacity of the cube and its reflection.
-        Motion::Tween<1> Opacity;
-
-        // 1 for the pin that has the focus, and 0 for the other pins. The name, the details and the tick use it.
-        Motion::Tween<1> Shown;
-
-        // The turn of the cube. The cube of the focused pin turns faster.
-        Motion::Spin Turn;
-    };
-
     struct PinCarousel
     {
         PinMotion Pins[Storage::MAX_PINS];
@@ -37,6 +21,13 @@ namespace Ui
 
     // Gives each pin that is new in the list a motion at rest, as if the focus had always been on `focus`.
     void SyncCarousel(PinCarousel& carousel, usize pinCount, i32 focus);
+
+    // Starts the motions again at rest for the pins now in the list. A pin that was in the list before keeps the turn
+    // of its cube.
+    void RebuildCarousel(PinCarousel& carousel, usize pinCount, i32 focus);
+
+    // Gives each motion the identity of the pin that now stands in its place. Call it after the pins change order.
+    void RestampCarousel(PinCarousel& carousel);
 
     // Turns the cubes by the last step of the clock. The cube of the pin that has the focus turns faster.
     void TurnCarousel(PinCarousel& carousel, i32 focus);

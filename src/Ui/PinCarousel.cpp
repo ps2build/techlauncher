@@ -1,12 +1,13 @@
 #include "Ui/PinCarousel.h"
 
+#include "Core/Hash.h"
 #include "Gs/Display.h"
+#include "Motion/Loop.h"
+#include "Motion/Tween.h"
 #include "Ui/AppColour.h"
 #include "Ui/AppIcon.h"
 #include "Ui/CubeDraw.h"
 #include "Ui/Layout.h"
-#include "Motion/Loop.h"
-#include "Motion/Tween.h"
 
 #include <algorithm>
 #include <cmath>
@@ -143,9 +144,33 @@ namespace Ui
             Motion::Settle(carousel.Pins[i].Place, targets.Place);
             Motion::Settle(carousel.Pins[i].Opacity, targets.Opacity);
             Motion::Settle(carousel.Pins[i].Shown, targets.Shown);
+            carousel.Pins[i].Identity = Core::HashFnv1aLowerCase(Storage::PinAt(i).File.View());
         }
 
         carousel.Count = std::min(pinCount, Storage::MAX_PINS);
+    }
+
+    void RebuildCarousel(PinCarousel& carousel, const usize pinCount, const i32 focus)
+    {
+        const PinCarousel previous = carousel;
+
+        carousel = PinCarousel();
+        SyncCarousel(carousel, pinCount, focus);
+        CarryTurns(std::span<PinMotion>(carousel.Pins, carousel.Count),
+                   std::span<const PinMotion>(previous.Pins, previous.Count));
+    }
+
+    void RestampCarousel(PinCarousel& carousel)
+    {
+        u32 identities[Storage::MAX_PINS];
+        const usize count = std::min(carousel.Count, Storage::PinCount());
+
+        for (usize i = 0; i < count; i++)
+        {
+            identities[i] = Core::HashFnv1aLowerCase(Storage::PinAt(i).File.View());
+        }
+
+        StampIdentities(std::span<PinMotion>(carousel.Pins, count), std::span<const u32>(identities, count));
     }
 
     void TurnCarousel(PinCarousel& carousel, const i32 focus)

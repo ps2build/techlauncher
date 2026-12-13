@@ -2,11 +2,11 @@
 
 #include "Gs/DrawList.h"
 #include "Gs/VideoMode.h"
+#include "Motion/Timeline.h"
+#include "Motion/Tween.h"
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/ConfirmDialog.h"
-#include "Motion/Timeline.h"
-#include "Motion/Tween.h"
 #include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
 

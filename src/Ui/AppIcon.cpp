@@ -44,7 +44,8 @@ namespace Ui
 
         if (isAnimationOn)
         {
-            clockFrames = std::fmod(clockFrames + Motion::LoopStepSeconds() * ICON_FRAMES_PER_SECOND, CLOCK_WRAP_FRAMES);
+            const float stepFrames = Motion::LoopStepSeconds() * ICON_FRAMES_PER_SECOND;
+            clockFrames = std::fmod(clockFrames + stepFrames, CLOCK_WRAP_FRAMES);
         }
 
         spentVertices = 0;
@@ -72,7 +73,8 @@ namespace Ui
         if (spentVertices + vertices > FRAME_VERTEX_BUDGET) return false;
         if (list.WritesLeft() < vertices * WRITES_PER_VERTEX + WRITES_FOR_SCREEN) return false;
 
-        const IconPlacement placement = {shape, pose, clockFrames, opacity};
+        const float frame = isAnimationOn ? clockFrames : 0.0f;
+        const IconPlacement placement = {shape, pose, frame, opacity};
         if (!BuildIconMesh(icon.View, placement, scratch, mesh)) return false;
 
         if (IsAnimated(icon.View)) Motion::NoteMoving();

@@ -20,6 +20,7 @@ namespace Motion
         timeline.Start = Now();
         timeline.Fields = static_cast<u32>(std::round(FieldsIn(seconds)));
         timeline.IsBegun = true;
+        timeline.IsWall = false;
 
         NoteMoving();
     }
@@ -47,6 +48,15 @@ namespace Motion
         timeline.Start = Now();
         timeline.Fields = 0;
         timeline.IsBegun = true;
+        timeline.IsWall = false;
+    }
+
+    void RestartWall(Timeline& timeline)
+    {
+        timeline.Start = WallNow();
+        timeline.Fields = 0;
+        timeline.IsBegun = true;
+        timeline.IsWall = true;
     }
 
     void Stop(Timeline& timeline)
@@ -60,6 +70,11 @@ namespace Motion
 
         if (isOpen) NoteMoving();
         return isOpen;
+    }
+
+    bool IsOpen(const Timeline& timeline)
+    {
+        return IsSpanOpen(timeline);
     }
 
     bool IsDone(const Timeline& timeline)
@@ -77,17 +92,28 @@ namespace Motion
 
     float EnvelopeOf(const Timeline& timeline, const Move& in, const float holdSeconds, const Move& out)
     {
-        if (!IsRunning(timeline)) return 0.0f;
+        if (!IsSpanOpen(timeline)) return 0.0f;
 
         const float seconds = SecondsOf(timeline);
         const float inSeconds = DurationOf(in);
         const float outSeconds = DurationOf(out);
         const float outStart = inSeconds + holdSeconds;
 
-        if (seconds < inSeconds) return Ease(in.Ease, seconds / inSeconds);
+        if (seconds < inSeconds)
+        {
+            NoteMoving();
+            return Ease(in.Ease, seconds / inSeconds);
+        }
+
         if (seconds < outStart || outSeconds <= 0.0f) return 1.0f;
 
+        NoteMoving();
         return 1.0f - Ease(out.Ease, std::min((seconds - outStart) / outSeconds, 1.0f));
+    }
+
+    void NoteEnvelope(const Timeline& timeline, const Move& in, const float holdSeconds, const Move& out)
+    {
+        (void)EnvelopeOf(timeline, in, holdSeconds, out);
     }
 
     float SwingOf(const Timeline& timeline, const Move& move)
@@ -99,6 +125,8 @@ namespace Motion
     {
         if (!timeline.IsBegun) return 0.0f;
 
-        return SecondsIn(static_cast<float>(Now() - timeline.Start));
+        const Field present = timeline.IsWall ? WallNow() : Now();
+
+        return SecondsIn(static_cast<float>(present - timeline.Start));
     }
 }

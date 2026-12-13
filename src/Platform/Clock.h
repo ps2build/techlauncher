@@ -14,8 +14,8 @@ namespace Platform
         u8 Minute = 0;
     };
 
-    // The frame thread calls this function before the worker starts. It starts the CD/DVD library.
-    // Call it after the IOP reset. Calling it again does nothing.
+    // The worker thread calls this function before it reads the clock. It starts the CD/DVD library, which waits for the
+    // drive. Call it after the IOP reset. Calling it again does nothing.
     void StartClock();
 
     // The worker thread calls this function. It reads the clock of the console and publishes the time.

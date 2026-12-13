@@ -65,6 +65,7 @@ namespace Storage
 
         void RunWorker(void*)
         {
+            Platform::StartClock();
             ReadRomRegion();
             LoadDeviceModules();
 
@@ -94,7 +95,6 @@ namespace Storage
         isPauseRequested = false;
         idleEvent.Reset();
         resumeEvent.Reset();
-        Platform::StartClock();
         workerThread = Platform::StartThread(RunWorker, nullptr, workerStack, Platform::WORKER_PRIORITY);
     }
 

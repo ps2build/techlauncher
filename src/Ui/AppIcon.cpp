@@ -44,7 +44,8 @@ namespace Ui
 
         if (isAnimationOn)
         {
-            clockFrames = std::fmod(clockFrames + Motion::LoopStepSeconds() * ICON_FRAMES_PER_SECOND, CLOCK_WRAP_FRAMES);
+            const float stepFrames = Motion::LoopStepSeconds() * ICON_FRAMES_PER_SECOND;
+            clockFrames = std::fmod(clockFrames + stepFrames, CLOCK_WRAP_FRAMES);
         }
 
         spentVertices = 0;

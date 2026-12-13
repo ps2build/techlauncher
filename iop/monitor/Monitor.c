@@ -1,6 +1,7 @@
 #include "irx_imports.h"
 
 #include "BatchPack.h"
+#include "CardSpace.h"
 #include "DeviceState.h"
 #include "Protocol.h"
 
@@ -251,7 +252,7 @@ static void finish_refresh(const uint32_t port, const int is_present)
 
     if (is_present && is_open && device->machine.state == MONITOR_STATE_READY)
     {
-        device->free_kib = monitor_free_kib(McGetMcType((int)port, 0), McGetFreeClusters((int)port, 0));
+        device->free_kib = card_space_read(port);
     }
 
     device->size_serial++;
@@ -572,6 +573,8 @@ int _start(const int argc, char* argv[])
     usb_server.cursor.fd = -1;
 
     if (!create_lock()) return MODULE_NO_RESIDENT_END;
+
+    if (!card_space_resolve()) printf("launcher_monitor: card free space is not available\n");
 
     bdm_RegisterCallback(usb_callback);
 

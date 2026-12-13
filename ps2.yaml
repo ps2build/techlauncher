@@ -11,7 +11,7 @@ targets:
     imports_lst: iop/monitor/imports.lst
     headers:
       - intrman
-      - mcman
+      - loadcore
       - sifcmd
       - sifman
       - threadman

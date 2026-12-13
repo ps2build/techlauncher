@@ -12,6 +12,10 @@ I_strcmp
 I_strncpy
 sysclib_IMPORTS_end
 
+loadcore_IMPORTS_start
+I_QueryLibraryEntryTable
+loadcore_IMPORTS_end
+
 intrman_IMPORTS_start
 I_CpuSuspendIntr
 I_CpuResumeIntr
@@ -38,11 +42,6 @@ I_dopen
 I_dread
 I_dclose
 ioman_IMPORTS_end
-
-mcman_IMPORTS_start
-I_McGetMcType
-I_McGetFreeClusters
-mcman_IMPORTS_end
 
 sifcmd_IMPORTS_start
 I_sceSifInitRpc

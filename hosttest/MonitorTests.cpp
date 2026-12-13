@@ -6,6 +6,7 @@
 extern "C"
 {
 #include "BatchPack.h"
+#include "CardExports.h"
 #include "DeviceState.h"
 }
 
@@ -293,6 +294,102 @@ namespace
         CHECK(monitor_free_kib(0, 100) == MONITOR_FREE_UNKNOWN);
     }
 
+    // The entries of `rom0:MCMAN` of one BIOS: a stub at ordinals 1 to 3 and real functions at 38 and 39.
+    void FillMcmanTable(u32 (&table)[44])
+    {
+        for (u32 i = 0; i < 43; i++) table[i] = 0x1000 + i * 4;
+
+        table[1] = table[2] = table[3] = 0xC4;
+        table[41] = table[42] = 0xC4;
+        table[MONITOR_MCMAN_ORDINAL_FREE_CLUSTERS] = 0x234;
+        table[MONITOR_MCMAN_ORDINAL_CARD_TYPE] = 0x1FC;
+        table[43] = 0;
+    }
+
+    void TestCardExports()
+    {
+        u32 table[44];
+        u32 clusters = 0;
+        u32 type = 0;
+
+        FillMcmanTable(table);
+        CHECK(monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+        CHECK(clusters == 0x234 && type == 0x1FC);
+
+        clusters = type = 0;
+        CHECK(!monitor_check_card_exports(0x203, table, &clusters, &type));
+        CHECK(!monitor_check_card_exports(0x102, table, &clusters, &type));
+        CHECK(!monitor_check_card_exports(0, table, &clusters, &type));
+        CHECK(clusters == 0 && type == 0);
+
+        FillMcmanTable(table);
+        table[MONITOR_MCMAN_ORDINAL_FREE_CLUSTERS] = 0xC4;
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+
+        FillMcmanTable(table);
+        table[MONITOR_MCMAN_ORDINAL_CARD_TYPE] = 0xC4;
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+
+        FillMcmanTable(table);
+        table[MONITOR_MCMAN_ORDINAL_CARD_TYPE] = table[MONITOR_MCMAN_ORDINAL_FREE_CLUSTERS];
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+
+        FillMcmanTable(table);
+        table[MONITOR_MCMAN_ORDINAL_FREE_CLUSTERS] = 0;
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+
+        // A table that ends at ordinal 38 has no function at ordinal 39.
+        FillMcmanTable(table);
+        table[MONITOR_MCMAN_ORDINAL_CARD_TYPE] = 0;
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+
+        FillMcmanTable(table);
+        table[20] = 0;
+        CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+    }
+
+    int typeCalls = 0;
+    int freeCalls = 0;
+    int cardType = 0;
+    int clusterCount = 0;
+
+    int FakeType(int, int)
+    {
+        typeCalls++;
+        return cardType;
+    }
+
+    int FakeFree(int, int)
+    {
+        freeCalls++;
+        return clusterCount;
+    }
+
+    void TestQueryOrder()
+    {
+        typeCalls = freeCalls = 0;
+        cardType = MONITOR_CARD_TYPE_PS2;
+        clusterCount = 5000;
+        CHECK(monitor_query_free_kib(FakeType, FakeFree, 0) == 5000);
+        CHECK(typeCalls == 1 && freeCalls == 1);
+
+        typeCalls = freeCalls = 0;
+        cardType = 1;
+        CHECK(monitor_query_free_kib(FakeType, FakeFree, 1) == MONITOR_FREE_UNKNOWN);
+        CHECK(typeCalls == 1 && freeCalls == 0);
+
+        typeCalls = freeCalls = 0;
+        cardType = 0;
+        CHECK(monitor_query_free_kib(FakeType, FakeFree, 1) == MONITOR_FREE_UNKNOWN);
+        CHECK(typeCalls == 1 && freeCalls == 0);
+
+        typeCalls = freeCalls = 0;
+        cardType = MONITOR_CARD_TYPE_PS2;
+        clusterCount = -3;
+        CHECK(monitor_query_free_kib(FakeType, FakeFree, 0) == MONITOR_FREE_UNKNOWN);
+        CHECK(typeCalls == 1 && freeCalls == 1);
+    }
+
     void TestRefreshWindow()
     {
         CHECK(monitor_is_refresh_open(0));
@@ -330,6 +427,8 @@ int main()
     TestDirectoryMode();
     TestFreeSize();
     TestRefreshWindow();
+    TestCardExports();
+    TestQueryOrder();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

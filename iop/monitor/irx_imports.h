@@ -7,7 +7,6 @@
 #include <intrman.h>
 #include <iox_stat.h>
 #include <loadcore.h>
-#include <mcman.h>
 #include <ioman.h>
 #include <sifcmd.h>
 #include <sifman.h>

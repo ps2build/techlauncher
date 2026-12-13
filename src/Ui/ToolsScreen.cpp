@@ -79,8 +79,8 @@ namespace Ui
         {
             i32 step = 0;
 
-            if (pad.DidRepeat(Platform::Button::UP) || pad.DidRepeat(Platform::Button::L2)) step -= 1;
-            if (pad.DidRepeat(Platform::Button::DOWN) || pad.DidRepeat(Platform::Button::R2)) step += 1;
+            if (pad.DidRepeat(Platform::Button::UP)) step -= 1;
+            if (pad.DidRepeat(Platform::Button::DOWN)) step += 1;
 
             state.Current = (state.Current + step + TOOL_COUNT) % TOOL_COUNT;
         }
@@ -120,8 +120,6 @@ namespace Ui
             i32 y = Layout::CONTENT_TOP + RAIL_HEADER_HEIGHT + RAIL_ROW_GAP;
 
             DrawTextMiddle(list, fonts.Small, Layout::SAFE_LEFT, headerCentre, "Tools", Palette::DIM);
-            DrawTextRight(list, fonts.Small, Layout::SAFE_LEFT + Layout::RAIL_WIDTH, headerCentre, "L2 / R2",
-                          Palette::DIM);
 
             for (i32 i = 0; i < TOOL_COUNT; i++)
             {

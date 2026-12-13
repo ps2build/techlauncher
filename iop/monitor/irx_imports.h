@@ -3,6 +3,8 @@
 #include <irx.h>
 
 #include <bdm.h>
+#include <errno.h>
+#include <intrman.h>
 #include <iox_stat.h>
 #include <loadcore.h>
 #include <ioman.h>

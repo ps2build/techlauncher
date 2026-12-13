@@ -2,6 +2,7 @@
 #include "Motion/Clock.h"
 #include "Motion/Loop.h"
 #include "Motion/Mode.h"
+#include "Motion/Curve.h"
 #include "Motion/Timeline.h"
 #include "Motion/Tween.h"
 
@@ -247,6 +248,72 @@ namespace
         CHECK(spin.Turns > slow + 0.15f);
     }
 
+    void TestEnvelope()
+    {
+        Motion::SetMode(Motion::Mode::FULL);
+
+        const Motion::Move& in = Motion::Token::NOTICE_IN;
+        const Motion::Move& out = Motion::Token::NOTICE_OUT;
+        Motion::Timeline shown;
+
+        CHECK(Motion::EnvelopeOf(shown, in, 1.0f, out) == 0.0f);
+
+        Motion::BeginEnvelope(shown, in, 1.0f, out);
+        CHECK(Motion::EnvelopeOf(shown, in, 1.0f, out) < 0.01f);
+
+        Step(static_cast<u32>(Motion::FieldsIn(in.Seconds + 0.5f)));
+        CHECK(IsNear(Motion::EnvelopeOf(shown, in, 1.0f, out), 1.0f));
+
+        Step(static_cast<u32>(Motion::FieldsIn(0.5f + out.Seconds * 0.5f)));
+        const float leaving = Motion::EnvelopeOf(shown, in, 1.0f, out);
+        CHECK(leaving > 0.1f && leaving < 0.9f);
+
+        Step(static_cast<u32>(Motion::FieldsIn(out.Seconds)));
+        CHECK(!Motion::IsRunning(shown));
+        CHECK(Motion::EnvelopeOf(shown, in, 1.0f, out) == 0.0f);
+    }
+
+    void TestSwingTimeline()
+    {
+        Motion::SetMode(Motion::Mode::FULL);
+
+        Motion::Timeline nudge;
+        Motion::BeginSwing(nudge, Motion::Token::ARROW_NUDGE);
+        CHECK(Motion::SwingOf(nudge, Motion::Token::ARROW_NUDGE) < 0.01f);
+
+        Step(static_cast<u32>(Motion::FieldsIn(Motion::Token::ARROW_NUDGE.Seconds * 0.5f)));
+        CHECK(Motion::SwingOf(nudge, Motion::Token::ARROW_NUDGE) > 0.9f);
+
+        Step(static_cast<u32>(Motion::FieldsIn(Motion::Token::ARROW_NUDGE.Seconds)));
+        CHECK(Motion::SwingOf(nudge, Motion::Token::ARROW_NUDGE) == 0.0f);
+
+        Motion::SetMode(Motion::Mode::REDUCED);
+        Motion::BeginSwing(nudge, Motion::Token::ARROW_NUDGE);
+        CHECK(!Motion::IsRunning(nudge));
+        CHECK(Motion::SwingOf(nudge, Motion::Token::ARROW_NUDGE) == 0.0f);
+
+        Motion::SetMode(Motion::Mode::FULL);
+    }
+
+    void TestStillPhase()
+    {
+        Motion::SetMode(Motion::Mode::REDUCED);
+
+        CHECK(IsNear(Motion::PhaseOf(Motion::Token::SPINNER), 0.125f));
+        CHECK(Motion::PhaseOf(Motion::Token::SWEEP) == 0.0f);
+
+        Motion::SetMode(Motion::Mode::FULL);
+    }
+
+    void TestSwingCurve()
+    {
+        CHECK(Motion::Swing(Motion::LINEAR, 0.0f) == 0.0f);
+        CHECK(IsNear(Motion::Swing(Motion::LINEAR, 0.5f), 1.0f));
+        CHECK(IsNear(Motion::Swing(Motion::LINEAR, 0.25f), 0.5f));
+        CHECK(IsNear(Motion::Swing(Motion::LINEAR, 0.75f), 0.5f));
+        CHECK(Motion::Swing(Motion::EASE_IN_OUT, 1.0f) == 0.0f);
+    }
+
     void TestClockClamp()
     {
         const Motion::Field before = Motion::Now();
@@ -268,6 +335,10 @@ int main()
     TestTimeline();
     TestLoop();
     TestSpinKeepsAngleAcrossRates();
+    TestEnvelope();
+    TestSwingTimeline();
+    TestStillPhase();
+    TestSwingCurve();
     TestClockClamp();
 
     std::printf("%d checks, %d failures\n", checks, failures);

@@ -7,14 +7,11 @@
 #include "Storage/CardClock.h"
 #include "Storage/FileDate.h"
 #include "Storage/FileName.h"
-#include "Storage/HostStamp.h"
+#include "Storage/FolderAccess.h"
 #include "Storage/Monitor.h"
 #include "Storage/Worker.h"
 
 #include <algorithm>
-
-#include <dirent.h>
-#include <sys/stat.h>
 
 namespace Storage
 {
@@ -110,39 +107,31 @@ namespace Storage
         void ReadDetails(const Path& folder, Entry& entry)
         {
             const Path path = JoinPath(folder.View(), entry.Name.View());
-            struct stat details = {};
-            if (stat(path.CStr(), &details) != 0) return;
+            EntryInfo info;
+            if (!ReadEntryInfo(path, info)) return;
 
-            entry.IsDirectory = S_ISDIR(details.st_mode);
-            entry.Size = static_cast<u32>(details.st_size);
-
-            Stamp stamp;
-            if (!ReadHostStamp(path.CStr(), stamp)) return;
-
-            entry.Year = stamp.Year;
-            entry.Month = stamp.Month;
-            entry.Day = stamp.Day;
+            entry.IsDirectory = info.Kind == EntryKind::FOLDER;
+            entry.Size = static_cast<u32>(info.Size);
+            entry.Year = info.Modified.Year;
+            entry.Month = info.Modified.Month;
+            entry.Day = info.Modified.Day;
         }
 
         // The path for a folder that the monitor does not serve.
         ReadOutcome ReadFolderDirect(const Path& folder, const u32 generation)
         {
-            DIR* const directory = opendir(folder.CStr());
-            if (directory == nullptr)
+            FolderReader reader;
+            if (!reader.Open(folder))
             {
                 Core::Log("Storage: Failed to open %s", folder.CStr());
                 return ReadOutcome::FAILED;
             }
 
-            while (const dirent* const item = readdir(directory))
+            while (reader.Next() == FolderRead::ENTRY)
             {
-                if (IsNavigationEntry(item->d_name)) continue;
+                if (IsNavigationEntry(reader.Name())) continue;
 
-                if (IsStopped(generation))
-                {
-                    closedir(directory);
-                    return ReadOutcome::STOPPED;
-                }
+                if (IsStopped(generation)) return ReadOutcome::STOPPED;
 
                 if (workerListing.Count == MAX_ENTRIES)
                 {
@@ -152,8 +141,8 @@ namespace Storage
 
                 Entry& entry = workerListing.Entries[workerListing.Count];
                 entry = Entry();
-                entry.Name.Assign(item->d_name);
-                entry.IsDirectory = item->d_type == DT_DIR;
+                entry.Name.Assign(reader.Name());
+                entry.IsDirectory = reader.Kind() == EntryKind::FOLDER;
 
                 if (entry.Name.IsCut())
                 {
@@ -165,7 +154,6 @@ namespace Storage
                 workerListing.Count++;
             }
 
-            closedir(directory);
             SortNewEntries(workerListing, 0);
             return ReadOutcome::DONE;
         }

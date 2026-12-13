@@ -2,7 +2,6 @@
 
 #include "Motion/Activity.h"
 #include "Motion/Loop.h"
-#include "Motion/Mode.h"
 #include "Ui/Palette.h"
 #include "Ui/RoundedRect.h"
 
@@ -52,9 +51,6 @@ namespace Ui
         // The CSS box has a border of 1.5 pixels. The line is drawn 1 pixel wide on the middle of the border.
         constexpr float SPINNER_FRAME_WIDTH = 1.5f;
         constexpr float TURN_RADIANS = 6.2831853f;
-
-        // A spinner that stands still is turned by an eighth of a turn, thus it differs from the pulsing square.
-        constexpr float STILL_ANGLE = TURN_RADIANS / 8.0f;
 
         // The gradients of a box. Both start inside the frame of the box and fade in the direction of the box.
         struct Gradients
@@ -337,19 +333,22 @@ namespace Ui
         constexpr float DESIGN_PANE_WIDTH = 440.0f;
         constexpr float PEAK = 0.07f * 128.0f;
 
-        const float progress = Motion::Ease(Motion::EASE_IN_OUT, Motion::PhaseOf(Motion::Token::SWEEP));
+        const float progress = Motion::PhaseOf(Motion::Token::SWEEP);
         const float scale = static_cast<float>(pane.Width) / DESIGN_PANE_WIDTH;
+        const float width = WIDTH * scale;
         const float innerLeft = static_cast<float>(pane.X + BORDER);
         const float left = innerLeft + (FROM + (TO - FROM) * progress) * scale;
-        const float middle = left + WIDTH / 2.0f;
+        if (left + width <= innerLeft) return;
+
+        const float middle = left + width / 2.0f;
         const float top = static_cast<float>(pane.Y + BORDER);
         const float bottom = static_cast<float>(pane.Y + pane.Height - BORDER);
 
         const Gs::ClipBox inside = {innerLeft, top, static_cast<float>(pane.X + pane.Width - BORDER), bottom};
         const Gs::AlphaVertex rising[] = {{left, top, 0.0f}, {middle, top, PEAK}, {middle, bottom, PEAK}, {left, bottom, 0.0f}};
         const Gs::AlphaVertex falling[] = {{middle, top, PEAK},
-                                           {middle + WIDTH / 2.0f, top, 0.0f},
-                                           {middle + WIDTH / 2.0f, bottom, 0.0f},
+                                           {middle + width / 2.0f, top, 0.0f},
+                                           {middle + width / 2.0f, bottom, 0.0f},
                                            {middle, bottom, PEAK}};
 
         list.FillAlphaPolygon({0xFF, 0xFF, 0xFF}, rising, inside);
@@ -426,7 +425,7 @@ namespace Ui
     i32 DrawSpinner(Gs::DrawList& list, const i32 x, const i32 centreY, const Gs::Color color, const i32 size)
     {
         const float halfSide = (static_cast<float>(size) - SPINNER_FRAME_WIDTH) / 2.0f;
-        const float angle = Motion::IsReduced() ? STILL_ANGLE : Motion::PhaseOf(Motion::Token::SPINNER) * TURN_RADIANS;
+        const float angle = Motion::PhaseOf(Motion::Token::SPINNER) * TURN_RADIANS;
         const float angleSin = std::sin(angle);
         const float angleCos = std::cos(angle);
         const float centreX = static_cast<float>(x) + static_cast<float>(size) / 2.0f;

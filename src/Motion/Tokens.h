@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Motion/Curve.h"
+#include "Motion/Mode.h"
 
 namespace Motion
 {
@@ -19,7 +20,19 @@ namespace Motion
     {
         float Seconds;
         bool RunsReduced;
+
+        // The part of the cycle that a cycle that stands still shows, from 0 to 1, before `Ease`.
+        float StillPhase = 0.0f;
+
+        // The curve of the part from 0 to 1. A cycle that only repeats uses `LINEAR`.
+        Curve Ease = LINEAR;
     };
+
+    // The duration of `move` for the current Motion setting, in seconds.
+    [[nodiscard]] inline float DurationOf(const Move& move)
+    {
+        return IsReduced() ? move.ReducedSeconds : move.Seconds;
+    }
 
     // The durations and curves of all motions of the launcher.
     namespace Token
@@ -53,12 +66,12 @@ namespace Motion
         inline constexpr Cycle CUBE_FOCUSED = {5.0f, false};
         inline constexpr Cycle HERO_CUBE = {16.0f, false};
         inline constexpr Cycle HERO_CUBE_FOCUSED = {6.0f, false};
-        inline constexpr Cycle SPINNER = {1.4f, false};
+        // The spinner that stands still is turned by an eighth of a turn, thus it differs from the pulsing square.
+        inline constexpr Cycle SPINNER = {1.4f, false, 0.125f};
         inline constexpr Cycle PULSE = {1.6f, false};
         inline constexpr Cycle SWAY = {16.0f, false};
         inline constexpr Cycle RISE = {9.0f, false};
-        inline constexpr Cycle SWEEP = {3.2f, false};
-        inline constexpr Cycle ICON = {1.0f, false};
+        inline constexpr Cycle SWEEP = {3.2f, false, 0.0f, EASE_IN_OUT};
 
         inline constexpr float MARQUEE_HOLD_SECONDS = 1.0f;
         inline constexpr float MARQUEE_PIXELS_PER_SECOND = 60.0f;

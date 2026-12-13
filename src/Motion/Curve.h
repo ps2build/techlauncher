@@ -21,4 +21,7 @@ namespace Motion
 
     // The part of the way from the start value to the end value after `progress` of the time, from 0 to 1.
     [[nodiscard]] float Ease(const Curve& curve, float progress);
+
+    // 0 to 1 to 0 over `progress` from 0 to 1, with `curve` on each half.
+    [[nodiscard]] float Swing(const Curve& curve, float progress);
 }

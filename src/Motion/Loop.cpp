@@ -24,21 +24,19 @@ namespace Motion
 
     float PhaseOf(const Cycle& cycle, const float headStartSeconds)
     {
-        if (IsStill(cycle)) return 0.0f;
+        if (IsStill(cycle)) return Ease(cycle.Ease, cycle.StillPhase);
 
         const u32 period = std::max(1u, FieldsOf(cycle.Seconds));
+        const float phase =
+            static_cast<float>((Now() + FieldsOf(headStartSeconds)) % period) / static_cast<float>(period);
 
         NoteMoving();
-        return static_cast<float>((Now() + FieldsOf(headStartSeconds)) % period) / static_cast<float>(period);
+        return Ease(cycle.Ease, phase);
     }
 
     float SwingOf(const Cycle& cycle, const float headStartSeconds)
     {
-        const float phase = PhaseOf(cycle, headStartSeconds);
-
-        if (phase < 0.5f) return Ease(EASE_IN_OUT, phase * 2.0f);
-
-        return 1.0f - Ease(EASE_IN_OUT, phase * 2.0f - 1.0f);
+        return Swing(EASE_IN_OUT, PhaseOf(cycle, headStartSeconds));
     }
 
     void Advance(Spin& spin, const Cycle& cycle)

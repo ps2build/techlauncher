@@ -24,6 +24,24 @@ namespace Motion
         NoteMoving();
     }
 
+    void BeginEnvelope(Timeline& timeline, const Move& in, const float holdSeconds, const Move& out)
+    {
+        Begin(timeline, DurationOf(in) + holdSeconds + DurationOf(out));
+    }
+
+    void BeginSwing(Timeline& timeline, const Move& move)
+    {
+        const float seconds = DurationOf(move);
+
+        if (seconds <= 0.0f)
+        {
+            Stop(timeline);
+            return;
+        }
+
+        Begin(timeline, seconds);
+    }
+
     void Restart(Timeline& timeline)
     {
         timeline.Start = Now();
@@ -55,6 +73,26 @@ namespace Motion
         if (!IsRunning(timeline)) return 1.0f;
 
         return static_cast<float>(Now() - timeline.Start) / static_cast<float>(timeline.Fields);
+    }
+
+    float EnvelopeOf(const Timeline& timeline, const Move& in, const float holdSeconds, const Move& out)
+    {
+        if (!IsRunning(timeline)) return 0.0f;
+
+        const float seconds = SecondsOf(timeline);
+        const float inSeconds = DurationOf(in);
+        const float outSeconds = DurationOf(out);
+        const float outStart = inSeconds + holdSeconds;
+
+        if (seconds < inSeconds) return Ease(in.Ease, seconds / inSeconds);
+        if (seconds < outStart || outSeconds <= 0.0f) return 1.0f;
+
+        return 1.0f - Ease(out.Ease, std::min((seconds - outStart) / outSeconds, 1.0f));
+    }
+
+    float SwingOf(const Timeline& timeline, const Move& move)
+    {
+        return Swing(move.Ease, ProgressOf(timeline));
     }
 
     float SecondsOf(const Timeline& timeline)

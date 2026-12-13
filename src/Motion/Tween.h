@@ -3,7 +3,6 @@
 #include "Motion/Activity.h"
 #include "Motion/Clock.h"
 #include "Motion/Curve.h"
-#include "Motion/Mode.h"
 #include "Motion/Tokens.h"
 
 #include <algorithm>
@@ -77,7 +76,7 @@ namespace Motion
     {
         if (target == tween.To) return;
 
-        const float seconds = IsReduced() ? move.ReducedSeconds : move.Seconds;
+        const float seconds = DurationOf(move);
         const Values<N> current = ValueOf(tween);
 
         if (seconds <= 0.0f || target == current)

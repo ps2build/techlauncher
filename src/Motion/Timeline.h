@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Motion/Clock.h"
+#include "Motion/Tokens.h"
 
 namespace Motion
 {
@@ -14,6 +15,13 @@ namespace Motion
     };
 
     void Begin(Timeline& timeline, float seconds);
+
+    // Begins a span of `in`, then `holdSeconds`, then `out`, for use with `EnvelopeOf`.
+    void BeginEnvelope(Timeline& timeline, const Move& in, float holdSeconds, const Move& out);
+
+    // Begins a span of one swing of `move`, for use with `SwingOf`. A move that has no duration for the current Motion
+    // setting does not begin the span.
+    void BeginSwing(Timeline& timeline, const Move& move);
 
     // Starts a stopwatch: a timeline that measures the time since this call. It does not note motion, because the
     // caller can restart it in each loop.
@@ -30,6 +38,13 @@ namespace Motion
 
     // The part of the span that has passed, from 0 to 1. The value is 1 for a timeline that did not begin.
     [[nodiscard]] float ProgressOf(const Timeline& timeline);
+
+    // The opacity of an envelope: 0 to 1 over `in`, 1 over the hold, and 1 to 0 over `out`. The value is 0 if the span
+    // is not running.
+    [[nodiscard]] float EnvelopeOf(const Timeline& timeline, const Move& in, float holdSeconds, const Move& out);
+
+    // 0 to 1 to 0 over the span, with the curve of `move` on each half. The value is 0 if the span is not running.
+    [[nodiscard]] float SwingOf(const Timeline& timeline, const Move& move);
 
     // The time since `Begin`, in seconds. The value is 0 for a timeline that did not begin.
     [[nodiscard]] float SecondsOf(const Timeline& timeline);

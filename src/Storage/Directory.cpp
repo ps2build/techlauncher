@@ -3,8 +3,10 @@
 #include "Core/Log.h"
 #include "Core/SpscRing.h"
 #include "Platform/Lock.h"
+#include "Storage/AppCatalogue.h"
 #include "Storage/BatchReader.h"
 #include "Storage/CardClock.h"
+#include "Storage/EntryOrder.h"
 #include "Storage/FileDate.h"
 #include "Storage/FileName.h"
 #include "Storage/FolderAccess.h"
@@ -12,6 +14,7 @@
 #include "Storage/Worker.h"
 
 #include <algorithm>
+#include <memory>
 
 namespace Storage
 {
@@ -41,12 +44,25 @@ namespace Storage
         u32 publishedFor = 0;
         ListingState publishedState = ListingState::NONE;
 
+        // The frame thread writes the order that it wants. The worker reads it.
+        volatile u8 wantedSort = static_cast<u8>(SortMode::NAME);
+
         // The worker puts one result in the ring each time it publishes. The frame thread takes them.
         Core::SpscRing<ListingResult, 64> results;
 
-        // Only the worker thread uses these values.
+        // Only the worker thread uses these values. `workerListing` has the entries in the order of the device.
+        // `workerOrder` has their indices in the order `workerSortedBy`. `titles` has the title of each entry in
+        // `workerListing`, for the first `titledCount` entries. The titles point into `titleApps`. `isListingFinal` is
+        // true if the worker published the whole listing of the last request.
         Listing workerListing;
         u32 servedCount = 0;
+        u16 workerOrder[MAX_ENTRIES];
+        SortMode workerSortedBy = SortMode::NAME;
+        std::string_view titles[MAX_ENTRIES];
+        usize titledCount = 0;
+        std::shared_ptr<const AppCatalogue> titleApps;
+        u32 titleVersion = 0;
+        bool isListingFinal = false;
 
         // Only the frame thread uses these values. `askedCount` is the `requestCount` of the last request.
         Listing current;
@@ -58,18 +74,11 @@ namespace Storage
             return name == "." || name == "..";
         }
 
-        // Folders come first. Names are in alphabetical order, and the case of a letter makes no difference.
-        bool ComesBefore(const Entry& left, const Entry& right)
-        {
-            if (left.IsDirectory != right.IsDirectory) return left.IsDirectory;
-
-            return CompareNames(left.Name.View(), right.Name.View()) < 0;
-        }
-
         void CopyListing(Listing& to, const Listing& from)
         {
             to.Folder = from.Folder;
             to.Count = from.Count;
+            to.SortedBy = from.SortedBy;
             std::copy(from.Entries, from.Entries + from.Count, to.Entries);
         }
 
@@ -78,13 +87,86 @@ namespace Storage
             return generation != requestCount || IsWorkerPauseRequested();
         }
 
-        // Sorts the entries from `first` on, and merges them into the entries before `first`.
-        void SortNewEntries(Listing& listing, const usize first)
+        SortMode WantedSort()
         {
-            Entry* const begin = listing.Entries;
+            return static_cast<SortMode>(wantedSort);
+        }
 
-            std::sort(begin + first, begin + listing.Count, ComesBefore);
-            std::inplace_merge(begin, begin + first, begin + listing.Count, ComesBefore);
+        // The title of the program or the program folder that the entry is. Returns the name if the catalogue has none.
+        std::string_view TitleOf(const Entry& entry)
+        {
+            const std::string_view name = entry.Name.View();
+            if (!titleApps) return name;
+
+            const Path path = JoinPath(workerListing.Folder.View(), name);
+            if (path.IsCut()) return name;
+
+            const usize index = entry.IsDirectory ? titleApps->FindInFolder(path.View()) : titleApps->Find(path.View());
+
+            return index < titleApps->Count() ? titleApps->At(index).Name : name;
+        }
+
+        void ResolveTitles()
+        {
+            for (; titledCount < workerListing.Count; titledCount++)
+            {
+                titles[titledCount] = TitleOf(workerListing.Entries[titledCount]);
+            }
+        }
+
+        // Sorts the indices from `first` on, and merges them into the indices before `first`.
+        void SortRange(const SortMode mode, const usize first)
+        {
+            const bool isTitled = mode == SortMode::TITLE;
+            const auto comesBefore = [mode, isTitled](const u16 left, const u16 right)
+            {
+                return EntryComesBefore(mode, workerListing.Entries[left], isTitled ? titles[left] : std::string_view(),
+                                        workerListing.Entries[right], isTitled ? titles[right] : std::string_view());
+            };
+
+            for (usize i = first; i < workerListing.Count; i++)
+            {
+                workerOrder[i] = static_cast<u16>(i);
+            }
+
+            std::sort(workerOrder + first, workerOrder + workerListing.Count, comesBefore);
+            std::inplace_merge(workerOrder, workerOrder + first, workerOrder + workerListing.Count, comesBefore);
+        }
+
+        // Sorts the entries from `first` on, and merges them into the entries before `first`. A change of the wanted
+        // order sorts all entries.
+        void SortNewEntries(usize first)
+        {
+            const SortMode mode = WantedSort();
+
+            if (mode == SortMode::TITLE) ResolveTitles();
+
+            if (mode != workerSortedBy)
+            {
+                first = 0;
+                workerSortedBy = mode;
+            }
+
+            SortRange(mode, first);
+        }
+
+        void StartSorting()
+        {
+            titleVersion = TakePublishedApps(titleApps);
+            titledCount = 0;
+            workerSortedBy = WantedSort();
+        }
+
+        void CopyInOrder(Listing& to)
+        {
+            to.Folder = workerListing.Folder;
+            to.Count = workerListing.Count;
+            to.SortedBy = workerSortedBy;
+
+            for (usize i = 0; i < workerListing.Count; i++)
+            {
+                to.Entries[i] = workerListing.Entries[workerOrder[i]];
+            }
         }
 
         bool Publish(const u32 generation, const ListingState state)
@@ -94,7 +176,7 @@ namespace Storage
 
                 if (generation != requestCount) return false;
 
-                CopyListing(published, workerListing);
+                CopyInOrder(published);
                 publishedFor = generation;
                 publishedState = state;
             }
@@ -143,6 +225,7 @@ namespace Storage
                 entry = Entry();
                 entry.Name.Assign(reader.Name());
                 entry.IsDirectory = reader.Kind() == EntryKind::FOLDER;
+                entry.Id = static_cast<u16>(workerListing.Count);
 
                 if (entry.Name.IsCut())
                 {
@@ -154,7 +237,7 @@ namespace Storage
                 workerListing.Count++;
             }
 
-            SortNewEntries(workerListing, 0);
+            SortNewEntries(0);
             return ReadOutcome::DONE;
         }
 
@@ -191,11 +274,12 @@ namespace Storage
                 entry.Month = stamp.Month;
                 entry.Day = stamp.Day;
                 entry.IsDirectory = item.IsDirectory;
+                entry.Id = static_cast<u16>(workerListing.Count);
 
                 if (!entry.Name.IsCut()) workerListing.Count++;
             }
 
-            SortNewEntries(workerListing, first);
+            SortNewEntries(first);
             return workerListing.Count < MAX_ENTRIES;
         }
 
@@ -240,6 +324,7 @@ namespace Storage
         {
             workerListing.Folder = folder;
             workerListing.Count = 0;
+            StartSorting();
 
             DeviceId device = DeviceId::MEMORY_CARD_1;
             const bool isServed = FindDevice(folder.View(), device) && IsServedByMonitor(device);
@@ -258,6 +343,29 @@ namespace Storage
             serving = requestCount;
             servedCount = serving;
             return true;
+        }
+
+        // True if the frame thread wants another order, or the titles of the listing are older than the catalogue.
+        bool IsResortWanted()
+        {
+            if (workerSortedBy != WantedSort()) return true;
+
+            return workerSortedBy == SortMode::TITLE && titleVersion != PublishedAppsVersion();
+        }
+
+        // Sorts the entries again if `IsResortWanted`, and publishes the listing.
+        void ResortIfWanted()
+        {
+            if (!isListingFinal || !IsResortWanted()) return;
+
+            StartSorting();
+            if (workerSortedBy == SortMode::TITLE) ResolveTitles();
+            SortRange(workerSortedBy, 0);
+
+            if (!Publish(servedCount, ListingState::READY)) return;
+
+            Core::Log("Storage: Sorted %s, order %u, titles %u", workerListing.Folder.CStr(),
+                      static_cast<unsigned>(workerSortedBy), static_cast<unsigned>(titleVersion));
         }
 
         // A launch stopped the read of the newest request. Returns true if the worker must serve the request again.
@@ -302,6 +410,16 @@ namespace Storage
         currentState = publishedState;
     }
 
+    void SetListingSort(const SortMode mode)
+    {
+        wantedSort = static_cast<u8>(mode);
+    }
+
+    bool IsListingUpdateWaiting()
+    {
+        return !results.IsEmpty();
+    }
+
     ListingState StateOfListing()
     {
         return currentState;
@@ -324,6 +442,8 @@ namespace Storage
 
         while (TakeRequest(folder, serving))
         {
+            isListingFinal = false;
+
             const ReadOutcome outcome = ReadFolder(folder, serving);
             if (outcome == ReadOutcome::STOPPED)
             {
@@ -335,7 +455,11 @@ namespace Storage
             const bool isRead = outcome == ReadOutcome::DONE;
             if (!Publish(serving, isRead ? ListingState::READY : ListingState::FAILED)) continue;
 
+            isListingFinal = isRead;
+
             Core::Log("Storage: Read %s, %u entries", folder.CStr(), static_cast<unsigned>(workerListing.Count));
         }
+
+        ResortIfWanted();
     }
 }

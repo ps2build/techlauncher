@@ -29,6 +29,19 @@ namespace Storage
         publishedVersion = publishedVersion + 1;
     }
 
+    u32 TakePublishedApps(std::shared_ptr<const AppCatalogue>& apps)
+    {
+        const Platform::ScopedLock scope(lock);
+
+        apps = published;
+        return publishedVersion;
+    }
+
+    u32 PublishedAppsVersion()
+    {
+        return publishedVersion;
+    }
+
     bool UpdateAppCatalogue()
     {
         if (currentVersion == publishedVersion) return false;

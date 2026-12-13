@@ -11,6 +11,7 @@ namespace Storage
         if (before.Confirm != after.Confirm) fields |= FIELD_CONFIRM;
         if (before.Video != after.Video) fields |= FIELD_VIDEO;
         if (before.IconAnimation != after.IconAnimation) fields |= FIELD_ICON_ANIMATION;
+        if (before.FilesSort != after.FilesSort) fields |= FIELD_FILES_SORT;
 
         return fields;
     }
@@ -24,6 +25,7 @@ namespace Storage
         if ((changedFields & FIELD_CONFIRM) != 0) merged.Confirm = current.Confirm;
         if ((changedFields & FIELD_VIDEO) != 0) merged.Video = current.Video;
         if ((changedFields & FIELD_ICON_ANIMATION) != 0) merged.IconAnimation = current.IconAnimation;
+        if ((changedFields & FIELD_FILES_SORT) != 0) merged.FilesSort = current.FilesSort;
 
         return merged;
     }

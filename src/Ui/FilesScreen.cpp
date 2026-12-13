@@ -6,6 +6,7 @@
 #include "Storage/FileName.h"
 #include "Storage/Pins.h"
 #include "Storage/Monitor.h"
+#include "Storage/Settings.h"
 #include "Ui/DeviceRail.h"
 #include "Ui/Layout.h"
 #include "Ui/Palette.h"
@@ -83,6 +84,24 @@ namespace Ui
             return {entry.Name.View(), entry.IsDirectory, &entry};
         }
 
+        std::span<const Storage::Entry> ShownEntries()
+        {
+            const Storage::Listing& listing = Storage::CurrentListing();
+
+            return {listing.Entries, listing.Count};
+        }
+
+        // Keeps the focused entry and the marks if the worker sorts the listing that is ready again.
+        void CarryThroughUpdate(FilesState& state)
+        {
+            BeginCarry(state.Carry, ShownEntries(), state.Focus, state.Marks, IsListingReady(),
+                       Storage::IsListingUpdateWaiting());
+
+            Storage::UpdateListing();
+
+            FinishCarry(state.Carry, ShownEntries(), state.Focus, state.Marks, IsListingReady());
+        }
+
         void OpenFolder(FilesState& state, const std::string_view folder)
         {
             state.Folder.Assign(folder);
@@ -91,6 +110,7 @@ namespace Ui
             state.Glide.IsPlaced = false;
             Motion::Restart(state.Active);
             ClearMarks(state.Marks);
+            state.Carry.IsValid = false;
 
             if (!folder.empty()) Storage::RequestListing(folder);
         }
@@ -285,6 +305,24 @@ namespace Ui
         }
     }
 
+    Storage::SortMode FilesSortOf(const FilesState& state)
+    {
+        return state.IsSortStepped ? state.SteppedSort : Storage::CurrentSettings().FilesSort;
+    }
+
+    void CommitFilesSort(FilesState& state)
+    {
+        if (!state.IsSortStepped) return;
+
+        state.IsSortStepped = false;
+
+        Storage::Settings settings = Storage::CurrentSettings();
+        if (settings.FilesSort == state.SteppedSort) return;
+
+        settings.FilesSort = state.SteppedSort;
+        Storage::ChangeSettings(settings);
+    }
+
     void OpenRailRow(FilesState& state, const i32 railRow)
     {
         Storage::DeviceId device = {};
@@ -349,12 +387,14 @@ namespace Ui
         if (!Storage::TakeFinishedOperation()) return;
 
         ClearMarks(state.Marks);
+        state.Carry.IsValid = false;
         if (!state.Folder.IsEmpty()) Storage::RequestListing(state.Folder.View());
     }
 
     void SyncFiles(FilesState& state)
     {
-        Storage::UpdateListing();
+        Storage::SetListingSort(FilesSortOf(state));
+        CarryThroughUpdate(state);
 
         if (!IsListingReady()) ClearMarks(state.Marks);
         if (Storage::StateOfListing() == Storage::ListingState::LOADING) return;

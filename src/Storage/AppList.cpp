@@ -21,6 +21,12 @@ namespace Storage
         {
             return std::unique_ptr<T[]>(new (std::nothrow) T[count]);
         }
+
+        bool IsDirectlyIn(const std::string_view path, const std::string_view folder)
+        {
+            return path.size() > folder.size() + 1 && path.starts_with(folder) && path[folder.size()] == '/' &&
+                   path.find('/', folder.size() + 1) == std::string_view::npos;
+        }
     }
 
     AppList::AppList(const AppList& other)
@@ -162,6 +168,22 @@ namespace Storage
         }
 
         return _count;
+    }
+
+    usize AppList::FindInFolder(const std::string_view folder) const
+    {
+        usize found = _count;
+
+        for (usize i = 0; i < _count; i++)
+        {
+            if (!IsDirectlyIn(TextOf(_slots[i].PathOffset, _slots[i].PathLength), folder)) continue;
+
+            if (found != _count) return _count;
+
+            found = i;
+        }
+
+        return found;
     }
 
     usize AppList::CountOf(const DeviceId device) const

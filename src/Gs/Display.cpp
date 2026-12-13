@@ -57,9 +57,17 @@ namespace Gs
             SetGsCrt(mode.IsInterlaced ? 1 : 0, mode.CrtMode, field);
             if (mode.WritesFrameMode) *GS_REG_SMODE2 = GS_SET_SMODE2(1, 1, 0);
 
-            *GS_REG_DISPLAY2 = GS_SET_DISPLAY(mode.DisplayX + offset.X, mode.DisplayY + offset.Y, mode.MagH - 1,
-                                              mode.MagV - 1, mode.DisplayWidth - 1, mode.DisplayHeight - 1);
+            // An odd first line of an interlaced mode swaps the field order (gsKit clears the bit too).
+            const i32 displayY = mode.DisplayY + offset.Y;
+            const u64 display = GS_SET_DISPLAY(mode.DisplayX + offset.X, mode.IsInterlaced ? displayY & ~1 : displayY,
+                                               mode.MagH - 1, mode.MagV - 1, mode.DisplayWidth - 1,
+                                               mode.DisplayHeight - 1);
+
+            // Circuit 1 has the same rectangle as circuit 2, thus the background colour fills the whole picture.
+            *GS_REG_DISPLAY1 = display;
+            *GS_REG_DISPLAY2 = display;
             *GS_REG_BGCOLOR = GS_SET_BGCOLOR(0, 0, 0);
+            ShowBuffer(0);
         }
 
         void EnableOutput()

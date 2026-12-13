@@ -19,6 +19,8 @@ namespace Ui
             {"O", "Back"},
         };
 
+        constexpr Hint RAIL_HINTS[] = {{"X", "Open"}};
+
         constexpr std::string_view CHANGE_BUTTONS[] = {"Left / Right"};
 
         constexpr i32 RAIL_HEADER_HEIGHT = 22;
@@ -204,8 +206,8 @@ namespace Ui
 
     Strip SettingsStrip(const SettingsState& state)
     {
-        if (!state.IsInRows) return {{}, {}, false};
+        if (!state.IsInRows) return {RAIL_HINTS, {}, true};
 
-        return {HINTS, {CHANGE_BUTTONS, "Change"}, false};
+        return {HINTS, {CHANGE_BUTTONS, "Change"}, true};
     }
 }

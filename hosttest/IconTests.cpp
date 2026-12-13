@@ -136,6 +136,28 @@ namespace
         return Storage::ParseIconSys(std::span<const u8>(bytes), icon);
     }
 
+    std::string TitleWithBreak(const char* title, const u32 lineBreak)
+    {
+        Bytes bytes = MakeIconSys();
+        std::memset(bytes.data() + 192, 0, 68);
+        std::memcpy(bytes.data() + 192, title, std::strlen(title));
+        PutU16(bytes, 6, lineBreak);
+
+        Storage::IconSys icon;
+        if (ParseSys(bytes, icon) != Storage::IconSysResult::OK) return "";
+
+        return std::string(Storage::TitleAsAscii(icon).View());
+    }
+
+    void TestTitleBreak()
+    {
+        CHECK(TitleWithBreak("BOOT SettingsSystem Folder", 13) == "BOOT Settings System Folder");
+        CHECK(TitleWithBreak("Applications System Folder", 17) == "Applications System Folder");
+        CHECK(TitleWithBreak("Saved \x82\x60\x82\x81game", 10) == "Saved Aagame");
+        CHECK(TitleWithBreak("Part 1Part 2", 6) == "Part 1 Part 2");
+        CHECK(TitleWithBreak("Name Two", 5) == "Name Two");
+    }
+
     void TestIconSys()
     {
         Storage::IconSys icon;
@@ -559,6 +581,7 @@ int main()
 {
     TestShiftJis();
     TestIconSys();
+    TestTitleBreak();
     TestIconSysHostile();
     TestIcnValid();
     TestIcnLarge();

@@ -53,7 +53,8 @@ namespace
     {
         Gs::VideoModeId id = Gs::VideoModeId::HD_1080I;
 
-        if (argc > 1) Gs::ModeOfArgument(argv[1], id);
+        if (argc > 1 && !Gs::ModeOfArgument(argv[1], id)) id = Gs::VideoModeId::HD_1080I;
+
         return id;
     }
 

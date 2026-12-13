@@ -20,15 +20,15 @@ namespace Launch
             Gs::ShowBlack(list);
         }
 
-        void RestoreServices()
+        void RestoreServices(const Services& services)
         {
             Platform::StartVblankSignal();
-            Platform::StartPad();
-            Storage::StartWorker();
+            if (services.HasPad) Platform::StartPad();
+            if (services.IsWorkerUsed) Storage::StartWorker();
         }
     }
 
-    void StartProgram(const char* const path, Gs::DrawList& list)
+    void StartProgram(const char* const path, Gs::DrawList& list, const Services& services)
     {
         Core::Log("Launch: Starting %s", path);
 
@@ -42,6 +42,6 @@ namespace Launch
         const i32 code = Platform::StartElfProgram(path, static_cast<i32>(args.Count), args.Pointers);
         Core::Log("Launch: The loader failed to start %s (%d)", path, static_cast<int>(code));
 
-        RestoreServices();
+        RestoreServices(services);
     }
 }

@@ -19,6 +19,10 @@ namespace Storage
         constexpr i32 MEMORY_CARD_NO_ENTRY = 4;
         constexpr i32 HOST_OPEN_FAILED = 5;
 
+        // The device "host:" is not on the IOP, for example after the IOP reset has removed the modules of a network
+        // loader.
+        constexpr i32 NO_SUCH_DEVICE = ENODEV;
+
         // Returns false if the file API cannot give the size. The read position is the start of the file after it.
         bool MeasureFile(FILE* const file, usize& size)
         {
@@ -60,6 +64,11 @@ namespace Storage
         }
     }
 
+    bool IsNoDeviceError(const std::string_view path, const i32 error)
+    {
+        return error == NO_SUCH_DEVICE && IsHostProgram(path);
+    }
+
     bool IsMissingFileError(const std::string_view path, const i32 error)
     {
         if (error == ENOENT) return true;
@@ -67,7 +76,7 @@ namespace Storage
         DeviceId device = DeviceId::HOST;
         const bool isKnown = FindDevice(path, device);
 
-        if (isKnown && device == DeviceId::HOST) return error == HOST_OPEN_FAILED;
+        if (isKnown && device == DeviceId::HOST) return error == HOST_OPEN_FAILED || IsNoDeviceError(path, error);
         if (isKnown && Describe(device).CardPort >= 0) return error == MEMORY_CARD_NO_ENTRY;
 
         return error == FATFS_NO_FILE && path.substr(0, MASS_DEVICE.size()) == MASS_DEVICE;

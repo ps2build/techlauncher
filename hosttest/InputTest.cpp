@@ -107,6 +107,7 @@ namespace
 
         CHECK(Ui::ConfirmButtonOf(RomRegion::OTHER, ConfirmMode::REGION) == Button::CROSS);
         CHECK(Ui::ConfirmButtonOf(RomRegion::UNKNOWN, ConfirmMode::REGION) == Button::CROSS);
+        CHECK(Ui::ConfirmButtonOf(RomRegion::EUROPE, ConfirmMode::REGION) == Button::CROSS);
         CHECK(Ui::ConfirmButtonOf(RomRegion::JAPAN, ConfirmMode::REGION) == Button::CIRCLE);
         CHECK(Ui::ConfirmButtonOf(RomRegion::OTHER, ConfirmMode::SWAPPED) == Button::CIRCLE);
         CHECK(Ui::ConfirmButtonOf(RomRegion::JAPAN, ConfirmMode::SWAPPED) == Button::CROSS);
@@ -128,7 +129,7 @@ namespace
         using Storage::RomRegion;
 
         CHECK(ParseRomRegion("0250JC20010704") == RomRegion::JAPAN);
-        CHECK(ParseRomRegion("0250EC20010704") == RomRegion::OTHER);
+        CHECK(ParseRomRegion("0250EC20010704") == RomRegion::EUROPE);
         CHECK(ParseRomRegion("0100AC20000117\n") == RomRegion::OTHER);
         CHECK(ParseRomRegion("0220HC20030208") == RomRegion::OTHER);
         CHECK(ParseRomRegion("") == RomRegion::UNKNOWN);

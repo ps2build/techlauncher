@@ -6,40 +6,93 @@
 #include <gs_privileged.h>
 #include <gs_psm.h>
 #include <kernel.h>
+#include <syscallnr.h>
 
 namespace Gs
 {
     namespace
     {
-        constexpr u32 FRAME_BUFFER_WIDTH = FRAME_WIDTH / 64;
-
-        constexpr s16 MODE_1080I = 0x51;
-        constexpr s16 INTERLACED = 1;
-
-        // The GS reads each frame line for each field. A 540-line buffer fills the 1080i picture.
-        constexpr s16 READ_EVERY_LINE = 1;
-
-        // TODO: These values come from the SDK video mode table. Make sure that they are correct on a console.
-        constexpr u32 DISPLAY_X = 300;
-        constexpr u32 DISPLAY_Y = 120;
-        constexpr u32 DISPLAY_WIDTH = 1920;
-        constexpr u32 MAGNIFY_X = DISPLAY_WIDTH / FRAME_WIDTH;
+        const VideoMode* activeMode = &ModeOf(DEFAULT_VIDEO_MODE);
 
         constexpr u64 CSR_RESET = 1 << 9;
         constexpr u64 MASK_ALL_INTERRUPTS = 0xFF00;
+
+        // The GS reads each line of the buffer in each field, if the mode does not alternate the fields.
+        constexpr s16 READ_EVERY_LINE = 1;
+        constexpr s16 READ_FIELD_LINES = 0;
+
+        struct BoardOffset
+        {
+            i32 X = 0;
+            i32 Y = 0;
+        };
+
+        // The console board gives an offset for the digital TV modes, if the kernel has the call (gsKit does the same).
+        BoardOffset BoardOffsetOf(const VideoMode& mode)
+        {
+            BoardOffset offset;
+
+            if (!mode.IsDigitalTv() || GetSyscallHandler(__NR__GetGsDxDyOffset) == nullptr) return offset;
+
+            i32 width = 0;
+            i32 height = 0;
+            _GetGsDxDyOffset(mode.CrtMode, &offset.X, &offset.Y, &width, &height);
+            return offset;
+        }
+
+        void ResetGs()
+        {
+            *GS_REG_CSR = CSR_RESET;
+            __asm__ volatile("sync.p; nop");
+            *GS_REG_CSR = 0;
+            GsPutIMR(MASK_ALL_INTERRUPTS);
+        }
+
+        void ApplyMode(const VideoMode& mode)
+        {
+            const s16 field = mode.AlternatesFields ? READ_FIELD_LINES : READ_EVERY_LINE;
+            const BoardOffset offset = BoardOffsetOf(mode);
+
+            activeMode = &mode;
+            SetGsCrt(mode.IsInterlaced ? 1 : 0, mode.CrtMode, field);
+            if (mode.WritesFrameMode) *GS_REG_SMODE2 = GS_SET_SMODE2(1, 1, 0);
+
+            // An odd first line of an interlaced mode swaps the field order (gsKit clears the bit too).
+            const i32 displayY = mode.DisplayY + offset.Y;
+            const u64 display = GS_SET_DISPLAY(mode.DisplayX + offset.X, mode.IsInterlaced ? displayY & ~1 : displayY,
+                                               mode.MagH - 1, mode.MagV - 1, mode.DisplayWidth - 1,
+                                               mode.DisplayHeight - 1);
+
+            // Circuit 1 has the same rectangle as circuit 2, thus the background colour fills the whole picture.
+            *GS_REG_DISPLAY1 = display;
+            *GS_REG_DISPLAY2 = display;
+            *GS_REG_BGCOLOR = GS_SET_BGCOLOR(0, 0, 0);
+            ShowBuffer(0);
+        }
+
+        void EnableOutput()
+        {
+            *GS_REG_PMODE = GS_SET_PMODE(0, 1, 0, 1, 0, 0x80);
+        }
     }
 
-    void StartDisplay(DrawList& list)
+    const VideoMode& ActiveMode()
     {
-        *GS_REG_CSR = CSR_RESET;
-        GsPutIMR(MASK_ALL_INTERRUPTS);
-        SetGsCrt(INTERLACED, MODE_1080I, READ_EVERY_LINE);
+        return *activeMode;
+    }
 
-        *GS_REG_DISPLAY2 = GS_SET_DISPLAY(DISPLAY_X, DISPLAY_Y, MAGNIFY_X - 1, 0, DISPLAY_WIDTH - 1, FRAME_HEIGHT - 1);
-        *GS_REG_BGCOLOR = GS_SET_BGCOLOR(0, 0, 0);
+    void StartDisplay(DrawList& list, const VideoModeId id)
+    {
+        ResetGs();
+        ApplyMode(ModeOf(id));
+        EnableOutput();
         ShowBlack(list);
+    }
 
-        *GS_REG_PMODE = GS_SET_PMODE(0, 1, 0, 1, 0, 0x80);
+    void SwitchDisplay(DrawList& list, const VideoModeId id)
+    {
+        WaitFrameIdle();
+        StartDisplay(list, id);
     }
 
     void ShowBlack(DrawList& list)
@@ -55,8 +108,13 @@ namespace Gs
         ShowBuffer(0);
     }
 
+    u32 BufferPage(const u32 index)
+    {
+        return index * activeMode->PagesPerBuffer();
+    }
+
     void ShowBuffer(const u32 index)
     {
-        *GS_REG_DISPFB2 = GS_SET_DISPFB(BufferPage(index), FRAME_BUFFER_WIDTH, GS_PSM_16S, 0, 0);
+        *GS_REG_DISPFB2 = GS_SET_DISPFB(BufferPage(index), activeMode->BufferPagesAcross(), GS_PSM_16S, 0, 0);
     }
 }

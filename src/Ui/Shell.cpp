@@ -43,11 +43,12 @@ namespace Ui
         // not accept input before the worker has read it.
         bool IsWaitingForWorker(ShellState& state)
         {
-            if (IsWorkerReady()) return false;
+            if (IsWorkerReady() || state.IsWorkerWaitOver) return false;
 
             if (!state.BootWait.IsBegun) Motion::Restart(state.BootWait);
             if (Motion::SecondsOf(state.BootWait) < Motion::Token::WORKER_WAIT) return true;
 
+            state.IsWorkerWaitOver = true;
             Core::Log("Shell: The worker did not start in time");
             return false;
         }
@@ -404,9 +405,10 @@ namespace Ui
         }
     }
 
-    void StartShell(ShellState& state)
+    void StartShell(ShellState& state, const bool isWorkerUsed)
     {
         state.Fade = StartVeil();
+        state.IsWorkerWaitOver = !isWorkerUsed;
     }
 
     void ResumeShell(ShellState& state)

@@ -27,6 +27,10 @@ namespace Storage
     // without end if no host answers.
     void NoteBootProgram(const char* program);
 
+    // The worker thread calls this function when a read of a file on "host:" shows that the device is not on the IOP.
+    // The device is absent after that.
+    void NoteHostUnavailable();
+
     // Reads the status table without a call to the IOP. Any thread can call this function.
     [[nodiscard]] DeviceState StateOf(DeviceId id);
 

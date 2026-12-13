@@ -14,6 +14,7 @@ namespace Ui
         MOTION,
         COLOUR_SET,
         CONFIRM_BUTTON,
+        VIDEO_MODE,
         ROM_VERSION,
         REGION,
         CONSOLE_TYPE,

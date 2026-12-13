@@ -18,6 +18,7 @@ namespace Storage
 
         const char letter = romVersion[REGION_INDEX];
         if (letter == 'J') return RomRegion::JAPAN;
+        if (letter == 'E') return RomRegion::EUROPE;
 
         const bool isLetter = letter >= 'A' && letter <= 'Z';
         return isLetter ? RomRegion::OTHER : RomRegion::UNKNOWN;

@@ -32,6 +32,9 @@ namespace Platform
         // Pressed, and then again at intervals while the button stays held. Use this to move the focus.
         u16 Repeated = 0;
 
+        // True if the controller answered in this frame. The buttons of a controller that is not ready are not held.
+        bool IsReady = false;
+
         [[nodiscard]] bool IsHeld(const Button button) const { return (Held & static_cast<u16>(button)) != 0; }
         [[nodiscard]] bool WasPressed(const Button button) const { return (Pressed & static_cast<u16>(button)) != 0; }
         [[nodiscard]] bool DidRepeat(const Button button) const { return (Repeated & static_cast<u16>(button)) != 0; }
@@ -43,9 +46,10 @@ namespace Platform
     // right stick adds fast repeats of the directions to `Repeated`.
     void SetConfirmButton(Button button);
 
-    // True when the controller in port 1 answers. Does not block.
+    // True when the controller in port 1 answers. Does not block. False if `StartPad` did not run.
     [[nodiscard]] bool IsPadReady();
 
+    // Call `StartPad` only after the controller modules are on the IOP. `StopPad` does nothing if the pad did not start.
     void StartPad();
     void StopPad();
 

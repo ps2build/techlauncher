@@ -76,6 +76,9 @@ namespace Ui
         // The time since the program started, while `IsStarting` is true.
         Motion::Timeline BootWait;
 
+        // True after the wait for the worker ended, or if no worker runs.
+        bool IsWorkerWaitOver = false;
+
         // The menu of the focused item. While it is open, the screens take no input.
         OptionsMenu Menu;
 
@@ -113,8 +116,8 @@ namespace Ui
     };
 
     // Sets the veil. The first screen is chosen when the config file has been read, or after a short wait: Home if a
-    // program is pinned, if not Apps.
-    void StartShell(ShellState& state);
+    // program is pinned, if not Apps. If `isWorkerUsed` is false, no worker runs, and the shell does not wait for it.
+    void StartShell(ShellState& state, bool isWorkerUsed = true);
 
     // Call this if the program in `Launch` did not start. The veil fades out and the screens work again.
     void ResumeShell(ShellState& state);

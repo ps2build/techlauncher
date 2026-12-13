@@ -884,6 +884,12 @@ namespace
         CHECK(Storage::IsMissingFileError("mc1:/a", 2));
         CHECK(!Storage::IsMissingFileError("mc0:/a", 5));
         CHECK(Storage::IsMissingFileError("host:/input.script", 5));
+        CHECK(Storage::IsMissingFileError("host:/launcher.cfg", 19));
+        CHECK(!Storage::IsMissingFileError("mc0:/a", 19));
+        CHECK(!Storage::IsMissingFileError("mass:/a", 19));
+        CHECK(Storage::IsNoDeviceError("host:/launcher.cfg", 19));
+        CHECK(!Storage::IsNoDeviceError("host:/launcher.cfg", 5));
+        CHECK(!Storage::IsNoDeviceError("mc0:/launcher.cfg", 19));
         CHECK(!Storage::IsMissingFileError("host:/input.script", 4));
         CHECK(Storage::IsMissingFileError("mass:/a", 4));
         CHECK(!Storage::IsMissingFileError("mass:/a", 5));

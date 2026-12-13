@@ -19,6 +19,7 @@ namespace Platform
         struct RawPad
         {
             u16 Buttons = 0;
+            bool IsReady = false;
             bool HasSticks = false;
             StickAxes Left;
             StickAxes Right;
@@ -30,6 +31,7 @@ namespace Platform
         RepeatTimer scrollTimer;
         Button confirmButton = Button::CROSS;
         bool isAnalogRequested = false;
+        bool isStarted = false;
 
         // The stick values are valid only in the DualShock mode.
         bool IsAnalog(const padButtonStatus& status)
@@ -47,6 +49,8 @@ namespace Platform
 
         bool IsStateReady()
         {
+            if (!isStarted) return false;
+
             const int state = padGetState(PORT, SLOT);
 
             return state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1;
@@ -61,6 +65,8 @@ namespace Platform
                 isAnalogRequested = false;
                 return raw;
             }
+
+            raw.IsReady = true;
 
             padButtonStatus status = {};
             if (padRead(PORT, SLOT, &status) == 0) return raw;
@@ -90,6 +96,7 @@ namespace Platform
         RawPad ScriptedRawPad(const ScriptedPad& script)
         {
             RawPad raw;
+            raw.IsReady = true;
             raw.Buttons = script.Buttons;
             raw.HasSticks = true;
             raw.Left = script.Left;
@@ -122,11 +129,20 @@ namespace Platform
         padInit(0);
 
         isAnalogRequested = false;
-        if (padPortOpen(PORT, SLOT, padArea) == 0) Core::Log("Pad: Failed to open controller port 1");
+        if (padPortOpen(PORT, SLOT, padArea) == 0)
+        {
+            Core::Log("Pad: Failed to open controller port 1");
+            return;
+        }
+
+        isStarted = true;
     }
 
     void StopPad()
     {
+        if (!isStarted) return;
+
+        isStarted = false;
         padPortClose(PORT, SLOT);
         padEnd();
     }
@@ -138,6 +154,7 @@ namespace Platform
         const u16 buttons = static_cast<u16>(raw.Buttons | LeftDirections(raw));
 
         PadState state;
+        state.IsReady = raw.IsReady;
         state.Held = confirmButton == Button::CIRCLE ? SwapConfirmButtons(buttons) : buttons;
         state.Pressed = static_cast<u16>(state.Held & ~previousHeld);
 

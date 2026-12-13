@@ -21,8 +21,11 @@ namespace Storage
         FAILED,
     };
 
+    // True if the `errno` value `error` of a failed open means that the device "host:" of `path` is not on the IOP.
+    [[nodiscard]] bool IsNoDeviceError(std::string_view path, i32 error);
+
     // True if the `errno` value `error` of a failed open means that the file does not exist. The mass driver returns
-    // FatFs result codes as `errno` values, thus its "no file" is 4. The memory card driver returns its code 4, and the host driver returns 5, for a file that is not there.
+    // FatFs result codes as `errno` values, thus its "no file" is 4. The memory card driver returns its code 4, and the host driver returns 5, for a file that is not there. A path on "host:" also gives the value of `ENODEV`, if the device is not on the IOP.
     [[nodiscard]] bool IsMissingFileError(std::string_view path, i32 error);
 
     // The worker thread calls these functions. They read or write the whole file in one go. `buffer` holds

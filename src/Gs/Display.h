@@ -1,33 +1,32 @@
 #pragma once
 
 #include "Core/Types.h"
+#include "Gs/VideoMode.h"
 
 namespace Gs
 {
     class DrawList;
 
-    // The frame is 960x540. The 1080i output shows each frame line in both fields at twice the width.
-    inline constexpr i32 FRAME_WIDTH = 960;
-    inline constexpr i32 FRAME_HEIGHT = 540;
-    inline constexpr u32 BUFFER_COUNT = 2;
+    // The size of the UI space. Each mode scales this space to its frame buffer.
+    inline constexpr i32 FRAME_WIDTH = UI_WIDTH;
+    inline constexpr i32 FRAME_HEIGHT = UI_HEIGHT;
 
-    // The 1080i mode shows 59.94 fields in one second.
-    inline constexpr float FIELDS_PER_SECOND = 59.94f;
+    // The mode that the output uses now.
+    [[nodiscard]] const VideoMode& ActiveMode();
 
-    // A 16-bit page is 64x64 pixels: 15 pages across, 9 pages down.
-    inline constexpr u32 PAGES_PER_BUFFER = 15 * 9;
+    // Starts the video output in `id`: resets the GS, sets the mode, enables the output and fills both frame buffers with
+    // black. The output is on before the first chain, thus a stall of the chain shows the colour of `ReportStall`.
+    void StartDisplay(DrawList& list, VideoModeId id);
 
-    // Starts the video output. Both frame buffers are black before the output starts, thus the first picture is black.
-    void StartDisplay(DrawList& list);
+    // Changes the video output to `id` with the same steps as `StartDisplay`. No texture moves. Both frame buffers are
+    // black after the call.
+    void SwitchDisplay(DrawList& list, VideoModeId id);
 
     // Fills both frame buffers with black and shows the first one.
     void ShowBlack(DrawList& list);
 
-    // Returns the VRAM address of a frame buffer, in pages of 8192 bytes.
-    [[nodiscard]] constexpr u32 BufferPage(const u32 index)
-    {
-        return index * PAGES_PER_BUFFER;
-    }
+    // Returns the VRAM address of a frame buffer in the active mode, in pages of 8192 bytes.
+    [[nodiscard]] u32 BufferPage(u32 index);
 
     void ShowBuffer(u32 index);
 }

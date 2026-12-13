@@ -45,6 +45,10 @@ namespace Gs
         // A sprite that reads the texture with integer texel coordinates, and replaces the pixels.
         constexpr u64 IMAGE_PRIMITIVE = GS_SET_PRIM(GS_PRIM_SPRITE, 0, 1, 0, 0, 0, 1, 0, 0);
 
+        // The GS reads the texels of a scaled picture with a bilinear filter.
+        constexpr u64 TEXTURE_FILTER_NEAREST = 0;
+        constexpr u64 TEXTURE_FILTER_LINEAR = 1;
+
         constexpr float ALPHA_MAXIMUM = 128.0f;
 
         constexpr u64 REGISTERS_PER_TRIANGLE = 9;
@@ -58,6 +62,14 @@ namespace Gs
         u8 ToAlpha(const float alpha)
         {
             return static_cast<u8>(std::lround(std::clamp(alpha, 0.0f, ALPHA_MAXIMUM)));
+        }
+
+        // The filter reads one texel beyond the edge of a sprite, and a repeated image would wrap that read to the other
+        // side. A sprite that stays inside the image clamps instead. A wider sprite repeats the image.
+        bool IsImageInside(const Image& image, const Point source, const Rect target)
+        {
+            return source.X >= 0 && source.Y >= 0 && source.X + target.Width <= (1 << image.WidthLog2) &&
+                   source.Y + target.Height <= (1 << image.HeightLog2);
         }
 
         ClipBox InsideFrame(const ClipBox& area)
@@ -81,7 +93,10 @@ namespace Gs
         _hasColor = false;
         _isDithering = true;
 
-        Write(GS_REG_FRAME_1, GS_SET_FRAME(BufferPage(bufferIndex), FRAME_WIDTH / 64, GS_PSM_16S, 0));
+        _mode = &ActiveMode();
+        _isScaled = IsScaled(*_mode);
+
+        Write(GS_REG_FRAME_1, GS_SET_FRAME(BufferPage(bufferIndex), _mode->BufferPagesAcross(), GS_PSM_16S, 0));
         Write(GS_REG_ZBUF_1, GS_SET_ZBUF(0, 0, 1));
         Write(GS_REG_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
         ClearClip();
@@ -101,8 +116,10 @@ namespace Gs
 
     void DrawList::SetClip(const Rect rect)
     {
+        const Scissor scissor = ScaleScissor(*_mode, rect.X, rect.Y, rect.Width, rect.Height);
+
         _clip = rect;
-        Write(GS_REG_SCISSOR_1, GS_SET_SCISSOR(rect.X, rect.X + rect.Width - 1, rect.Y, rect.Y + rect.Height - 1));
+        Write(GS_REG_SCISSOR_1, GS_SET_SCISSOR(scissor.Left, scissor.Right, scissor.Top, scissor.Bottom));
     }
 
     void DrawList::ClearClip()
@@ -113,8 +130,8 @@ namespace Gs
     void DrawList::FillRect(const Rect rect, const Color color)
     {
         WritePrimitive(Primitive(GS_PRIM_SPRITE, false, color.A != ALPHA_OPAQUE));
-        WriteVertex(rect.X, rect.Y, color);
-        WriteVertex(rect.X + rect.Width, rect.Y + rect.Height, color);
+        WriteColor(color);
+        WriteSprite(rect);
     }
 
     void DrawList::FillQuad(const Rect rect, const Color topLeft, const Color topRight, const Color bottomLeft,
@@ -241,14 +258,14 @@ namespace Gs
     {
         Write(GS_REG_TEX0_1, GS_SET_TEX0(image.Address, image.BufferWidth, GS_PSM_16, image.WidthLog2, image.HeightLog2,
                                          0, TEXTURE_FUNCTION_DECAL, 0, 0, 0, 0, 0));
-        Write(GS_REG_TEX1_1, GS_SET_TEX1(1, 0, 0, 0, 0, 0, 0));
-        Write(GS_REG_CLAMP_1, GS_SET_CLAMP(REPEAT, REPEAT, 0, 0, 0, 0));
+        Write(GS_REG_TEX1_1, GS_SET_TEX1(1, 0, Filter(), Filter(), 0, 0, 0));
+
+        const u64 wrap = IsImageInside(image, source, target) && _isScaled ? CLAMP_TO_EDGE : REPEAT;
+
+        Write(GS_REG_CLAMP_1, GS_SET_CLAMP(wrap, wrap, 0, 0, 0, 0));
         WritePrimitive(IMAGE_PRIMITIVE);
 
-        WriteTexel(source.X, source.Y);
-        WritePosition(target.X, target.Y);
-        WriteTexel(source.X + target.Width, source.Y + target.Height);
-        WritePosition(target.X + target.Width, target.Y + target.Height);
+        WriteTexturedSprite(source, target);
     }
 
     void DrawList::SetDither(const bool isEnabled)
@@ -264,7 +281,7 @@ namespace Gs
 
         Write(GS_REG_TEX0_1, GS_SET_TEX0(atlas.Address, atlas.BufferWidth, GS_PSM_4, atlas.WidthLog2, atlas.HeightLog2,
                                          1, TEXTURE_FUNCTION_MODULATE, atlas.ClutAddress, GS_PSM_32, 0, 0, 1));
-        Write(GS_REG_TEX1_1, GS_SET_TEX1(1, 0, 0, 0, 0, 0, 0));
+        Write(GS_REG_TEX1_1, GS_SET_TEX1(1, 0, Filter(), Filter(), 0, 0, 0));
         Write(GS_REG_CLAMP_1, GS_SET_CLAMP(CLAMP_TO_EDGE, CLAMP_TO_EDGE, 0, 0, 0, 0));
         WritePrimitive(TEXT_PRIMITIVE);
         WriteColor(color);
@@ -282,10 +299,7 @@ namespace Gs
             // The GS cannot take a negative position with XYOFFSET 0. Cut the part of the glyph left of the frame.
             const i32 cut = left < 0 ? -left : 0;
 
-            WriteTexel(glyph.X + cut, glyph.Y);
-            WritePosition(left + cut, top);
-            WriteTexel(glyph.X + glyph.Width, glyph.Y + glyph.Height);
-            WritePosition(left + glyph.Width, top + glyph.Height);
+            WriteTexturedSprite({glyph.X + cut, glyph.Y}, {left + cut, top, glyph.Width - cut, glyph.Height});
         }
     }
 
@@ -381,12 +395,42 @@ namespace Gs
 
     void DrawList::WritePosition(const i32 x, const i32 y)
     {
-        Write(GS_REG_XYZ2, GS_SET_XYZ(x * SUBPIXELS, y * SUBPIXELS, 0));
+        WriteFinePosition({x * SUBPIXELS, y * SUBPIXELS});
+    }
+
+    void DrawList::WriteSnappedCorner(const i32 x, const i32 y)
+    {
+        Write(GS_REG_XYZ2, GS_SET_XYZ(x, y, 0));
+    }
+
+    void DrawList::WriteSprite(const Rect rect)
+    {
+        const SpriteSpan across = SnapSpan(rect.X, rect.X + rect.Width, ScaleXOf(*_mode));
+        const SpriteSpan down = SnapSpan(rect.Y, rect.Y + rect.Height, ScaleYOf(*_mode));
+
+        WriteSnappedCorner(across.Start, down.Start);
+        WriteSnappedCorner(across.End, down.End);
+    }
+
+    void DrawList::WriteTexturedSprite(const Point source, const Rect target)
+    {
+        const SpriteSpan across = SnapSpan(target.X, target.X + target.Width, ScaleXOf(*_mode));
+        const SpriteSpan down = SnapSpan(target.Y, target.Y + target.Height, ScaleYOf(*_mode));
+
+        WriteTexel(source.X, source.Y);
+        WriteSnappedCorner(across.Start, down.Start);
+        WriteTexel(source.X + target.Width, source.Y + target.Height);
+        WriteSnappedCorner(across.End, down.End);
     }
 
     void DrawList::WriteFinePosition(const FinePoint point)
     {
-        Write(GS_REG_XYZ2, GS_SET_XYZ(point.X, point.Y, 0));
+        Write(GS_REG_XYZ2, GS_SET_XYZ(ScaleFine(point.X, ScaleXOf(*_mode)), ScaleFine(point.Y, ScaleYOf(*_mode)), 0));
+    }
+
+    u64 DrawList::Filter() const
+    {
+        return _isScaled ? TEXTURE_FILTER_LINEAR : TEXTURE_FILTER_NEAREST;
     }
 
     void DrawList::WriteFineTexel(const u32 u, const u32 v)

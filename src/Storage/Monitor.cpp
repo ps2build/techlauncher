@@ -75,6 +75,7 @@ namespace Storage
         volatile bool isRunning = false;
 
         volatile bool isHostRegistered = false;
+        volatile bool isHostUnavailable = false;
 
 
 
@@ -132,7 +133,7 @@ namespace Storage
 
         {
 
-            if (!IsMonitored(id)) return isHostRegistered ? DeviceState::READY : DeviceState::ABSENT;
+            if (!IsMonitored(id)) return isHostRegistered && !isHostUnavailable ? DeviceState::READY : DeviceState::ABSENT;
 
 
 
@@ -375,6 +376,14 @@ namespace Storage
     }
 
 
+
+    void NoteHostUnavailable()
+    {
+        if (!isHostRegistered || isHostUnavailable) return;
+
+        isHostUnavailable = true;
+        Core::Log("Storage: The device host: is not on the IOP");
+    }
 
     bool IsListed(const DeviceId id)
 

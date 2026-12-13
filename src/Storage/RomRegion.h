@@ -10,11 +10,12 @@ namespace Storage
     {
         UNKNOWN,
         JAPAN,
+        EUROPE,
         OTHER,
     };
 
     // The region letter of the text in "rom0:ROMVER": the version digits come first, and the letter is the character
-    // after them. Returns `UNKNOWN` if the text is too short or has no letter there.
+    // after them. `EUROPE` is the letter E. `OTHER` is any other letter. Returns `UNKNOWN` if the text is too short or has no letter there.
     [[nodiscard]] RomRegion ParseRomRegion(std::string_view romVersion);
 
     // The worker thread calls this function.

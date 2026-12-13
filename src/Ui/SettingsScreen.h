@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Gs/DrawList.h"
+#include "Gs/VideoMode.h"
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/ConfirmDialog.h"
@@ -23,6 +24,12 @@ namespace Ui
         // True while the power off question is open. `AnswerSettingsConfirm` clears it.
         bool IsAskingPowerOff = false;
 
+        // True while the video mode question is open. `PreviousVideo` is the mode that was on screen before, and a decline
+        // restores it. `TrialVideo` is the mode on screen, and keeping it stores it.
+        bool IsAskingVideo = false;
+        Gs::VideoModeId PreviousVideo = Gs::DEFAULT_VIDEO_MODE;
+        Gs::VideoModeId TrialVideo = Gs::DEFAULT_VIDEO_MODE;
+
         // The panes of the current group and of the current row.
         FocusGlide RailPane;
         FocusGlide RowPane;
@@ -39,10 +46,13 @@ namespace Ui
 
     // Right and Cross move the focus from the rail to the rows. Circle moves it back. In the rows, Up and Down move,
     // Left and Right change the value and Triangle sets the default value, in the rows that have a value to change. Cross
-    // on the power off row opens the power off question in `confirm`.
+    // on the power off row opens the power off question in `confirm`. A new video mode goes on screen at once and
+    // opens a question that declines by itself after 15 seconds. The config file gets the mode only if the user keeps
+    // it. The video row steps from the mode on screen.
     void UpdateSettingsScreen(SettingsState& state, Platform::PadState pad, ConfirmDialog& confirm);
 
-    // Does the power off if the question was the question of Settings and the user accepted. Call it with the choice that
+    // Does the power off if the question was the question of Settings and the user accepted. A decline of the video mode
+    // question puts the mode that was on screen before back, and keeps the stored mode. Keeping stores the mode. Call it with the choice that
     // `UpdateConfirm` returned. Returns true if the question was the question of Settings.
     bool AnswerSettingsConfirm(SettingsState& state, ConfirmChoice choice);
 

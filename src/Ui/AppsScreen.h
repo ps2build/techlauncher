@@ -60,6 +60,9 @@ namespace Ui
     // the user asks for its options. Sets `IsMenuRequested` if the user asks for the options.
     void UpdateApps(AppsState& state, Platform::PadState pad, Storage::Path& launch, Storage::Pin& options);
 
+    // The focused app as a pin. Returns an empty pin if the grid shows no app.
+    [[nodiscard]] Storage::Pin FocusedAppPin(const AppsState& state);
+
     // Returns true one time after the user asked for the options.
     [[nodiscard]] bool TakeAppsMenuRequest(AppsState& state);
 

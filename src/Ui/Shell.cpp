@@ -294,7 +294,7 @@ namespace Ui
 
             RunPinAction(action, state.MenuPin);
             RunFilesAction(action, state.Files, state.Confirm, state.Entry);
-            RunAppsAction(action, state.Apps, state.Menu);
+            RunAppsAction(action, state.Apps, state.Menu, state.MenuPin);
             return Platform::PadState{};
         }
 

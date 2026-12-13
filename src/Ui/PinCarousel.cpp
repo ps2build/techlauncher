@@ -69,6 +69,11 @@ namespace Ui
             return {{offset, SCALES[step]}, {FADES[step]}, {step == 0 ? 1.0f : 0.0f}};
         }
 
+        u32 IdentityOf(const usize pinIndex)
+        {
+            return Core::HashFnv1aLowerCase(Storage::PinAt(pinIndex).File.View());
+        }
+
         Gs::FinePoint FineOf(const float x, const float y)
         {
             const float fine = static_cast<float>(Gs::SUBPIXELS);
@@ -144,7 +149,7 @@ namespace Ui
             Motion::Settle(carousel.Pins[i].Place, targets.Place);
             Motion::Settle(carousel.Pins[i].Opacity, targets.Opacity);
             Motion::Settle(carousel.Pins[i].Shown, targets.Shown);
-            carousel.Pins[i].Identity = Core::HashFnv1aLowerCase(Storage::PinAt(i).File.View());
+            carousel.Pins[i].Identity = IdentityOf(i);
         }
 
         carousel.Count = std::min(pinCount, Storage::MAX_PINS);
@@ -167,7 +172,7 @@ namespace Ui
 
         for (usize i = 0; i < count; i++)
         {
-            identities[i] = Core::HashFnv1aLowerCase(Storage::PinAt(i).File.View());
+            identities[i] = IdentityOf(i);
         }
 
         StampIdentities(std::span<PinMotion>(carousel.Pins, count), std::span<const u32>(identities, count));

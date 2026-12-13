@@ -17,8 +17,8 @@
 #include "Ui/LaunchNotice.h"
 #include "Ui/OperationReadout.h"
 #include "Ui/OptionsMenu.h"
-#include "Ui/TextEntry.h"
 #include "Ui/SettingsScreen.h"
+#include "Ui/TextEntry.h"
 #include "Ui/Veil.h"
 
 namespace Ui

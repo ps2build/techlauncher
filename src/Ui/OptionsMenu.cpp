@@ -1,11 +1,11 @@
 #include "Ui/OptionsMenu.h"
 
+#include "Gs/Display.h"
 #include "Motion/Timeline.h"
 #include "Storage/Device.h"
-#include "Gs/Display.h"
 #include "Ui/Layout.h"
-#include "Ui/PanelRise.h"
 #include "Ui/Palette.h"
+#include "Ui/PanelRise.h"
 #include "Ui/StepperArrow.h"
 #include "Ui/Widgets.h"
 

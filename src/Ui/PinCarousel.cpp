@@ -2,12 +2,12 @@
 
 #include "Core/Hash.h"
 #include "Gs/Display.h"
+#include "Motion/Loop.h"
+#include "Motion/Tween.h"
 #include "Ui/AppColour.h"
 #include "Ui/AppIcon.h"
 #include "Ui/CubeDraw.h"
 #include "Ui/Layout.h"
-#include "Motion/Loop.h"
-#include "Motion/Tween.h"
 
 #include <algorithm>
 #include <cmath>

@@ -1,14 +1,14 @@
 #pragma once
 
 #include "Gs/DrawList.h"
+#include "Motion/Loop.h"
+#include "Motion/Timeline.h"
 #include "Platform/Pad.h"
 #include "Storage/AppCatalogue.h"
 #include "Storage/Path.h"
 #include "Storage/Pins.h"
 #include "Ui/AppsFilter.h"
 #include "Ui/ButtonStrip.h"
-#include "Motion/Loop.h"
-#include "Motion/Timeline.h"
 #include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
 

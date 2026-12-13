@@ -1,18 +1,18 @@
 #include "Ui/FrameDirty.h"
 
 #include "Core/Hash.h"
+#include "Motion/Activity.h"
 #include "Platform/Clock.h"
 #include "Storage/AppCatalogue.h"
 #include "Storage/AppDiscovery.h"
 #include "Storage/Config.h"
-#include "Storage/Directory.h"
 #include "Storage/ConsoleInfo.h"
+#include "Storage/Directory.h"
 #include "Storage/FileOps.h"
 #include "Storage/HexRead.h"
 #include "Storage/Monitor.h"
 #include "Storage/Pins.h"
 #include "Storage/RomRegion.h"
-#include "Motion/Activity.h"
 
 namespace Ui
 {

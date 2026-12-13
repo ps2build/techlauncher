@@ -2,10 +2,10 @@
 
 #include "Core/ByteSize.h"
 #include "Gs/Display.h"
-#include "Storage/Pins.h"
-#include "Ui/Layout.h"
 #include "Motion/Loop.h"
 #include "Motion/Tween.h"
+#include "Storage/Pins.h"
+#include "Ui/Layout.h"
 #include "Ui/Palette.h"
 #include "Ui/Widgets.h"
 

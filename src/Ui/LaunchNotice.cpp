@@ -1,8 +1,8 @@
 #include "Ui/LaunchNotice.h"
 
 #include "Motion/Tokens.h"
-#include "Ui/Layout.h"
 #include "Ui/LaunchText.h"
+#include "Ui/Layout.h"
 #include "Ui/Palette.h"
 #include "Ui/Widgets.h"
 

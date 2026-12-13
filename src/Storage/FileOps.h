@@ -30,7 +30,7 @@ namespace Storage
         bool IsActive = false;
         OperationKind Kind = OperationKind::COPY;
 
-        // The file that the worker works on. It is empty before the first file.
+        // The file that the worker works on. Before the first file, it is the name of the first item.
         Core::FixedString<128> Name;
 
         // The device of the destination folder. For `REMOVE`, the device of the items. Do not use it if `HasDevice` is

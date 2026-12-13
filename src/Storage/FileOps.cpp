@@ -167,6 +167,7 @@ namespace Storage
             progress = OperationProgress();
             progress.IsActive = true;
             progress.Kind = job.Kind;
+            if (job.Items.Count != 0) progress.Name.Assign(TargetNameOf(0));
             result = OperationResult::NONE;
             reason.Clear();
 

@@ -19,6 +19,7 @@ targets:
 
   - name: launcher
     type: ee
+    pack: true
     include_dirs:
       - src
       - iop/monitor

@@ -71,6 +71,7 @@ namespace Ui
             Add(signature, static_cast<u64>(Storage::StateOfListing()));
             Add(signature, Storage::ListingHasEntries() ? listing.Count : 0);
             Add(signature, Storage::ListingHasEntries() ? static_cast<u64>(listing.SortedBy) : 0);
+            Add(signature, Storage::ListingUpdateCount());
             Add(signature, static_cast<u64>(Storage::CurrentConsoleInfo().State));
             Add(signature, static_cast<u64>(Storage::StateOfHexRead()));
             Add(signature, Storage::CurrentHexData().IsRead ? 1ull + Storage::CurrentHexData().Offset : 0ull);

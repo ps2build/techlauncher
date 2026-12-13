@@ -100,6 +100,7 @@ namespace Platform
         SifInitRpc(0);
         SifLoadFileInit();
         BindFileIo();
+        PatchIop();
     }
 
     bool LoadControllerModules()

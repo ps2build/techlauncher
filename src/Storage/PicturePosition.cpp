@@ -9,7 +9,7 @@ namespace Storage
     {
         i32 Moved(const i32 value, const i32 direction, const i32 lowest, const i32 highest)
         {
-            return std::clamp(value + direction, lowest, highest);
+            return std::clamp(std::clamp(value, lowest, highest) + direction, lowest, highest);
         }
     }
 

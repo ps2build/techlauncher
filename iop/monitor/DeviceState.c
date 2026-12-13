@@ -66,7 +66,7 @@ int monitor_classify_card_status(const int status)
     if (status >= 0 || status == -MONITOR_ERROR_NO_ENTRY) return MONITOR_PROBE_PRESENT;
 
     const int is_missing = status == -MONITOR_ERROR_NO_DEVICE_ADDRESS || status == -MONITOR_ERROR_NO_DEVICE ||
-                           status == -MONITOR_ERROR_NO_FORMAT;
+                           status == -MONITOR_ERROR_NO_FORMAT || status == -MONITOR_ERROR_NO_CARD;
 
     return is_missing ? MONITOR_PROBE_MISSING : MONITOR_PROBE_UNKNOWN;
 }

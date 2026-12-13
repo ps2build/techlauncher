@@ -76,17 +76,18 @@ namespace
         TraceBoot("display", Gs::ModeOf(id).Name.data());
     }
 
-    // The config file of a program on "host:" gives the picture position, and the mode if no argument does. The read
-    // must come before the IOP reset, because the reset removes the "host:" device of a network loader. The picture is
-    // on screen before the read.
-    void ShowStoredMode(const char* const program)
+    // The config file of a program on "host:" gives the picture position, and the mode if `isModeGiven` is false.
+    // The read must come before the IOP reset, because the reset removes the "host:" device of a network loader.
+    // The picture is on screen before the read.
+    void ShowStoredDisplay(const char* const program, const bool isModeGiven)
     {
         Storage::Settings stored;
 
         if (!Storage::ReadStoredDisplay(program, stored)) return;
 
         Gs::SetPicturePosition({stored.Position.X, stored.Position.Y});
-        if (stored.Video == Gs::ActiveModeId()) return;
+
+        if (isModeGiven || stored.Video == Gs::ActiveModeId()) return;
 
         const Gs::VideoModeId id = stored.Video;
 
@@ -156,7 +157,7 @@ int main(const int argc, char** const argv)
     isTraced = options.KeepIop;
 
     StartVideo(options.HasMode ? options.Mode : Gs::DEFAULT_VIDEO_MODE);
-    if (!options.HasMode && program != nullptr) ShowStoredMode(program);
+    if (program != nullptr) ShowStoredDisplay(program, options.HasMode);
 
     const Launch::Services services{!options.KeepIop, StartPlatform(options.KeepIop)};
 
@@ -212,7 +213,7 @@ int main(const int argc, char** const argv)
         if (isDrawn && !isShown)
         {
             isShown = true;
-            if (!options.KeepIop) Storage::StartWorker();
+            if (!options.KeepIop || options.RunsStorage) Storage::StartWorker();
         }
 
         MarkBootProgress(program, isShown);

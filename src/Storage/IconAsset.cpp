@@ -148,7 +148,7 @@ namespace Storage
         }
 
         // A solid may have open edges, at most one directed edge in `MAX_OPEN_EDGE_SHARE`.
-        constexpr usize MAX_OPEN_EDGE_SHARE = 64;
+        constexpr usize MAX_OPEN_EDGE_SHARE = 24;
 
         // True if each shared edge belongs to two triangles that go along it in opposite directions, and few edges
         // are open.

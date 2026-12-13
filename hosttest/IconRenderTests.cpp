@@ -489,6 +489,23 @@ namespace
         Pack(open, openPacked);
         CHECK(openPacked.View.Header->Orientation == 0);
 
+        IconSpec sheet;
+        sheet.Shapes.resize(1);
+        for (int u = 0; u < 16; u++)
+        {
+            for (int v = 0; v < 16; v++)
+            {
+                const auto at = [](const int a, const int b) {
+                    return Point3{static_cast<i16>(-1000 + 125 * a), static_cast<i16>(-1000 + 125 * b), 0};
+                };
+                sheet.Shapes[0].insert(sheet.Shapes[0].end(),
+                                       {at(u, v), at(u + 1, v), at(u + 1, v + 1), at(u, v), at(u + 1, v + 1), at(u, v + 1)});
+            }
+        }
+        PackedIcon sheetPacked;
+        Pack(sheet, sheetPacked);
+        CHECK(sheetPacked.View.Header->Orientation == 0);
+
         IconSpec mixed = BoxSpec(4);
         std::swap(mixed.Shapes[0][4], mixed.Shapes[0][5]);
         PackedIcon mixedPacked;

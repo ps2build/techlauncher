@@ -35,14 +35,14 @@ namespace Gs
             return type == GS_PRIM_SPRITE || type == GS_PRIM_LINE || type == GS_PRIM_TRIANGLE;
         }
 
-        // A sprite that reads the texture with integer texel coordinates. Text is always blended.
+        // A sprite that reads the texture with UV texel coordinates. Text is always blended.
         constexpr u64 TEXT_PRIMITIVE = GS_SET_PRIM(GS_PRIM_SPRITE, 0, 1, 0, 1, 0, 1, 0, 0);
         constexpr u64 TEXTURE_FUNCTION_MODULATE = 0;
         constexpr u64 TEXTURE_FUNCTION_DECAL = 1;
         constexpr u64 REPEAT = 0;
         constexpr u64 CLAMP_TO_EDGE = 1;
 
-        // A sprite that reads the texture with integer texel coordinates, and replaces the pixels.
+        // A sprite that reads the texture with UV texel coordinates, and replaces the pixels.
         constexpr u64 IMAGE_PRIMITIVE = GS_SET_PRIM(GS_PRIM_SPRITE, 0, 1, 0, 0, 0, 1, 0, 0);
 
         // The GS reads the texels of a scaled picture with a bilinear filter.

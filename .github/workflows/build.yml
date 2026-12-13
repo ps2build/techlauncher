@@ -13,10 +13,9 @@ jobs:
       - uses: ps2build/setup-sdk@main
         with:
           ps2dev: /opt/ps2dev
+          components: toolchain,sdk-core,sdk-world,tools,ninja,llvm-toolchain
 
       - name: Build
-        env:
-          PS2DEV: /opt/ps2dev
         run: ps2build build
 
       - name: Show artifact sizes

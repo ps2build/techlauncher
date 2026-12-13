@@ -34,13 +34,16 @@ namespace Ui
 
         // 0 is the first button.
         i32 Focus = 1;
+
+        // The number of frames after which the dialog closes and returns `DECLINE`. The value 0 is no limit.
+        i32 TimeoutFrames = 0;
     };
 
     void OpenConfirm(ConfirmDialog& dialog, std::string_view title, std::string_view text,
-                     std::string_view acceptLabel, std::string_view declineLabel);
+                     std::string_view acceptLabel, std::string_view declineLabel, i32 timeoutFrames = 0);
 
-    // Left and Right move the focus. Cross chooses the button that has the focus. Circle declines. The dialog closes
-    // when it returns a choice.
+    // Left and Right move the focus. Cross chooses the button that has the focus. Circle declines. A dialog with
+    // `TimeoutFrames` declines after that number of calls. The dialog closes when it returns a choice.
     [[nodiscard]] ConfirmChoice UpdateConfirm(ConfirmDialog& dialog, Platform::PadState pad);
 
     void DrawConfirm(Gs::DrawList& list, const ConfirmDialog& dialog, const Fonts& fonts);

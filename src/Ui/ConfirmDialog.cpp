@@ -146,13 +146,14 @@ namespace Ui
     }
 
     void OpenConfirm(ConfirmDialog& dialog, const std::string_view title, const std::string_view text,
-                     const std::string_view acceptLabel, const std::string_view declineLabel)
+                     const std::string_view acceptLabel, const std::string_view declineLabel, const i32 timeoutFrames)
     {
         dialog.Title.Assign(title);
         dialog.Text.Assign(text);
         dialog.AcceptLabel.Assign(acceptLabel);
         dialog.DeclineLabel.Assign(declineLabel);
         dialog.Focus = 1;
+        dialog.TimeoutFrames = timeoutFrames;
         dialog.IsOpen = true;
     }
 
@@ -167,7 +168,9 @@ namespace Ui
             return dialog.Focus == 0 ? ConfirmChoice::ACCEPT : ConfirmChoice::DECLINE;
         }
 
-        if (pad.WasPressed(Platform::Button::CIRCLE))
+        const bool isTimedOut = dialog.TimeoutFrames > 0 && --dialog.TimeoutFrames == 0;
+
+        if (pad.WasPressed(Platform::Button::CIRCLE) || isTimedOut)
         {
             dialog.IsOpen = false;
             return ConfirmChoice::DECLINE;

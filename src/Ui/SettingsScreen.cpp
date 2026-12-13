@@ -1,5 +1,6 @@
 #include "Ui/SettingsScreen.h"
 
+#include "Gs/Display.h"
 #include "Storage/ConsoleInfo.h"
 #include "Storage/FileOps.h"
 #include "Storage/Settings.h"
@@ -26,6 +27,8 @@ namespace Ui
         constexpr Hint RAIL_HINTS[] = {{"X", "Open"}};
 
         constexpr std::string_view CHANGE_BUTTONS[] = {"Left / Right"};
+
+        constexpr i32 VIDEO_CONFIRM_SECONDS = 15;
 
         constexpr i32 RAIL_HEADER_HEIGHT = 22;
         constexpr i32 RAIL_ROW_HEIGHT = 30;
@@ -102,9 +105,21 @@ namespace Ui
             state.IsAskingPowerOff = true;
         }
 
-        void ChangeValue(const SettingRow& row, const i32 direction)
+        void AskToKeepVideo(SettingsState& state, ConfirmDialog& confirm, const Gs::VideoModeId previous)
         {
-            Storage::ChangeSettings(Stepped(Storage::CurrentSettings(), row.Id, direction));
+            const i32 frames = VIDEO_CONFIRM_SECONDS * Gs::ModeOf(Storage::CurrentSettings().Video).RefreshHz;
+
+            OpenConfirm(confirm, "Keep this video mode?", "", "Keep", "Revert", frames);
+            state.IsAskingVideo = true;
+            state.PreviousVideo = previous;
+        }
+
+        void ChangeSettingsOf(SettingsState& state, ConfirmDialog& confirm, const Storage::Settings& next)
+        {
+            const Gs::VideoModeId previous = Storage::CurrentSettings().Video;
+
+            Storage::ChangeSettings(next);
+            if (next.Video != previous) AskToKeepVideo(state, confirm, previous);
         }
 
         void UpdateRows(SettingsState& state, const Platform::PadState pad, ConfirmDialog& confirm)
@@ -121,12 +136,11 @@ namespace Ui
 
             if (HasValueToChange(row))
             {
-                if (pad.WasPressed(Platform::Button::LEFT)) ChangeValue(row, -1);
-                if (pad.WasPressed(Platform::Button::RIGHT)) ChangeValue(row, 1);
-                if (pad.WasPressed(Platform::Button::TRIANGLE))
-                {
-                    Storage::ChangeSettings(Reset(Storage::CurrentSettings(), row.Id));
-                }
+                const Storage::Settings& current = Storage::CurrentSettings();
+
+                if (pad.WasPressed(Platform::Button::LEFT)) ChangeSettingsOf(state, confirm, Stepped(current, row.Id, -1));
+                if (pad.WasPressed(Platform::Button::RIGHT)) ChangeSettingsOf(state, confirm, Stepped(current, row.Id, 1));
+                if (pad.WasPressed(Platform::Button::TRIANGLE)) ChangeSettingsOf(state, confirm, Reset(current, row.Id));
             }
 
             if (pad.WasPressed(Platform::Button::CIRCLE)) state.IsInRows = false;
@@ -245,6 +259,22 @@ namespace Ui
 
     bool AnswerSettingsConfirm(SettingsState& state, const ConfirmChoice choice)
     {
+        if (state.IsAskingVideo)
+        {
+            if (choice == ConfirmChoice::NONE) return true;
+
+            state.IsAskingVideo = false;
+            if (choice == ConfirmChoice::DECLINE)
+            {
+                Storage::Settings reverted = Storage::CurrentSettings();
+
+                reverted.Video = state.PreviousVideo;
+                Storage::ChangeSettings(reverted);
+            }
+
+            return true;
+        }
+
         if (!state.IsAskingPowerOff) return false;
         if (choice == ConfirmChoice::NONE) return true;
 

@@ -11,6 +11,7 @@ namespace Ui
             {"Motion", SettingId::MOTION, ValueKind::TEXT},
             {"Colour set", SettingId::COLOUR_SET, ValueKind::SWATCHES},
             {"Confirm button", SettingId::CONFIRM_BUTTON, ValueKind::TEXT},
+            {"Video mode", SettingId::VIDEO_MODE, ValueKind::TEXT},
         };
 
         constexpr SettingRow CONSOLE_ROWS[] = {
@@ -36,6 +37,7 @@ namespace Ui
         constexpr i32 MOTION_COUNT = static_cast<i32>(Storage::MotionMode::COUNT);
         constexpr i32 COLOUR_COUNT = static_cast<i32>(Storage::ColourSet::COUNT);
         constexpr i32 CONFIRM_COUNT = static_cast<i32>(Storage::ConfirmMode::COUNT);
+        constexpr i32 VIDEO_COUNT = static_cast<i32>(Gs::VideoModeId::COUNT);
 
         i32 Wrap(const i32 value, const i32 count)
         {
@@ -70,6 +72,11 @@ namespace Ui
                 Wrap(static_cast<i32>(settings.Confirm) + direction, CONFIRM_COUNT));
         }
 
+        if (id == SettingId::VIDEO_MODE)
+        {
+            result.Video = static_cast<Gs::VideoModeId>(Wrap(static_cast<i32>(settings.Video) + direction, VIDEO_COUNT));
+        }
+
         return result;
     }
 
@@ -81,6 +88,7 @@ namespace Ui
         if (id == SettingId::MOTION) result.Motion = defaults.Motion;
         if (id == SettingId::COLOUR_SET) result.Colours = defaults.Colours;
         if (id == SettingId::CONFIRM_BUTTON) result.Confirm = defaults.Confirm;
+        if (id == SettingId::VIDEO_MODE) result.Video = defaults.Video;
 
         return result;
     }
@@ -88,6 +96,7 @@ namespace Ui
     std::string_view ValueTextOf(const Storage::Settings& settings, const SettingId id)
     {
         if (id == SettingId::MOTION) return MOTION_TEXTS[static_cast<usize>(settings.Motion)];
+        if (id == SettingId::VIDEO_MODE) return Gs::ModeOf(settings.Video).Name;
         if (id == SettingId::CONFIRM_BUTTON) return ButtonName(ConfirmButtonOf(Storage::PublishedRomRegion(), settings.Confirm));
 
         return {};

@@ -127,6 +127,13 @@ Dates are when techwritescode said it. "Agent" in the source column means the ch
 | D63 | The draw list is allocated at start; `__cxa_demangle` is defined locally so the libc++abi demangler is not linked (`src/Platform/Demangle.cpp`). | 2026-12-12 | #678 |
 | D64 | Packed ELF working cap is about 330 KB (question 9). No further size work unless it grows well past that. Packed size at main `950808d`: 355,744 bytes. The packed ELF hangs on the real console when started through ps2link (unresolved, #731, #733); the unpacked ELF is used on hardware. | 2026-12-12 | #680, #732 |
 | D65 | LTO is not used: lld rejects mixing the embedded IRX objects and libc++/libunwind objects with LTO objects. Needs ps2build/toolchain support. | 2026-12-12 | #678 |
+| D66 | MMCE support starts with the SD card files through `mmce0:`/`mmce1:` (browse, copy, apps). Card and channel switching and game ID switching come later. | 2026-12-13 | disc-mmce-plan.md Q1 |
+| D67 | An MMCE SD card is its own rail row; the emulated card stays "Memory card N". | 2026-12-13 | disc-mmce-plan.md Q2 |
+| D68 | Start disc is a Home pin while a disc is in the tray, and a row in Files on the disc device. | 2026-12-13 | disc-mmce-plan.md Q3 |
+| D69 | PS1 discs start through `rom0:PS1DRV`. | 2026-12-13 | disc-mmce-plan.md Q4 |
+| D70 | DVD video discs show as "DVD video" and do not start. | 2026-12-13 | disc-mmce-plan.md Q5 |
+| D71 | App discovery does not walk a disc; the disc is one app. | 2026-12-13 | disc-mmce-plan.md Q6 |
+| D72 | MX4SIO waits until after MMCE; the SIO2 module set is chosen so that it fits later. | 2026-12-13 | disc-mmce-plan.md Q7 |
 
 ## Open questions
 

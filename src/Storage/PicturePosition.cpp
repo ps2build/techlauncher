@@ -7,18 +7,19 @@ namespace Storage
 {
     namespace
     {
-        i32 Clamped(const i32 value)
+        i32 Moved(const i32 value, const i32 direction, const i32 lowest, const i32 highest)
         {
-            return std::clamp(value, -PICTURE_POSITION_LIMIT, PICTURE_POSITION_LIMIT);
+            return std::clamp(value + direction, lowest, highest);
         }
     }
 
-    PicturePosition SteppedPosition(const PicturePosition& position, const PositionAxis axis, const i32 direction)
+    PicturePosition SteppedPosition(const PicturePosition& position, const PositionAxis axis, const i32 direction,
+                                    const Gs::PictureLimits& limits)
     {
         PicturePosition result = position;
 
-        if (axis == PositionAxis::X) result.X = Clamped(position.X + direction);
-        if (axis == PositionAxis::Y) result.Y = Clamped(position.Y + direction);
+        if (axis == PositionAxis::X) result.X = Moved(position.X, direction, limits.Min.X, limits.Max.X);
+        if (axis == PositionAxis::Y) result.Y = Moved(position.Y, direction, limits.Min.Y, limits.Max.Y);
 
         return result;
     }
@@ -31,14 +32,5 @@ namespace Storage
 
         std::snprintf(buffer, sizeof(buffer), "%d", static_cast<int>(value));
         return Core::FixedString<8>(buffer);
-    }
-
-    Core::FixedString<24> PositionText(const PicturePosition& position)
-    {
-        Core::FixedString<24> text(AxisText(position, PositionAxis::X).View());
-
-        text.Append(", ");
-        text.Append(AxisText(position, PositionAxis::Y).View());
-        return text;
     }
 }

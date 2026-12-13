@@ -47,12 +47,11 @@ namespace Gs
 
         u64 DisplayValueOf(const VideoMode& mode, const BoardOffset& board)
         {
-            const PictureSteps shift = DisplayUnitsOf(mode, picture);
-
-            // An odd first line of an interlaced mode swaps the field order (gsKit clears the bit too).
+            const PictureSteps shift = DisplayUnitsOf(mode, ClampedSteps(mode, picture, {board.X, board.Y}));
             const i32 displayY = std::max(0, mode.DisplayY + board.Y + shift.Y);
             const i32 displayX = std::max(0, mode.DisplayX + board.X + shift.X);
 
+            // An odd first line of an interlaced mode swaps the field order (gsKit clears the bit too).
             return GS_SET_DISPLAY(displayX, mode.IsInterlaced ? displayY & ~1 : displayY,
                                   mode.MagH - 1, mode.MagV - 1, mode.DisplayWidth - 1, mode.DisplayHeight - 1);
         }
@@ -99,6 +98,8 @@ namespace Gs
 
     void SetPicturePosition(const PictureSteps steps)
     {
+        if (steps == picture) return;
+
         picture = steps;
 
         const u64 display = DisplayValueOf(*activeMode, activeBoard);
@@ -106,6 +107,11 @@ namespace Gs
         WriteDisplay(display);
         Core::Log("Display: Picture position %d,%d, display %llx", static_cast<int>(steps.X),
                   static_cast<int>(steps.Y), static_cast<unsigned long long>(display));
+    }
+
+    PictureLimits ActivePictureLimits()
+    {
+        return PictureLimitsOf(*activeMode, {activeBoard.X, activeBoard.Y});
     }
 
     void StartDisplay(DrawList& list, const VideoModeId id)

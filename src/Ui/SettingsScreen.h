@@ -9,7 +9,7 @@
 #include "Ui/ConfirmDialog.h"
 #include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
-#include "Ui/SettingsRows.h"
+#include "Storage/PicturePosition.h"
 
 namespace Ui
 {
@@ -31,8 +31,13 @@ namespace Ui
         Gs::VideoModeId PreviousVideo = Gs::DEFAULT_VIDEO_MODE;
         Gs::VideoModeId TrialVideo = Gs::DEFAULT_VIDEO_MODE;
 
-        // The axis of the picture position that Left and Right change. Cross switches it.
+        // The axis of the picture position that Left and Right change. Cross switches it. It is X while the row has no
+        // focus.
         Storage::PositionAxis Axis = Storage::PositionAxis::X;
+
+        // True while `Position` is on screen and not stored. The config file gets it when the focus leaves the row.
+        bool IsPositionPending = false;
+        Storage::PicturePosition Position;
 
         // The panes of the current group and of the current row.
         FocusGlide RailPane;
@@ -50,9 +55,13 @@ namespace Ui
 
     // Right and Cross move the focus from the rail to the rows. Circle moves it back. In the rows, Up and Down move,
     // Left and Right change the value and Triangle sets the default value, in the rows that have a value to change. Cross
-    // on the picture position row switches the axis. Cross on the power off row opens the power off question in `confirm`. A new video mode goes on screen at once and
-    // opens a question that declines by itself after 15 seconds. The config file gets the mode only if the user keeps
-    // it. The video row steps from the mode on screen.
+    // on the picture position row switches the axis. Cross on the power off row opens the power off question in
+    // `confirm`. A new video mode goes on screen at once and opens a question that declines by itself after 15
+    // seconds. The config file gets the mode only if the user keeps it. The video row steps from the mode on screen.
+    // The picture position goes on screen at once and the config file gets it when the focus leaves the row.
+    // Stores the picture position that is not stored yet. Call it when the screen is not shown any more.
+    void LeaveSettingsScreen(SettingsState& state);
+
     void UpdateSettingsScreen(SettingsState& state, Platform::PadState pad, ConfirmDialog& confirm);
 
     // Does the power off if the question was the question of Settings and the user accepted. A decline of the video mode

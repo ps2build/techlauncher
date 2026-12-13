@@ -8,7 +8,7 @@ namespace Ui
     namespace
     {
         constexpr SettingRow DISPLAY_ROWS[] = {
-            {"Picture position", SettingId::PICTURE_POSITION, ValueKind::TEXT},
+            {"Picture position", SettingId::PICTURE_POSITION, ValueKind::POSITION},
             {"Motion", SettingId::MOTION, ValueKind::TEXT},
             {"Icon animation", SettingId::ICON_ANIMATION, ValueKind::TEXT},
             {"Colour set", SettingId::COLOUR_SET, ValueKind::SWATCHES},
@@ -54,15 +54,9 @@ namespace Ui
         return GROUPS;
     }
 
-    Storage::Settings Stepped(const Storage::Settings& settings, const SettingId id, const i32 direction,
-                              const Storage::PositionAxis axis)
+    Storage::Settings Stepped(const Storage::Settings& settings, const SettingId id, const i32 direction)
     {
         Storage::Settings result = settings;
-
-        if (id == SettingId::PICTURE_POSITION)
-        {
-            result.Position = Storage::SteppedPosition(settings.Position, axis, direction);
-        }
 
         if (id == SettingId::MOTION)
         {
@@ -113,14 +107,6 @@ namespace Ui
 
     std::string_view ValueTextOf(const Storage::Settings& settings, const SettingId id)
     {
-        static Core::FixedString<24> position;
-
-        if (id == SettingId::PICTURE_POSITION)
-        {
-            position = Storage::PositionText(settings.Position);
-            return position.View();
-        }
-
         if (id == SettingId::MOTION) return MOTION_TEXTS[static_cast<usize>(settings.Motion)];
         if (id == SettingId::ICON_ANIMATION) return ICON_ANIMATION_TEXTS[static_cast<usize>(settings.IconAnimation)];
         if (id == SettingId::VIDEO_MODE) return Gs::ModeOf(settings.Video).Name;

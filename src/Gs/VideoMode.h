@@ -2,6 +2,7 @@
 
 #include "Core/Types.h"
 
+#include <algorithm>
 #include <string_view>
 
 namespace Gs
@@ -58,6 +59,9 @@ namespace Gs
         u8 MagH;
         u8 MagV;
 
+        // The video clock cycles of one output pixel. One step of the picture position across is this number of cycles.
+        u8 ClocksPerPixel;
+
         // The number of video fields in one second.
         float FieldsPerSecond;
 
@@ -80,11 +84,11 @@ namespace Gs
     // The position values are the values of the table in gsKit (gsInit.c, `gsKit_set_buffer_attributes`), centred for
     // the buffer size of the mode. The 1080i row has the height of the frame in lines (1080) for a buffer of 540 lines.
     inline constexpr VideoMode VIDEO_MODES[] = {
-        {"720p", false, 0x52, false, false, 640, 720, 306, 24, 1280, 720, 2, 1, NTSC_FIELDS},
-        {"1080i", true, 0x51, false, true, 960, 540, 236, 38, 1920, 1080, 2, 1, NTSC_FIELDS},
-        {"480p", false, 0x50, false, false, 720, 480, 232, 35, 1440, 480, 2, 1, NTSC_FIELDS},
-        {"480i", true, 0x02, true, false, 640, 448, 652, 50, 2560, 448, 4, 1, NTSC_FIELDS},
-        {"576i", true, 0x03, true, false, 640, 512, 680, 72, 2560, 512, 4, 1, PAL_FIELDS},
+        {"720p", false, 0x52, false, false, 640, 720, 306, 24, 1280, 720, 2, 1, 1, NTSC_FIELDS},
+        {"1080i", true, 0x51, false, true, 960, 540, 236, 38, 1920, 1080, 2, 1, 1, NTSC_FIELDS},
+        {"480p", false, 0x50, false, false, 720, 480, 232, 35, 1440, 480, 2, 1, 2, NTSC_FIELDS},
+        {"480i", true, 0x02, true, false, 640, 448, 652, 50, 2560, 448, 4, 1, 4, NTSC_FIELDS},
+        {"576i", true, 0x03, true, false, 640, 512, 680, 72, 2560, 512, 4, 1, 4, PAL_FIELDS},
     };
 
     inline constexpr VideoModeId DEFAULT_VIDEO_MODE = VideoModeId::HD_720P;
@@ -134,17 +138,62 @@ namespace Gs
     // denominator are equal, the result is `value`.
     [[nodiscard]] i32 ScaleFine(i32 value, ScaleAxis axis);
 
-    // The picture move that the user sets, in steps. One step is one buffer pixel across and one line down.
+    // The largest number of steps of the picture position on each axis, in both directions, in all modes.
+    inline constexpr i32 PICTURE_STEPS_LIMIT = 32;
+
+    // The largest values of the fields DX (12 bits) and DY (11 bits) of the GS register DISPLAY.
+    inline constexpr i32 DISPLAY_X_MAX = 4095;
+    inline constexpr i32 DISPLAY_Y_MAX = 2047;
+
+    // The picture move that the user sets, in steps. One step is one output pixel across and one visible line down.
     struct PictureSteps
     {
         i32 X;
         i32 Y;
+
+        [[nodiscard]] bool operator==(const PictureSteps&) const = default;
     };
+
+    // The frame lines of one step down: an interlaced mode shows two frame lines as one line of one field.
+    [[nodiscard]] constexpr i32 LinesPerStep(const VideoMode& mode)
+    {
+        return mode.IsInterlaced ? 2 : 1;
+    }
 
     // `steps` in the units of the GS register DISPLAY: DX in video clock cycles, DY in frame lines.
     [[nodiscard]] constexpr PictureSteps DisplayUnitsOf(const VideoMode& mode, const PictureSteps steps)
     {
-        return {steps.X * mode.MagH, steps.Y};
+        return {steps.X * mode.ClocksPerPixel, steps.Y * LinesPerStep(mode)};
+    }
+
+    // The smallest and the largest steps of a mode. The base position of the mode table with `board`, and the width of
+    // the register fields, limit them. `PICTURE_STEPS_LIMIT` limits them in all modes. `board` is the offset of the
+    // console board in the units of the GS register DISPLAY.
+    struct PictureLimits
+    {
+        PictureSteps Min;
+        PictureSteps Max;
+    };
+
+    [[nodiscard]] constexpr PictureLimits PictureLimitsOf(const VideoMode& mode, const PictureSteps board = {0, 0})
+    {
+        const i32 clocks = mode.ClocksPerPixel;
+        const i32 lines = LinesPerStep(mode);
+        const i32 baseX = std::clamp(mode.DisplayX + board.X, 0, DISPLAY_X_MAX);
+        const i32 baseY = std::clamp(mode.DisplayY + board.Y, 0, DISPLAY_Y_MAX);
+
+        return {{-std::min(PICTURE_STEPS_LIMIT, baseX / clocks), -std::min(PICTURE_STEPS_LIMIT, baseY / lines)},
+                {std::min(PICTURE_STEPS_LIMIT, (DISPLAY_X_MAX - baseX) / clocks),
+                 std::min(PICTURE_STEPS_LIMIT, (DISPLAY_Y_MAX - baseY) / lines)}};
+    }
+
+    // `steps` moved to the nearest values inside the limits of `mode`.
+    [[nodiscard]] constexpr PictureSteps ClampedSteps(const VideoMode& mode, const PictureSteps steps,
+                                                      const PictureSteps board = {0, 0})
+    {
+        const PictureLimits limits = PictureLimitsOf(mode, board);
+
+        return {std::clamp(steps.X, limits.Min.X, limits.Max.X), std::clamp(steps.Y, limits.Min.Y, limits.Max.Y)};
     }
 
     // The start and the end of a sprite edge pair on one axis, in 1/16 pixel.

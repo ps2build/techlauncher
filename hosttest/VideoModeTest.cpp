@@ -469,24 +469,92 @@ namespace
     }
 }
 
+struct ExpectedUnits
+{
+    Gs::VideoModeId Id;
+    i32 ClocksPerPixel;
+    i32 LinesPerStep;
+    Gs::PictureSteps Min;
+    Gs::PictureSteps Max;
+};
+
+constexpr ExpectedUnits EXPECTED_UNITS[] = {
+    {Gs::VideoModeId::HD_720P, 1, 1, {-32, -24}, {32, 32}},
+    {Gs::VideoModeId::HD_1080I, 1, 2, {-32, -19}, {32, 32}},
+    {Gs::VideoModeId::ED_480P, 2, 1, {-32, -32}, {32, 32}},
+    {Gs::VideoModeId::SD_480I, 4, 2, {-32, -25}, {32, 32}},
+    {Gs::VideoModeId::SD_576I, 4, 2, {-32, -32}, {32, 32}},
+};
+
 void DisplayUnitsTests()
 {
-    for (const Gs::VideoMode& mode : Gs::VIDEO_MODES)
+    CHECK(std::size(EXPECTED_UNITS) == Gs::VIDEO_MODE_COUNT);
+
+    for (const ExpectedUnits& expected : EXPECTED_UNITS)
     {
+        const Gs::VideoMode& mode = Gs::ModeOf(expected.Id);
+
+        CHECK(mode.ClocksPerPixel == expected.ClocksPerPixel);
+        CHECK(Gs::LinesPerStep(mode) == expected.LinesPerStep);
+
         const Gs::PictureSteps none = Gs::DisplayUnitsOf(mode, {0, 0});
         CHECK(none.X == 0 && none.Y == 0);
 
         const Gs::PictureSteps one = Gs::DisplayUnitsOf(mode, {1, 1});
-        CHECK(one.X == mode.MagH);
-        CHECK(one.Y == 1);
+        CHECK(one.X == expected.ClocksPerPixel);
+        CHECK(one.Y == expected.LinesPerStep);
 
-        const Gs::PictureSteps far = Gs::DisplayUnitsOf(mode, {-32, 32});
-        CHECK(far.X == -32 * mode.MagH);
-        CHECK(far.Y == 32);
+        const Gs::PictureSteps back = Gs::DisplayUnitsOf(mode, {-3, -3});
+        CHECK(back.X == -3 * expected.ClocksPerPixel);
+        CHECK(back.Y == -3 * expected.LinesPerStep);
+
+        const Gs::PictureLimits limits = Gs::PictureLimitsOf(mode);
+        CHECK(limits.Min == expected.Min);
+        CHECK(limits.Max == expected.Max);
+
+        const Gs::PictureSteps lowest = Gs::DisplayUnitsOf(mode, limits.Min);
+        const Gs::PictureSteps highest = Gs::DisplayUnitsOf(mode, limits.Max);
+        CHECK(mode.DisplayX + lowest.X >= 0 && mode.DisplayY + lowest.Y >= 0);
+        CHECK(mode.DisplayX + highest.X <= Gs::DISPLAY_X_MAX && mode.DisplayY + highest.Y <= Gs::DISPLAY_Y_MAX);
     }
 
-    CHECK(Gs::DisplayUnitsOf(Gs::ModeOf(Gs::VideoModeId::HD_720P), {5, 0}).X == 10);
+    CHECK(Gs::DisplayUnitsOf(Gs::ModeOf(Gs::VideoModeId::HD_720P), {5, 0}).X == 5);
+    CHECK(Gs::DisplayUnitsOf(Gs::ModeOf(Gs::VideoModeId::ED_480P), {5, 0}).X == 10);
     CHECK(Gs::DisplayUnitsOf(Gs::ModeOf(Gs::VideoModeId::SD_480I), {5, 0}).X == 20);
+}
+
+void ClampTests()
+{
+    const Gs::VideoMode& p720 = Gs::ModeOf(Gs::VideoModeId::HD_720P);
+    const Gs::VideoMode& i480 = Gs::ModeOf(Gs::VideoModeId::SD_480I);
+
+    CHECK(Gs::ClampedSteps(p720, {0, -24}) == Gs::PictureSteps({0, -24}));
+    CHECK(Gs::ClampedSteps(p720, {0, -26}) == Gs::PictureSteps({0, -24}));
+    CHECK(Gs::ClampedSteps(p720, {40, 40}) == Gs::PictureSteps({32, 32}));
+    CHECK(Gs::ClampedSteps(p720, {-40, 7}) == Gs::PictureSteps({-32, 7}));
+    CHECK(Gs::ClampedSteps(i480, {1, -30}) == Gs::PictureSteps({1, -25}));
+
+    CHECK(p720.DisplayY + Gs::DisplayUnitsOf(p720, Gs::ClampedSteps(p720, {0, -25})).Y == 0);
+    CHECK(i480.DisplayY + Gs::DisplayUnitsOf(i480, Gs::ClampedSteps(i480, {0, -26})).Y == 0);
+
+    const Gs::VideoMode& i1080 = Gs::ModeOf(Gs::VideoModeId::HD_1080I);
+
+    CHECK(Gs::PictureLimitsOf(i1080, {0, -2}).Min.Y == -18);
+    CHECK(Gs::PictureLimitsOf(i1080, {-4, 0}).Min.X == -32);
+    CHECK(Gs::PictureLimitsOf(p720, {-4, 0}).Min.X == -32);
+    CHECK(Gs::PictureLimitsOf(p720, {-300, 0}).Min.X == -6);
+    CHECK(Gs::PictureLimitsOf(p720, {0, 0}).Max.X == 32);
+    CHECK(Gs::PictureLimitsOf(p720, {3800, 0}).Max.X == 0);
+    CHECK(Gs::ClampedSteps(i1080, {0, -19}, {0, -2}) == Gs::PictureSteps({0, -18}));
+
+    for (const Gs::VideoMode& mode : Gs::VIDEO_MODES)
+    {
+        const i32 base = mode.DisplayY;
+        const i32 next = base + Gs::DisplayUnitsOf(mode, {0, 1}).Y;
+        const i32 after = base + Gs::DisplayUnitsOf(mode, {0, 2}).Y;
+
+        CHECK(next - base == after - next);
+    }
 }
 
 int main()
@@ -503,6 +571,7 @@ int main()
     HeldButtonTests();
     SelectorTests();
     DisplayUnitsTests();
+    ClampTests();
 
     std::printf("video mode tests: %d failures\n", failures);
     return failures == 0 ? 0 : 1;

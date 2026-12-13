@@ -115,7 +115,7 @@ namespace Ui
 
         bool HasValueToChange(const SettingRow& row)
         {
-            return row.Kind == ValueKind::TEXT || row.Kind == ValueKind::SWATCHES;
+            return row.Kind == ValueKind::TEXT || row.Kind == ValueKind::SWATCHES || row.Kind == ValueKind::POSITION;
         }
 
         bool CanPowerOff()
@@ -143,6 +143,64 @@ namespace Ui
 
             shown.Video = Gs::ActiveModeId();
             return shown;
+        }
+
+        // The position on screen: the pending one, else the stored one.
+        Storage::PicturePosition PositionOf(const SettingsState& state)
+        {
+            return state.IsPositionPending ? state.Position : Storage::CurrentSettings().Position;
+        }
+
+        void ShowPosition(const Storage::PicturePosition& position)
+        {
+            Gs::SetPicturePosition({position.X, position.Y});
+        }
+
+        void StorePosition(SettingsState& state)
+        {
+            Storage::Settings settings = Storage::CurrentSettings();
+
+            state.IsPositionPending = false;
+            if (settings.Position == state.Position) return;
+
+            settings.Position = state.Position;
+            Storage::ChangeSettings(settings);
+        }
+
+        // Returns false if the position is at its limit and does not change.
+        bool StepPosition(SettingsState& state, const i32 direction)
+        {
+            const Storage::PicturePosition current = PositionOf(state);
+            const Storage::PicturePosition next =
+                Storage::SteppedPosition(current, state.Axis, direction, Gs::ActivePictureLimits());
+
+            if (next == current) return false;
+
+            state.Position = next;
+            state.IsPositionPending = true;
+            ShowPosition(next);
+            return true;
+        }
+
+        void ResetPosition(SettingsState& state)
+        {
+            state.Position = Reset(Storage::CurrentSettings(), SettingId::PICTURE_POSITION).Position;
+            ShowPosition(state.Position);
+            StorePosition(state);
+        }
+
+        bool IsOnPositionRow(const SettingsState& state)
+        {
+            const std::span<const SettingRow> rows = RowsOf(state);
+
+            return state.IsInRows && !rows.empty() && rows[static_cast<usize>(state.Row)].Kind == ValueKind::POSITION;
+        }
+
+        void ReleasePosition(SettingsState& state)
+        {
+            if (state.IsPositionPending) StorePosition(state);
+
+            state.Axis = Storage::PositionAxis::X;
         }
 
         void StoreVideo(const Gs::VideoModeId id)
@@ -194,7 +252,14 @@ namespace Ui
 
         void ChangeValue(SettingsState& state, ConfirmDialog& confirm, const SettingRow& row, const i32 direction)
         {
-            ApplySettings(state, confirm, row, Stepped(StartSettingsOf(row.Id), row.Id, direction, state.Axis));
+            if (row.Kind == ValueKind::POSITION)
+            {
+                if (!StepPosition(state, direction)) return;
+            }
+            else
+            {
+                ApplySettings(state, confirm, row, Stepped(StartSettingsOf(row.Id), row.Id, direction));
+            }
 
             Motion::Settle(state.ValueHidden, Motion::Values<1>{1.0f});
             Motion::Start(state.ValueHidden, Motion::Token::VALUE_CHANGE, Motion::Values<1>{0.0f});
@@ -246,13 +311,17 @@ namespace Ui
             const SettingRow& row = rows[static_cast<usize>(state.Row)];
 
             if (row.Kind == ValueKind::ACTION && pad.WasPressed(Platform::Button::CROSS)) AskToPowerOff(state, confirm);
-            if (row.Id == SettingId::PICTURE_POSITION && pad.WasPressed(Platform::Button::CROSS)) SwitchAxis(state);
+            if (row.Kind == ValueKind::POSITION && pad.WasPressed(Platform::Button::CROSS)) SwitchAxis(state);
 
             if (HasValueToChange(row))
             {
                 if (pad.WasPressed(Platform::Button::LEFT)) ChangeValue(state, confirm, row, -1);
                 if (pad.WasPressed(Platform::Button::RIGHT)) ChangeValue(state, confirm, row, 1);
-                if (pad.WasPressed(Platform::Button::TRIANGLE))
+                if (pad.WasPressed(Platform::Button::TRIANGLE) && row.Kind == ValueKind::POSITION)
+                {
+                    ResetPosition(state);
+                }
+                else if (pad.WasPressed(Platform::Button::TRIANGLE))
                 {
                     ApplySettings(state, confirm, row, Reset(StartSettingsOf(row.Id), row.Id));
                 }
@@ -312,17 +381,19 @@ namespace Ui
         void DrawPositionValue(Gs::DrawList& list, const i32 centreY, const bool isFocused, const SettingsState& state,
                                const Fonts& fonts)
         {
-            const Storage::Settings settings = ShownSettings();
+            const Storage::PicturePosition position = PositionOf(state);
             const bool isXActive = isFocused && state.Axis == Storage::PositionAxis::X;
             const bool isYActive = isFocused && state.Axis == Storage::PositionAxis::Y;
+            const Core::FixedString<8> x = Storage::AxisText(position, Storage::PositionAxis::X);
+            const Core::FixedString<8> y = Storage::AxisText(position, Storage::PositionAxis::Y);
 
-            DrawTextRight(list, isXActive ? fonts.BodyStrong : fonts.Body, VALUE_CENTRE, centreY,
-                          Storage::AxisText(settings.Position, Storage::PositionAxis::X).View(), PositionColour(isXActive, state));
+            DrawTextRight(list, isXActive ? fonts.BodyStrong : fonts.Body, VALUE_CENTRE, centreY, x.View(),
+                          PositionColour(isXActive, state));
 
             const i32 commaWidth = DrawTextMiddle(list, fonts.Body, VALUE_CENTRE, centreY, ",", Palette::DIM);
 
             DrawTextMiddle(list, isYActive ? fonts.BodyStrong : fonts.Body, VALUE_CENTRE + commaWidth + POSITION_GAP,
-                           centreY, Storage::AxisText(settings.Position, Storage::PositionAxis::Y).View(), PositionColour(isYActive, state));
+                           centreY, y.View(), PositionColour(isYActive, state));
         }
 
         void DrawValue(Gs::DrawList& list, const SettingRow& row, const i32 centreY, const RowLook look,
@@ -343,7 +414,7 @@ namespace Ui
             {
                 DrawSwatchRow(list, centreY, state);
             }
-            else if (row.Id == SettingId::PICTURE_POSITION)
+            else if (row.Kind == ValueKind::POSITION)
             {
                 DrawPositionValue(list, centreY, isFocused, state, fonts);
             }
@@ -407,6 +478,12 @@ namespace Ui
         MoveFocusPane(state.RailPane, RailRectOf(state.Group));
         MoveFocusPane(state.RowPane, RowRectOf(state.Row));
         MoveSwatchRing(state);
+        if (!IsOnPositionRow(state)) ReleasePosition(state);
+    }
+
+    void LeaveSettingsScreen(SettingsState& state)
+    {
+        ReleasePosition(state);
     }
 
     bool AnswerSettingsConfirm(SettingsState& state, const ConfirmChoice choice)
@@ -445,7 +522,7 @@ namespace Ui
 
         if (row.Kind == ValueKind::ACTION && CanPowerOff()) return {POWER_OFF_HINTS, {}, true};
         if (row.Kind == ValueKind::ACTION) return {BACK_HINTS, {}, true};
-        if (row.Id == SettingId::PICTURE_POSITION) return {POSITION_HINTS, {CHANGE_BUTTONS, "Change"}, true};
+        if (row.Kind == ValueKind::POSITION) return {POSITION_HINTS, {CHANGE_BUTTONS, "Change"}, true};
         if (row.Kind == ValueKind::INFO) return {BACK_HINTS, {}, true};
 
         return {HINTS, {CHANGE_BUTTONS, "Change"}, true};

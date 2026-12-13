@@ -360,6 +360,7 @@ namespace Ui
             state.Files.IsMenuRequested = false;
             state.Apps.IsMenuRequested = false;
             state.Menu.IsOpen = false;
+            CommitFilesSort(state.Files);
 
             CoverVeil(state.Fade);
             Storage::RequestLaunchCheck(state.Pending.View());

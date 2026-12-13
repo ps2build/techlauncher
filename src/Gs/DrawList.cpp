@@ -134,6 +134,20 @@ namespace Gs
         SetClip({0, 0, FRAME_WIDTH, FRAME_HEIGHT});
     }
 
+    void DrawList::ClearMemory()
+    {
+        // 1024 x 1024 pixels of 32 bits fill the 4 MiB of GS memory.
+        constexpr i32 MEMORY_SIDE = 1024;
+        constexpr i32 PIXELS_PER_PAGE_ACROSS = 64;
+
+        Write(GS_REG_FRAME_1, GS_SET_FRAME(0, MEMORY_SIDE / PIXELS_PER_PAGE_ACROSS, GS_PSM_32, 0));
+        Write(GS_REG_SCISSOR_1, GS_SET_SCISSOR(0, MEMORY_SIDE - 1, 0, MEMORY_SIDE - 1));
+        WritePrimitive(Primitive(GS_PRIM_SPRITE, false, false));
+        WriteColor({0, 0, 0});
+        WriteSnappedCorner(0, 0);
+        WriteSnappedCorner(MEMORY_SIDE * SUBPIXELS, MEMORY_SIDE * SUBPIXELS);
+    }
+
     void DrawList::FillRect(const Rect rect, const Color color)
     {
         WritePrimitive(Primitive(GS_PRIM_SPRITE, false, color.A != ALPHA_OPAQUE));

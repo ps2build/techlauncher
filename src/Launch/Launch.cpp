@@ -17,7 +17,7 @@ namespace Launch
             Platform::StopPad();
             Platform::StopVblankSignal();
             Storage::StopWorker();
-            Gs::ShowBlack(list);
+            Gs::ClearForNextProgram(list);
         }
 
         void RestoreServices(const Services& services)

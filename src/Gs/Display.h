@@ -33,6 +33,9 @@ namespace Gs
     // Fills both frame buffers with black and shows the first one.
     void ShowBlack(DrawList& list);
 
+    // Fills all of the GS memory with black and shows it. The next program then shows black until it draws.
+    void ClearForNextProgram(DrawList& list);
+
     // Returns the VRAM address of a frame buffer in the active mode, in pages of 8192 bytes.
     [[nodiscard]] u32 BufferPage(u32 index);
 

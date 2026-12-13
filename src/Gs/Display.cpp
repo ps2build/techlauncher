@@ -141,6 +141,16 @@ namespace Gs
         ShowBuffer(0);
     }
 
+    void ClearForNextProgram(DrawList& list)
+    {
+        list.Begin(0);
+        list.ClearMemory();
+        list.Submit();
+
+        WaitFrameIdle();
+        ShowBuffer(0);
+    }
+
     u32 BufferPage(const u32 index)
     {
         return index * activeMode->PagesPerBuffer();

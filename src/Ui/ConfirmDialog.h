@@ -37,6 +37,9 @@ namespace Ui
 
         // 0 is the first button.
         i32 Focus = 1;
+
+        // The place of the focus pane between the buttons: 0 at the first button, 1 at the second button.
+        Motion::Tween<1> FocusPosition;
     };
 
     void OpenConfirm(ConfirmDialog& dialog, std::string_view title, std::string_view text,

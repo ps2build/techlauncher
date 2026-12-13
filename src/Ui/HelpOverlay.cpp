@@ -71,7 +71,12 @@ namespace Ui
         const bool wasOpen = help.IsOpen;
         const bool isClose = pad.WasPressed(Platform::Button::SELECT) || pad.WasPressed(Platform::Button::CIRCLE);
 
-        if (wasOpen && isClose) help.IsOpen = false;
+        if (wasOpen && isClose)
+        {
+            help.IsOpen = false;
+            StartSink(help.Rise);
+        }
+
         if (!wasOpen && pad.WasPressed(Platform::Button::SELECT))
         {
             help.IsOpen = true;
@@ -83,7 +88,7 @@ namespace Ui
 
     void DrawHelp(Gs::DrawList& list, const HelpOverlay& help, const HelpPage page, const Fonts& fonts)
     {
-        if (!help.IsOpen) return;
+        if (!IsPanelDrawn(help.IsOpen, help.Rise)) return;
 
         HelpRow rows[MAX_HELP_ROWS];
         const usize count = HelpRowsOf(page, rows);

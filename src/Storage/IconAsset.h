@@ -4,6 +4,7 @@
 #include "Storage/IcnModel.h"
 #include "Storage/IconSys.h"
 
+#include <memory>
 #include <span>
 
 namespace Storage
@@ -87,12 +88,23 @@ namespace Storage
     // The alignment of the packed bytes, and of the texture in them.
     inline constexpr usize ICON_ASSET_ALIGNMENT = 16;
 
-    // The size of the largest packed icon.
-    inline constexpr usize ICON_ASSET_MAX_SIZE =
-        sizeof(IconAssetHeader) + sizeof(IconVec) * ICN_MAX_SHAPES * ICN_MAX_VERTICES +
-        (sizeof(IconVec) + sizeof(IcnUv) + sizeof(IcnColour)) * ICN_MAX_VERTICES +
-        sizeof(IconTrack) * ICN_MAX_FRAMES + sizeof(IcnKey) * ICN_MAX_KEYS + ICN_TEXTURE_PIXELS * 2 +
-        ICON_ASSET_ALIGNMENT * 8;
+    // The owner of the memory of one packed icon. The memory has `ICON_ASSET_ALIGNMENT` alignment.
+    class IconBytes
+    {
+    public:
+        // Returns an object that is not valid if there is no memory.
+        [[nodiscard]] static IconBytes Allocate(usize size);
+
+        [[nodiscard]] explicit operator bool() const { return _data != nullptr; }
+        [[nodiscard]] u8* Data() const { return _data; }
+        [[nodiscard]] usize Size() const { return _size; }
+        [[nodiscard]] std::span<u8> Span() const { return {_data, _size}; }
+
+    private:
+        std::unique_ptr<u8[]> _owner;
+        u8* _data = nullptr;
+        usize _size = 0;
+    };
 
     // The size that `PackIconAsset` needs for `model`.
     [[nodiscard]] usize IconAssetSize(const IcnModel& model);

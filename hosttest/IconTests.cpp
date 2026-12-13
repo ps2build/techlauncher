@@ -202,17 +202,17 @@ namespace
         CHECK(icon.ListIcon.IsEmpty() && icon.CopyIcon.Size() == 64 && icon.DeleteIcon.IsEmpty());
     }
 
-    // Three vertices, `shapes` shapes, one frame with two keys.
-    Bytes MakeIcn(const u32 shapes, const u32 textureType, const Bytes& texture)
+    // `vertices` vertices, `shapes` shapes, one frame with two keys.
+    Bytes MakeIcn(const u32 shapes, const u32 textureType, const Bytes& texture, const u32 vertices = 3)
     {
         Bytes bytes;
         AppendU32(bytes, 0x00010000);
         AppendU32(bytes, shapes);
         AppendU32(bytes, textureType);
         AppendU32(bytes, 0x3F800000);
-        AppendU32(bytes, 3);
+        AppendU32(bytes, vertices);
 
-        for (u32 v = 0; v < 3; v++)
+        for (u32 v = 0; v < vertices; v++)
         {
             for (u32 s = 0; s < shapes; s++)
             {
@@ -283,7 +283,7 @@ namespace
         Bytes bytes = MakeIcn(2, 0x07, RawTexture());
         CHECK(ParseIcnBytes(bytes) == Storage::IcnResult::OK);
         CHECK(model.ShapeCount == 2 && model.VertexCount == 3 && model.HasTexture && !model.IsTextureCompressed);
-        CHECK(model.Positions[0][1].X == 10 && model.Positions[1][1].X == 11 && model.Positions[0][1].Y == -1);
+        CHECK(model.PositionAt(0, 1).X == 10 && model.PositionAt(1, 1).X == 11 && model.PositionAt(0, 1).Y == -1);
         CHECK(model.Normals[2].X == 102 && model.Normals[2].W == 105);
         CHECK(model.Uvs[1].U == 0x1001 && model.Uvs[1].V == 0x0800);
         CHECK(model.Colours[1].R == 1 && model.Colours[1].A == 0x80);
@@ -304,6 +304,33 @@ namespace
         u16 small[10];
         CHECK(Storage::ParseIcn(std::span<const u8>(bytes), model, std::span<u16>(small)) ==
               Storage::IcnResult::TEXTURE_BUFFER_TOO_SMALL);
+    }
+
+    void TestIcnLarge()
+    {
+        const u32 limit = Storage::ICN_MAX_VERTICES;
+
+        Bytes bytes = MakeIcn(2, 0x07, RawTexture(), limit);
+        CHECK(ParseIcnBytes(bytes) == Storage::IcnResult::OK && model.VertexCount == limit && model.ShapeCount == 2);
+        CHECK(model.PositionAt(1, limit - 1).X == static_cast<i16>((limit - 1) * 10 + 1));
+        CHECK(model.Normals[limit - 1].X == 100 + static_cast<i16>((limit - 1) & 0xFFFF));
+        CHECK(model.Colours[limit - 1].R == static_cast<u8>(limit - 1));
+        CHECK(model.Uvs[limit - 1].U == 0x1000 + (limit - 1));
+        CHECK(model.FrameCount == 1 && model.KeyCount == 2 && pixels[16383] == (16383 & 0x7FFF));
+
+        bytes = MakeIcn(1, 0x03, Bytes(), 3);
+        CHECK(ParseIcnBytes(bytes) == Storage::IcnResult::OK && model.VertexCount == 3);
+        CHECK(model.VertexCapacity >= limit);
+
+        bytes = MakeIcn(2, 0x07, RawTexture(), limit + 3);
+        CHECK(ParseIcnBytes(bytes) == Storage::IcnResult::TOO_MANY_VERTICES);
+
+        bytes = MakeIcn(1, 0x03, Bytes(), 1500);
+        CHECK(ParseIcnBytes(bytes) == Storage::IcnResult::OK && model.VertexCount == 1500);
+
+        Storage::IcnModel fresh;
+        CHECK(Storage::ParseIcn(std::span<const u8>(bytes), fresh, std::span<u16>(pixels)) == Storage::IcnResult::OK);
+        CHECK(fresh.VertexCapacity == 1500 && fresh.PositionCapacity == 1500);
     }
 
     void TestIcnTruncated()
@@ -337,8 +364,12 @@ namespace
         CHECK(ParseIcnBytes(bad) == Storage::IcnResult::BAD_COUNT || ParseIcnBytes(bad) == Storage::IcnResult::TOO_MANY_VERTICES);
 
         bad = bytes;
-        PutU32(bad, 16, 3000);
+        PutU32(bad, 16, Storage::ICN_MAX_VERTICES + 3);
         CHECK(ParseIcnBytes(bad) == Storage::IcnResult::TOO_MANY_VERTICES);
+
+        bad = bytes;
+        PutU32(bad, 16, Storage::ICN_MAX_VERTICES);
+        CHECK(ParseIcnBytes(bad) == Storage::IcnResult::TOO_SHORT);
 
         bad = bytes;
         PutU32(bad, 16, 0);
@@ -530,6 +561,7 @@ int main()
     TestIconSys();
     TestIconSysHostile();
     TestIcnValid();
+    TestIcnLarge();
     TestIcnTruncated();
     TestIcnHostile();
     TestIcnHostileTexture();

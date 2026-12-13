@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <new>
+#include <utility>
 
 namespace Ui
 {
@@ -315,9 +317,47 @@ namespace Ui
         return weights;
     }
 
+    bool IconMesh::Reserve(const usize triangles)
+    {
+        if (triangles <= Capacity) return true;
+
+        std::unique_ptr<Gs::MeshVertex[]> vertices(new (std::nothrow) Gs::MeshVertex[triangles * 3]);
+        std::unique_ptr<u16[]> source(new (std::nothrow) u16[triangles]);
+        if (!vertices || !source) return false;
+
+        Vertices = std::move(vertices);
+        Source = std::move(source);
+        Capacity = triangles;
+        return true;
+    }
+
+    bool IconScratch::Reserve(const usize vertices)
+    {
+        if (vertices <= Capacity) return true;
+
+        const usize triangles = vertices / 3;
+        std::unique_ptr<float[]> x(new (std::nothrow) float[vertices]);
+        std::unique_ptr<float[]> y(new (std::nothrow) float[vertices]);
+        std::unique_ptr<float[]> z(new (std::nothrow) float[vertices]);
+        std::unique_ptr<u16[]> selected(new (std::nothrow) u16[triangles]);
+        std::unique_ptr<u8[]> bin(new (std::nothrow) u8[triangles]);
+        if (!x || !y || !z || !selected || !bin) return false;
+
+        X = std::move(x);
+        Y = std::move(y);
+        Z = std::move(z);
+        Selected = std::move(selected);
+        Bin = std::move(bin);
+        Capacity = vertices;
+        return true;
+    }
+
     bool BuildIconMesh(const Storage::IconView& icon, const IconPlacement& placement, IconScratch& scratch, IconMesh& mesh)
     {
         mesh.TriangleCount = 0;
+
+        const u32 vertices = icon.Header->VertexCount;
+        if (!scratch.Reserve(vertices) || !mesh.Reserve(vertices / 3)) return false;
 
         const Transform transform = MakeTransform(*icon.Header, placement);
         const ShapeWeights weights = WeightsAt(icon, placement.Frames);

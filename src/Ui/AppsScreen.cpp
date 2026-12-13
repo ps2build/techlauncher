@@ -436,7 +436,16 @@ namespace Ui
         if (!pad.WasPressed(Platform::Button::TRIANGLE)) return;
 
         state.IsMenuRequested = true;
-        if (state.Focus < visible.Count) options = PinOf(AppAt(visible, state.Focus));
+        options = FocusedAppPin(state);
+    }
+
+    Storage::Pin FocusedAppPin(const AppsState& state)
+    {
+        const Visible& visible = Filter(state.Filter);
+
+        if (state.Focus >= visible.Count) return Storage::Pin();
+
+        return PinOf(AppAt(visible, state.Focus));
     }
 
     bool TakeAppsMenuRequest(AppsState& state)

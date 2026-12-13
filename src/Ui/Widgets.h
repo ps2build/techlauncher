@@ -104,6 +104,9 @@ namespace Ui
         i32 PaddingY = 1;
     };
 
+    // The width that `DrawBadge` gives to the badge.
+    [[nodiscard]] i32 MeasureBadge(const Gs::LoadedFont& font, std::string_view text, BadgeShape shape = {});
+
     // A button name in a thin frame.
     i32 DrawBadge(Gs::DrawList& list, const Gs::LoadedFont& font, i32 x, i32 centreY, std::string_view text,
                   Gs::Color color, BadgeShape shape = {});

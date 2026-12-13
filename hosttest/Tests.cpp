@@ -20,6 +20,7 @@
 #include "Ui/HexViewText.h"
 #include "Ui/KeyGrid.h"
 #include "Ui/MarkSet.h"
+#include "Ui/StripFit.h"
 
 #include <cstdio>
 #include <cstring>
@@ -117,6 +118,22 @@ namespace
 
         CHECK(isReset);
         CHECK(plan.TotalBytes == 0 && plan.RoomBytes == 0 && plan.Skipped == 0);
+    }
+
+    void TestStripFit()
+    {
+        const i32 widths[] = {80, 100, 80, 60};
+
+        CHECK(Ui::CountFittingItems(widths, 18, 1000) == 4);
+        CHECK(Ui::CountFittingItems(widths, 18, 80 + 18 + 100 + 18 + 80 + 18 + 60) == 4);
+        CHECK(Ui::CountFittingItems(widths, 18, 80 + 18 + 100 + 18 + 80 + 18 + 59) == 3);
+        CHECK(Ui::CountFittingItems(widths, 18, 80 + 18 + 100) == 2);
+        CHECK(Ui::CountFittingItems(widths, 18, 80 + 18 + 99) == 1);
+        CHECK(Ui::CountFittingItems(widths, 18, 80) == 1);
+        CHECK(Ui::CountFittingItems(widths, 18, 79) == 0);
+        CHECK(Ui::CountFittingItems(widths, 18, 0) == 0);
+        CHECK(Ui::CountFittingItems(widths, 18, -5) == 0);
+        CHECK(Ui::CountFittingItems({}, 18, 100) == 0);
     }
 
     void TestPaths()
@@ -931,6 +948,7 @@ int main()
     TestPercent();
     TestRoom();
     TestClose();
+    TestStripFit();
     TestResetPlan();
     TestPaths();
     TestVerdicts();

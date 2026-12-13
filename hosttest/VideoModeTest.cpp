@@ -107,9 +107,10 @@ namespace
     {
         const Gs::VideoMode& mode = Gs::ModeOf(Gs::DEFAULT_VIDEO_MODE);
 
-        CHECK(Gs::DEFAULT_VIDEO_MODE == Gs::VideoModeId::HD_720P);
+        CHECK(Gs::DEFAULT_VIDEO_MODE == Gs::VideoModeId::SD_480I);
         CHECK(static_cast<u8>(Gs::DEFAULT_VIDEO_MODE) == 0);
-        CHECK(mode.BufferWidth == 640 && mode.BufferHeight == 720);
+        CHECK(mode.Name == "480i" && mode.IsInterlaced && !mode.IsDigitalTv());
+        CHECK(mode.BufferWidth == 640 && mode.BufferHeight == 448);
         CHECK(Gs::BUFFER_COUNT == 2);
         CHECK(Gs::IsScaled(mode));
         CHECK(!Gs::IsScaled(Gs::ModeOf(Gs::VideoModeId::HD_1080I)));
@@ -362,11 +363,11 @@ namespace
 
         CHECK(!Gs::ModeOfHeldButtons(0, false, id));
         CHECK(!Gs::ModeOfHeldButtons(static_cast<u16>(Platform::Button::CROSS), true, id));
-        CHECK(Gs::ModeOfHeldButtons(TRIANGLE, false, id) && id == Gs::VideoModeId::ED_480P);
-        CHECK(Gs::ModeOfHeldButtons(TRIANGLE, true, id) && id == Gs::VideoModeId::ED_480P);
+        CHECK(Gs::ModeOfHeldButtons(TRIANGLE, false, id) && id == Gs::VideoModeId::SD_480I);
+        CHECK(Gs::ModeOfHeldButtons(TRIANGLE, true, id) && id == Gs::VideoModeId::SD_480I);
         CHECK(Gs::ModeOfHeldButtons(SQUARE, false, id) && id == Gs::VideoModeId::SD_480I);
         CHECK(Gs::ModeOfHeldButtons(SQUARE, true, id) && id == Gs::VideoModeId::SD_576I);
-        CHECK(Gs::ModeOfHeldButtons(TRIANGLE | SQUARE, true, id) && id == Gs::VideoModeId::ED_480P);
+        CHECK(Gs::ModeOfHeldButtons(TRIANGLE | SQUARE, true, id) && id == Gs::VideoModeId::SD_480I);
         CHECK(Gs::ModeOfHeldButtons(SQUARE | static_cast<u16>(Platform::Button::L1), false, id) &&
               id == Gs::VideoModeId::SD_480I);
     }
@@ -399,7 +400,7 @@ namespace
                 CHECK(!selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id));
             }
 
-            CHECK(selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::ED_480P);
+            CHECK(selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::SD_480I);
             CHECK(!selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id));
         }
 
@@ -415,7 +416,7 @@ namespace
                 CHECK(!selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id));
             }
 
-            CHECK(selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::ED_480P);
+            CHECK(selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::SD_480I);
         }
 
         {
@@ -464,7 +465,7 @@ namespace
             }
 
             CHECK(selector.Update(Held(TRIANGLE | SQUARE), Gs::ConsoleRegion::PENDING, id) &&
-                  id == Gs::VideoModeId::ED_480P);
+                  id == Gs::VideoModeId::SD_480I);
         }
     }
 }

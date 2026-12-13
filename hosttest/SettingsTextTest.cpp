@@ -88,8 +88,13 @@ namespace
         video.Video = Gs::VideoModeId::ED_480P;
         Check(Build("", video) == "video=480p\n", "video is added");
         Check(Build("video=720p\n", video) == "video=480p\n", "video is replaced");
-        Check(Build("video=480p\n", Storage::Settings{}) == "video=720p\n", "video goes back");
+        Check(Build("video=480p\n", Storage::Settings{}) == "video=480i\n", "video goes back");
         Check(Build("", Storage::Settings{}).empty(), "default video adds no line");
+
+        Storage::Settings hd720;
+        hd720.Video = Gs::VideoModeId::HD_720P;
+        Check(Build("", hd720) == "video=720p\n", "720p is added");
+        Check(Storage::ParseConfigSettings("video=480i\n") == Storage::Settings{}, "480i is the default");
 
         Storage::Settings still;
         still.IconAnimation = Storage::IconAnimationMode::OFF;
@@ -105,11 +110,11 @@ namespace
         hd1080.Video = Gs::VideoModeId::HD_1080I;
         Check(Build("", hd1080) == "video=1080i\n", "1080i is added");
         Check(Storage::ParseConfigSettings("video=1080i\n").Video == Gs::VideoModeId::HD_1080I, "video 1080i");
-        Check(Storage::ParseConfigSettings("").Video == Gs::VideoModeId::HD_720P, "no line gives 720p");
+        Check(Storage::ParseConfigSettings("").Video == Gs::VideoModeId::SD_480I, "no line gives 480i");
         Check(Storage::ParseConfigSettings("video=576i\n").Video == Gs::VideoModeId::SD_576I, "video 576i");
         Check(Storage::ParseConfigSettings("video=480i\n").Video == Gs::VideoModeId::SD_480I, "video 480i");
         Check(Storage::ParseConfigSettings("video=720p\n").Video == Gs::VideoModeId::HD_720P, "video 720p");
-        Check(Storage::ParseConfigSettings("video=vga\n").Video == Gs::VideoModeId::HD_720P, "unknown video");
+        Check(Storage::ParseConfigSettings("video=vga\n").Video == Gs::VideoModeId::SD_480I, "unknown video");
 
         Storage::Settings sorted;
         sorted.FilesSort = Storage::SortMode::SIZE;

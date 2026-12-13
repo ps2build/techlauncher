@@ -73,7 +73,8 @@ namespace Ui
         if (spentVertices + vertices > FRAME_VERTEX_BUDGET) return false;
         if (list.WritesLeft() < vertices * WRITES_PER_VERTEX + WRITES_FOR_SCREEN) return false;
 
-        const IconPlacement placement = {shape, pose, clockFrames, opacity};
+        const float frame = isAnimationOn ? clockFrames : 0.0f;
+        const IconPlacement placement = {shape, pose, frame, opacity};
         if (!BuildIconMesh(icon.View, placement, scratch, mesh)) return false;
 
         if (IsAnimated(icon.View)) Motion::NoteMoving();

@@ -8,6 +8,7 @@ namespace Motion
 
         float rate = 59.94f;
         Field now = 0;
+        Field wallNow = 0;
         u32 lastStep = 0;
     }
 
@@ -20,11 +21,17 @@ namespace Motion
     {
         lastStep = elapsedFields < MAX_STEP ? elapsedFields : MAX_STEP;
         now += lastStep;
+        wallNow += elapsedFields;
     }
 
     Field Now()
     {
         return now;
+    }
+
+    Field WallNow()
+    {
+        return wallNow;
     }
 
     float FieldsIn(const float seconds)

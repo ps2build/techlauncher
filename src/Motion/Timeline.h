@@ -12,6 +12,7 @@ namespace Motion
         Field Start = 0;
         u32 Fields = 0;
         bool IsBegun = false;
+        bool IsWall = false;
     };
 
     void Begin(Timeline& timeline, float seconds);
@@ -26,6 +27,9 @@ namespace Motion
     // Starts a stopwatch: a timeline that measures the time since this call. It does not note motion, because the
     // caller can restart it in each loop.
     void Restart(Timeline& timeline);
+
+    // Starts a stopwatch for a timeout. It counts the fields of a long stop in full, which `Restart` does not.
+    void RestartWall(Timeline& timeline);
 
     // Puts the timeline back to the state before `Begin`.
     void Stop(Timeline& timeline);

@@ -47,6 +47,15 @@ namespace Motion
         timeline.Start = Now();
         timeline.Fields = 0;
         timeline.IsBegun = true;
+        timeline.IsWall = false;
+    }
+
+    void RestartWall(Timeline& timeline)
+    {
+        timeline.Start = WallNow();
+        timeline.Fields = 0;
+        timeline.IsBegun = true;
+        timeline.IsWall = true;
     }
 
     void Stop(Timeline& timeline)
@@ -99,6 +108,8 @@ namespace Motion
     {
         if (!timeline.IsBegun) return 0.0f;
 
-        return SecondsIn(static_cast<float>(Now() - timeline.Start));
+        const Field present = timeline.IsWall ? WallNow() : Now();
+
+        return SecondsIn(static_cast<float>(present - timeline.Start));
     }
 }

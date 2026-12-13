@@ -173,7 +173,7 @@ namespace Ui
         dialog.DeclineLabel.Assign(declineLabel);
         dialog.Focus = 1;
         dialog.TimeoutSeconds = timeoutSeconds;
-        Motion::Restart(dialog.Timeout);
+        Motion::RestartWall(dialog.Timeout);
         Motion::Settle(dialog.FocusPosition, Motion::Values<1>{1.0f});
         dialog.IsOpen = true;
         StartRise(dialog.Rise);

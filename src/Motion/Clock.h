@@ -16,6 +16,10 @@ namespace Motion
 
     [[nodiscard]] Field Now();
 
+    // The same count without the limit of `Tick`: it counts every field, also the fields of a long stop. Timeouts use
+    // it, so that they last the same time on the clock of the wall.
+    [[nodiscard]] Field WallNow();
+
     // The number of fields in `seconds`.
     [[nodiscard]] float FieldsIn(float seconds);
 

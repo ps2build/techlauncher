@@ -321,6 +321,19 @@ namespace
         Motion::Tick(40);
         CHECK(Motion::Now() - before == 4);
     }
+
+    void TestWallStopwatchCountsStall()
+    {
+        Motion::Timeline wall;
+        Motion::Timeline clamped;
+        Motion::RestartWall(wall);
+        Motion::Restart(clamped);
+
+        Motion::Tick(40);
+
+        CHECK(IsNear(Motion::SecondsOf(wall), 40.0f / 59.94f));
+        CHECK(IsNear(Motion::SecondsOf(clamped), 4.0f / 59.94f));
+    }
 }
 
 int main()
@@ -340,6 +353,7 @@ int main()
     TestStillPhase();
     TestSwingCurve();
     TestClockClamp();
+    TestWallStopwatchCountsStall();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

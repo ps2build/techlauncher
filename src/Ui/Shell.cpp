@@ -45,7 +45,7 @@ namespace Ui
         {
             if (IsWorkerReady() || state.IsWorkerWaitOver) return false;
 
-            if (!state.BootWait.IsBegun) Motion::Restart(state.BootWait);
+            if (!state.BootWait.IsBegun) Motion::RestartWall(state.BootWait);
             if (Motion::SecondsOf(state.BootWait) < Motion::Token::WORKER_WAIT) return true;
 
             state.IsWorkerWaitOver = true;
@@ -262,7 +262,7 @@ namespace Ui
             if (!state.IsStarting) return false;
             if (IsWaitingForWorker(state)) return true;
 
-            if (!state.StartWait.IsBegun) Motion::Restart(state.StartWait);
+            if (!state.StartWait.IsBegun) Motion::RestartWall(state.StartWait);
 
             const bool isLoaded = Storage::IsConfigLoaded();
             const bool isTimedOut = Motion::SecondsOf(state.StartWait) >= Motion::Token::CONFIG_WAIT;

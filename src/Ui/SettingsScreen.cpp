@@ -1,6 +1,7 @@
 #include "Ui/SettingsScreen.h"
 
 #include "Gs/Display.h"
+#include "Gs/VideoRequest.h"
 #include "Storage/ConsoleInfo.h"
 #include "Storage/FileOps.h"
 #include "Storage/Settings.h"
@@ -105,21 +106,56 @@ namespace Ui
             state.IsAskingPowerOff = true;
         }
 
-        void AskToKeepVideo(SettingsState& state, ConfirmDialog& confirm, const Gs::VideoModeId previous)
+        // The settings of the rows. The video row shows the mode on screen, which can differ from the stored mode.
+        Storage::Settings ShownSettings()
         {
-            const i32 frames = VIDEO_CONFIRM_SECONDS * Gs::ModeOf(Storage::CurrentSettings().Video).RefreshHz;
+            Storage::Settings shown = Storage::CurrentSettings();
+
+            shown.Video = Gs::ActiveModeId();
+            return shown;
+        }
+
+        void StoreVideo(const Gs::VideoModeId id)
+        {
+            Storage::Settings settings = Storage::CurrentSettings();
+
+            settings.Video = id;
+            Storage::ChangeSettings(settings);
+        }
+
+        void AskToKeepVideo(SettingsState& state, ConfirmDialog& confirm, const Gs::VideoModeId trial)
+        {
+            const i32 frames = VIDEO_CONFIRM_SECONDS * Gs::ModeOf(trial).RefreshHz;
 
             OpenConfirm(confirm, "Keep this video mode?", "", "Keep", "Revert", frames);
             state.IsAskingVideo = true;
-            state.PreviousVideo = previous;
+            state.PreviousVideo = Gs::ActiveModeId();
+            state.TrialVideo = trial;
+            Gs::RequestVideoMode(trial);
         }
 
-        void ChangeSettingsOf(SettingsState& state, ConfirmDialog& confirm, const Storage::Settings& next)
+        // A new video mode is on screen but not stored until the user keeps it.
+        void ChangeVideo(SettingsState& state, ConfirmDialog& confirm, const Gs::VideoModeId next)
         {
-            const Gs::VideoModeId previous = Storage::CurrentSettings().Video;
+            if (next != Gs::ActiveModeId())
+            {
+                AskToKeepVideo(state, confirm, next);
+                return;
+            }
+
+            if (next != Storage::CurrentSettings().Video) StoreVideo(next);
+        }
+
+        void ChangeSettingsOf(SettingsState& state, ConfirmDialog& confirm, const SettingId id,
+                              const Storage::Settings& next)
+        {
+            if (id == SettingId::VIDEO_MODE)
+            {
+                ChangeVideo(state, confirm, next.Video);
+                return;
+            }
 
             Storage::ChangeSettings(next);
-            if (next.Video != previous) AskToKeepVideo(state, confirm, previous);
         }
 
         void UpdateRows(SettingsState& state, const Platform::PadState pad, ConfirmDialog& confirm)
@@ -136,11 +172,11 @@ namespace Ui
 
             if (HasValueToChange(row))
             {
-                const Storage::Settings& current = Storage::CurrentSettings();
+                const Storage::Settings current = ShownSettings();
 
-                if (pad.WasPressed(Platform::Button::LEFT)) ChangeSettingsOf(state, confirm, Stepped(current, row.Id, -1));
-                if (pad.WasPressed(Platform::Button::RIGHT)) ChangeSettingsOf(state, confirm, Stepped(current, row.Id, 1));
-                if (pad.WasPressed(Platform::Button::TRIANGLE)) ChangeSettingsOf(state, confirm, Reset(current, row.Id));
+                if (pad.WasPressed(Platform::Button::LEFT)) ChangeSettingsOf(state, confirm, row.Id, Stepped(current, row.Id, -1));
+                if (pad.WasPressed(Platform::Button::RIGHT)) ChangeSettingsOf(state, confirm, row.Id, Stepped(current, row.Id, 1));
+                if (pad.WasPressed(Platform::Button::TRIANGLE)) ChangeSettingsOf(state, confirm, row.Id, Reset(current, row.Id));
             }
 
             if (pad.WasPressed(Platform::Button::CIRCLE)) state.IsInRows = false;
@@ -188,7 +224,7 @@ namespace Ui
         void DrawValue(Gs::DrawList& list, const SettingRow& row, const i32 centreY, const RowLook look,
                        const Fonts& fonts)
         {
-            const Storage::Settings& settings = Storage::CurrentSettings();
+            const Storage::Settings settings = ShownSettings();
             const bool isFocused = look == RowLook::FOCUSED;
 
             if (row.Kind == ValueKind::ACTION) return;
@@ -264,13 +300,8 @@ namespace Ui
             if (choice == ConfirmChoice::NONE) return true;
 
             state.IsAskingVideo = false;
-            if (choice == ConfirmChoice::DECLINE)
-            {
-                Storage::Settings reverted = Storage::CurrentSettings();
-
-                reverted.Video = state.PreviousVideo;
-                Storage::ChangeSettings(reverted);
-            }
+            if (choice == ConfirmChoice::ACCEPT) StoreVideo(state.TrialVideo);
+            if (choice == ConfirmChoice::DECLINE) Gs::RequestVideoMode(state.PreviousVideo);
 
             return true;
         }

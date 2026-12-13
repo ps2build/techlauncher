@@ -9,6 +9,13 @@ namespace Platform
         constexpr u16 CROSS = static_cast<u16>(Button::CROSS);
         constexpr u16 CIRCLE = static_cast<u16>(Button::CIRCLE);
 
+        u8 AxisOf(const i32 centre, const i32 offset)
+        {
+            const i32 axis = centre + offset * 127 / 100;
+
+            return static_cast<u8>(axis < 1 ? 1 : (axis > 255 ? 255 : axis));
+        }
+
         i32 OffsetOf(const u8 axis)
         {
             return static_cast<i32>(axis) - STICK_CENTRE;
@@ -26,6 +33,14 @@ namespace Platform
         {
             return static_cast<u16>(offset < 0 ? low : high);
         }
+    }
+
+    StickAxes AxesOf(const i32 x, const i32 y)
+    {
+        StickAxes axes;
+        axes.Horizontal = AxisOf(STICK_CENTRE, x);
+        axes.Vertical = AxisOf(STICK_CENTRE, -y);
+        return axes;
     }
 
     u16 StickDirections(const StickAxes axes, const u16 previous)

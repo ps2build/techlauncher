@@ -31,6 +31,10 @@ namespace Platform
         u32 HeldFrames = 0;
     };
 
+    // The axis values of a stick position from -100 to 100, 128 in the centre. A positive `y` is up, thus a lower axis
+    // value.
+    [[nodiscard]] StickAxes AxesOf(i32 x, i32 y);
+
     // The D-pad bits that the stick holds. `previous` is the result of the last call. If both axes are past the
     // threshold, only the axis that is farther from the centre counts.
     [[nodiscard]] u16 StickDirections(StickAxes axes, u16 previous);

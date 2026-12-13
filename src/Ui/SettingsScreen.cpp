@@ -240,12 +240,20 @@ namespace Ui
             ShowPending(state.Video, next, Gs::ActiveModeId());
         }
 
-        // The mode of the row is on screen but not stored until the user keeps it.
+        // A new mode is on screen but not stored until the user keeps it. A mode that is on screen already, from the
+        // buttons held at the start, is stored at once.
         void ApplyVideo(SettingsState& state, ConfirmDialog& confirm)
         {
-            Gs::VideoModeId next = Gs::DEFAULT_VIDEO_MODE;
+            const Gs::VideoModeId active = Gs::ActiveModeId();
+            Gs::VideoModeId next = active;
 
-            if (TakePending(state.Video, Gs::ActiveModeId(), next)) AskToKeepVideo(state, confirm, next);
+            if (TakePending(state.Video, active, next))
+            {
+                AskToKeepVideo(state, confirm, next);
+                return;
+            }
+
+            if (active != Storage::CurrentSettings().Video) StoreVideo(active);
         }
 
         void DiscardVideo(SettingsState& state)

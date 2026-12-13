@@ -23,7 +23,7 @@ namespace Gs
     // True if `argument` is the name of a mode.
     [[nodiscard]] bool ModeOfArgument(std::string_view argument, VideoModeId& id);
 
-    // The mode that the buttons in `held` choose. Triangle chooses 480p. Square chooses 576i on a PAL console and 480i
+    // The mode that the buttons in `held` choose. Triangle chooses 480i. Square chooses 576i on a PAL console and 480i
     // on another console. Returns false if neither button is held.
     [[nodiscard]] bool ModeOfHeldButtons(u16 held, bool isPalConsole, VideoModeId& id);
 

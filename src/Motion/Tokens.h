@@ -46,18 +46,18 @@ namespace Motion
         inline constexpr Move VEIL_REVEAL = {0.4f, EASE_IN_OUT, 0.0f};
         inline constexpr Move VEIL_COVER = {0.3f, EASE_IN_OUT, 0.0f};
 
-        inline constexpr Move ROW_MOVE = {0.36f, ROW_CURVE, 0.0f};
-        inline constexpr Move ROW_FADE = {0.36f, EASE_IN_OUT, 0.0f};
-        inline constexpr Move CAPTION_FADE = {0.22f, EASE_IN_OUT, 0.22f};
-        inline constexpr Move PIN_LIFT = {0.18f, EASE_IN_OUT, 0.0f};
+        inline constexpr Move ROW_MOVE = {0.18f, ROW_CURVE, 0.0f};
+        inline constexpr Move ROW_FADE = {0.18f, EASE_IN_OUT, 0.0f};
+        inline constexpr Move CAPTION_FADE = {0.11f, EASE_IN_OUT, 0.11f};
+        inline constexpr Move PIN_LIFT = {0.09f, EASE_IN_OUT, 0.0f};
 
-        inline constexpr Move FOCUS_GLIDE = {0.12f, EASE_OUT, 0.0f};
-        inline constexpr Move DIM_IN = {0.15f, EASE_OUT, 0.0f};
-        inline constexpr Move DIM_OUT = {0.12f, EASE_OUT, 0.0f};
-        inline constexpr Move PANEL_OPEN = {0.15f, EASE_OUT, 0.0f};
-        inline constexpr Move SECTION_ENTER = {0.2f, EASE_OUT, 0.0f};
-        inline constexpr Move VALUE_CHANGE = {0.12f, EASE_OUT, 0.0f};
-        inline constexpr Move ARROW_NUDGE = {0.18f, EASE_IN_OUT, 0.0f};
+        inline constexpr Move FOCUS_GLIDE = {0.06f, EASE_OUT, 0.0f};
+        inline constexpr Move DIM_IN = {0.075f, EASE_OUT, 0.0f};
+        inline constexpr Move DIM_OUT = {0.06f, EASE_OUT, 0.0f};
+        inline constexpr Move PANEL_OPEN = {0.075f, EASE_OUT, 0.0f};
+        inline constexpr Move SECTION_ENTER = {0.1f, EASE_OUT, 0.0f};
+        inline constexpr Move VALUE_CHANGE = {0.06f, EASE_OUT, 0.0f};
+        inline constexpr Move ARROW_NUDGE = {0.09f, EASE_IN_OUT, 0.0f};
         inline constexpr Move PROGRESS_FILL = {0.2f, LINEAR, 0.0f};
 
         inline constexpr Move NOTICE_IN = {0.15f, EASE_OUT, 0.15f};

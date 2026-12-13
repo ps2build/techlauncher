@@ -1,6 +1,5 @@
 #include "Ui/SettingsScreen.h"
 
-#include "Motion/Curve.h"
 #include "Storage/ConsoleInfo.h"
 #include "Storage/FileOps.h"
 #include "Storage/Settings.h"
@@ -130,7 +129,7 @@ namespace Ui
 
             Motion::Settle(state.ValueHidden, Motion::Values<1>{1.0f});
             Motion::Start(state.ValueHidden, Motion::Token::VALUE_CHANGE, Motion::Values<1>{0.0f});
-            Motion::Begin(state.Nudge, Motion::Token::ARROW_NUDGE.Seconds);
+            Motion::BeginSwing(state.Nudge, Motion::Token::ARROW_NUDGE);
             state.NudgeSide = direction;
         }
 
@@ -139,11 +138,27 @@ namespace Ui
         {
             if (state.NudgeSide != side) return 0;
 
-            const float progress = Motion::ProgressOf(state.Nudge);
-            const float out = progress < 0.5f ? Motion::Ease(Motion::Token::ARROW_NUDGE.Ease, progress * 2.0f)
-                                              : 1.0f - Motion::Ease(Motion::Token::ARROW_NUDGE.Ease, progress * 2.0f - 1.0f);
+            const float out = Motion::SwingOf(state.Nudge, Motion::Token::ARROW_NUDGE);
 
             return static_cast<i32>(std::lround(NUDGE_PIXELS * out)) * side;
+        }
+
+        // The ring jumps with the rows. It glides only while the swatch row has the focus.
+        void MoveSwatchRing(SettingsState& state)
+        {
+            const std::span<const SettingRow> rows = RowsOf(state);
+            const bool isOnSwatches =
+                state.IsInRows && !rows.empty() && rows[static_cast<usize>(state.Row)].Kind == ValueKind::SWATCHES;
+            const Motion::Values<1> chosen = {
+                static_cast<float>(std::max(0, ChosenSwatchOf(Storage::CurrentSettings(), SettingId::COLOUR_SET)))};
+
+            if (isOnSwatches)
+            {
+                Motion::Start(state.RingIndex, Motion::Token::FOCUS_GLIDE, chosen);
+                return;
+            }
+
+            Motion::Settle(state.RingIndex, chosen);
         }
 
         void UpdateRows(SettingsState& state, const Platform::PadState pad, ConfirmDialog& confirm)
@@ -199,16 +214,19 @@ namespace Ui
             }
         }
 
-        void DrawSwatchRow(Gs::DrawList& list, const i32 centreY, const i32 chosen)
+        void DrawSwatchRow(Gs::DrawList& list, const i32 centreY, const SettingsState& state)
         {
-            i32 x = VALUE_CENTRE - SWATCHES_WIDTH / 2;
+            const i32 left = VALUE_CENTRE - SWATCHES_WIDTH / 2;
+            i32 x = left;
 
             for (i32 i = 0; i < SWATCH_COUNT; i++)
             {
-                const Gs::Color color = SwatchOf(static_cast<Storage::ColourSet>(i));
-
-                x += DrawSwatch(list, x, centreY, color, i == chosen) + SWATCH_GAP;
+                x += DrawSwatch(list, x, centreY, SwatchOf(static_cast<Storage::ColourSet>(i))) + SWATCH_GAP;
             }
+
+            const float ringIndex = Motion::ValueOf(state.RingIndex)[0];
+
+            DrawSwatchRing(list, left + static_cast<i32>(std::lround(ringIndex * (SWATCH_SIZE + SWATCH_GAP))), centreY);
         }
 
         void DrawValue(Gs::DrawList& list, const SettingRow& row, const i32 centreY, const RowLook look,
@@ -227,7 +245,7 @@ namespace Ui
 
             if (row.Kind == ValueKind::SWATCHES)
             {
-                DrawSwatchRow(list, centreY, ChosenSwatchOf(settings, row.Id));
+                DrawSwatchRow(list, centreY, state);
             }
             else
             {
@@ -288,6 +306,7 @@ namespace Ui
 
         MoveFocusPane(state.RailPane, RailRectOf(state.Group));
         MoveFocusPane(state.RowPane, RowRectOf(state.Row));
+        MoveSwatchRing(state);
     }
 
     bool AnswerSettingsConfirm(SettingsState& state, const ConfirmChoice choice)

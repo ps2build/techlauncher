@@ -27,9 +27,12 @@ namespace Ui
         FocusGlide RailPane;
         FocusGlide RowPane;
 
-        // The value text of the current row comes in after a change: 1 hides it, 0 shows it. The arrow on the side of the change moves out
-        // and back.
+        // The value text of the current row comes in after a change: 1 hides it, 0 shows it. The arrow on the side of
+        // the change moves out and back.
         Motion::Tween<1> ValueHidden;
+
+        // The place of the ring of the chosen swatch, as a swatch index. The ring glides to a new swatch.
+        Motion::Tween<1> RingIndex;
         Motion::Timeline Nudge;
         i32 NudgeSide = 0;
     };

@@ -23,6 +23,7 @@ IRX_ID("launcher_monitor", 1, 1);
 #define CARD_POLL_TICKS 4u
 #define USB_PROBE_TICKS 8u
 #define BATCH_ENTRY_LIMIT 64u
+#define MMCE_PROBE_LIMIT 3u
 
 struct device
 {
@@ -88,6 +89,12 @@ static int table_lock = -1;
 static uint32_t table_sequence = 0;
 
 static volatile int usb_connected = 0;
+
+// An MMCE is also a memory card. Its probe holds the SIO2 bus, and on a port without an MMCE it lasts until a timeout,
+// thus the monitor probes it only after a card arrives in the port. `mmce_card_generation` is the card generation
+// that the probes belong to.
+static uint16_t mmce_card_generation[2] = {0xFFFFu, 0xFFFFu};
+static uint32_t mmce_probes[2] = {0, 0};
 
 static volatile int card_poll_thread_id = 0;
 static volatile int is_card_poll_woken = 0;
@@ -246,18 +253,38 @@ static int poll_card(const uint32_t port, const uint32_t busy_device, const uint
     return probe == MONITOR_PROBE_PRESENT;
 }
 
-// An MMCE answers on the bus of the memory card port that holds it, thus the card poll thread probes it between the
-// cards.
-static void poll_mmce(const uint32_t index, const uint32_t busy_device, const uint32_t age)
+static int is_online_state(const uint8_t state)
 {
+    return state == MONITOR_STATE_READY || state == MONITOR_STATE_SLOW || state == MONITOR_STATE_UNRESPONSIVE;
+}
+
+static void poll_mmce(const uint32_t port, const uint32_t busy_device, const uint32_t age)
+{
+    const uint32_t index = MONITOR_DEVICE_MMCE_1 + port;
+    const struct monitor_machine* const card = &devices[port].machine;
+
     if (busy_device == index)
     {
         apply_observation(index, MONITOR_MEDIA_OPENABLE, age);
         return;
     }
 
-    if (busy_device != NO_DEVICE) return;
+    if (mmce_card_generation[port] != card->generation)
+    {
+        mmce_card_generation[port] = card->generation;
+        mmce_probes[port] = 0;
+    }
 
+    if (!is_online_state(card->state))
+    {
+        apply_observation(index, MONITOR_MEDIA_NONE, 0);
+        return;
+    }
+
+    if (busy_device != NO_DEVICE || mmce_probes[port] >= MMCE_PROBE_LIMIT) return;
+    if (is_online_state(devices[index].machine.state)) return;
+
+    mmce_probes[port]++;
     begin_probe(index);
     apply_observation(index, probe_root(devices[index].root) ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_NONE, 0);
 }
@@ -333,12 +360,13 @@ static void card_poll_thread_main(void* const argument)
             if (is_requested) answer_refresh(port, is_present);
         }
 
-        for (uint32_t index = MONITOR_DEVICE_MMCE_1; index <= MONITOR_DEVICE_MMCE_2; index++)
+        for (uint32_t port = 0; port < 2; port++)
         {
             const uint32_t busy_device = card_server.operation_device;
             const uint32_t age = busy_device == NO_DEVICE ? 0 : operation_age_ms(&card_server);
 
-            if (busy_device == index || tick % CARD_POLL_TICKS == 0) poll_mmce(index, busy_device, age);
+            if (busy_device == MONITOR_DEVICE_MMCE_1 + port || tick % CARD_POLL_TICKS == 0)
+                poll_mmce(port, busy_device, age);
         }
 
         tick += sleep_until_tick_or_request();

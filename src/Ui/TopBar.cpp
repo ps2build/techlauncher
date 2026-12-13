@@ -13,7 +13,7 @@ namespace Ui
     namespace
     {
         constexpr i32 SECTION_COUNT = static_cast<i32>(Section::COUNT);
-        constexpr std::string_view SECTION_NAMES[SECTION_COUNT] = {"Home", "Apps", "Files", "Tools", "Settings"};
+        constexpr std::string_view SECTION_NAMES[SECTION_COUNT] = {"Home", "Apps", "Files", "Settings"};
 
         constexpr i32 ITEM_GAP = 20;
         constexpr i32 UNDERLINE_GAP = 3;

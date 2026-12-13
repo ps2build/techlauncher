@@ -6,6 +6,7 @@
 #include "Storage/AppDiscovery.h"
 #include "Storage/Config.h"
 #include "Storage/FileOps.h"
+#include "Storage/HexRead.h"
 #include "Storage/LaunchCheck.h"
 #include "Storage/Pins.h"
 #include "Storage/RomRegion.h"
@@ -22,7 +23,6 @@
 #include "Ui/Motion.h"
 #include "Ui/OperationReadout.h"
 #include "Ui/PinMenu.h"
-#include "Ui/ToolsScreen.h"
 #include "Ui/TopBar.h"
 
 #include <cstdio>
@@ -119,6 +119,13 @@ namespace Ui
 
         void UpdateFilesPane(ShellState& state, const Platform::PadState pad)
         {
+            if (state.Files.Hex.IsOpen)
+            {
+                Storage::UpdateHexRead();
+                UpdateHexView(state.Files.Hex, pad);
+                return;
+            }
+
             if (pad.WasPressed(Platform::Button::LEFT))
             {
                 state.Focus = Pane::RAIL;
@@ -159,9 +166,8 @@ namespace Ui
             if (state.Menu.IsOpen) return {MenuHints(), {}, false};
 
             if (state.Current == Section::HOME) return HomeStrip(state.Home);
-            if (state.Current == Section::FILES) return {FilesHints(), {}, true};
+            if (state.Current == Section::FILES) return state.Files.Hex.IsOpen ? HexViewStrip() : Strip{FilesHints(), {}, true};
             if (state.Current == Section::SETTINGS) return SettingsStrip(state.Settings);
-            if (state.Current == Section::TOOLS) return ToolsStrip(state.Tools);
 
             return {state.Current == Section::APPS ? AppsHints() : std::span<const Hint>(), {}, true};
         }
@@ -179,7 +185,7 @@ namespace Ui
         {
             const Section sectionBefore = state.Current;
 
-            if (state.Home.Reorder.IsHeld || state.Tools.Hex.IsOpen) return;
+            if (state.Home.Reorder.IsHeld || state.Files.Hex.IsOpen) return;
 
             if (pad.WasPressed(Platform::Button::L1)) state.Current = StepSection(state.Current, -1);
             if (pad.WasPressed(Platform::Button::R1)) state.Current = StepSection(state.Current, 1);
@@ -214,8 +220,7 @@ namespace Ui
             }
 
             if (state.Current == Section::APPS || HasDeviceRail(state.Current)) UpdateDeviceSection(state, pad);
-            if (state.Current == Section::SETTINGS) UpdateSettingsScreen(state.Settings, pad);
-            if (state.Current == Section::TOOLS) UpdateTools(state.Tools, pad, state.Files, state.Confirm);
+            if (state.Current == Section::SETTINGS) UpdateSettingsScreen(state.Settings, pad, state.Confirm);
         }
 
         // Returns true while the first screen waits for the config file. Chooses the first screen when the wait ends.
@@ -255,7 +260,7 @@ namespace Ui
             const MenuAction action = UpdateMenu(state.Menu, input);
 
             RunPinAction(action, state.MenuPin);
-            RunFilesAction(action, state.Confirm, state.Entry);
+            RunFilesAction(action, state.Files, state.Confirm, state.Entry);
             RunAppsAction(action, state.Apps, state.Menu);
             return Platform::PadState{};
         }
@@ -267,7 +272,7 @@ namespace Ui
 
             const ConfirmChoice choice = UpdateConfirm(state.Confirm, input);
 
-            if (!AnswerToolsConfirm(state.Tools, choice)) AnswerFilesConfirm(choice);
+            if (!AnswerSettingsConfirm(state.Settings, choice)) AnswerFilesConfirm(choice);
             return Platform::PadState{};
         }
 
@@ -427,7 +432,6 @@ namespace Ui
         if (state.Current == Section::FILES) DrawFiles(list, state.Files, state.Focus == Pane::MAIN, fonts);
 
         if (state.Current == Section::SETTINGS) DrawSettingsScreen(list, state.Settings, fonts);
-        if (state.Current == Section::TOOLS) DrawTools(list, state.Tools, fonts);
 
         DrawMenu(list, state.Menu, fonts);
         DrawHelp(list, state.Help, fonts);

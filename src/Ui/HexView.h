@@ -30,7 +30,7 @@ namespace Ui
     // Up and Down move one row. L2 and R2 move one page. Circle closes the view.
     void UpdateHexView(HexViewState& state, Platform::PadState pad);
 
-    // Draws the file information in the title row of the main area, and the rows below it.
+    // Draws the title, the file information in the title row of the main area, and the rows below it.
     void DrawHexView(Gs::DrawList& list, const HexViewState& state, const Fonts& fonts);
 
     [[nodiscard]] Strip HexViewStrip();

@@ -1,5 +1,7 @@
 #include "Ui/SettingsScreen.h"
 
+#include "Storage/ConsoleInfo.h"
+#include "Storage/FileOps.h"
 #include "Storage/Settings.h"
 #include "Ui/Layout.h"
 #include "Ui/Palette.h"
@@ -18,6 +20,9 @@ namespace Ui
             {"T", "Reset"},
             {"O", "Back"},
         };
+
+        constexpr Hint BACK_HINTS[] = {{"O", "Back"}};
+        constexpr Hint POWER_OFF_HINTS[] = {{"X", "Power off"}, {"O", "Back"}};
 
         constexpr std::string_view CHANGE_BUTTONS[] = {"Left / Right"};
 
@@ -71,12 +76,35 @@ namespace Ui
             state.IsInRows = true;
         }
 
+        bool HasValueToChange(const SettingRow& row)
+        {
+            return row.Kind == ValueKind::TEXT || row.Kind == ValueKind::SWATCHES;
+        }
+
+        bool CanPowerOff()
+        {
+            return !Storage::ProgressOfOperation().IsActive && Storage::CanAcceptOperation();
+        }
+
+        bool IsDisabled(const SettingRow& row)
+        {
+            return row.Id == SettingId::POWER_OFF && !CanPowerOff();
+        }
+
+        void AskToPowerOff(SettingsState& state, ConfirmDialog& confirm)
+        {
+            if (!CanPowerOff()) return;
+
+            OpenConfirm(confirm, "Power off?", "", "Power off", "Cancel");
+            state.IsAskingPowerOff = true;
+        }
+
         void ChangeValue(const SettingRow& row, const i32 direction)
         {
             Storage::ChangeSettings(Stepped(Storage::CurrentSettings(), row.Id, direction));
         }
 
-        void UpdateRows(SettingsState& state, const Platform::PadState pad)
+        void UpdateRows(SettingsState& state, const Platform::PadState pad, ConfirmDialog& confirm)
         {
             const std::span<const SettingRow> rows = RowsOf(state);
             const i32 last = static_cast<i32>(rows.size()) - 1;
@@ -86,11 +114,16 @@ namespace Ui
 
             const SettingRow& row = rows[static_cast<usize>(state.Row)];
 
-            if (pad.WasPressed(Platform::Button::LEFT)) ChangeValue(row, -1);
-            if (pad.WasPressed(Platform::Button::RIGHT)) ChangeValue(row, 1);
-            if (pad.WasPressed(Platform::Button::TRIANGLE))
+            if (row.Kind == ValueKind::ACTION && pad.WasPressed(Platform::Button::CROSS)) AskToPowerOff(state, confirm);
+
+            if (HasValueToChange(row))
             {
-                Storage::ChangeSettings(Reset(Storage::CurrentSettings(), row.Id));
+                if (pad.WasPressed(Platform::Button::LEFT)) ChangeValue(row, -1);
+                if (pad.WasPressed(Platform::Button::RIGHT)) ChangeValue(row, 1);
+                if (pad.WasPressed(Platform::Button::TRIANGLE))
+                {
+                    Storage::ChangeSettings(Reset(Storage::CurrentSettings(), row.Id));
+                }
             }
 
             if (pad.WasPressed(Platform::Button::CIRCLE)) state.IsInRows = false;
@@ -141,6 +174,14 @@ namespace Ui
             const Storage::Settings& settings = Storage::CurrentSettings();
             const bool isFocused = look == RowLook::FOCUSED;
 
+            if (row.Kind == ValueKind::ACTION) return;
+
+            if (row.Kind == ValueKind::INFO)
+            {
+                DrawTextRight(list, fonts.BodyStrong, RIGHT - ROW_PADDING, centreY, InfoTextOf(row.Id), Palette::TEXT);
+                return;
+            }
+
             if (row.Kind == ValueKind::SWATCHES)
             {
                 DrawSwatchRow(list, centreY, ChosenSwatchOf(settings, row.Id));
@@ -164,7 +205,8 @@ namespace Ui
             const Gs::LoadedFont& font = look == RowLook::PLAIN ? fonts.Body : fonts.BodyStrong;
 
             DrawRowPane(list, {LEFT, y, RIGHT - LEFT, ROW_HEIGHT}, look);
-            DrawTextMiddle(list, font, LEFT + ROW_PADDING, centreY, row.Label, Palette::TEXT);
+            DrawTextMiddle(list, font, LEFT + ROW_PADDING, centreY, row.Label,
+                           IsDisabled(row) ? Palette::DIM : Palette::TEXT);
             DrawValue(list, row, centreY, look, fonts);
         }
 
@@ -185,15 +227,28 @@ namespace Ui
         }
     }
 
-    void UpdateSettingsScreen(SettingsState& state, const Platform::PadState pad)
+    void UpdateSettingsScreen(SettingsState& state, const Platform::PadState pad, ConfirmDialog& confirm)
     {
+        Storage::UpdateConsoleInfo();
+
         if (state.IsInRows)
         {
-            UpdateRows(state, pad);
+            UpdateRows(state, pad, confirm);
             return;
         }
 
         UpdateRail(state, pad);
+    }
+
+    bool AnswerSettingsConfirm(SettingsState& state, const ConfirmChoice choice)
+    {
+        if (!state.IsAskingPowerOff) return false;
+        if (choice == ConfirmChoice::NONE) return true;
+
+        state.IsAskingPowerOff = false;
+        if (choice == ConfirmChoice::ACCEPT) Storage::RequestPowerOff();
+
+        return true;
     }
 
     void DrawSettingsScreen(Gs::DrawList& list, const SettingsState& state, const Fonts& fonts)
@@ -205,6 +260,12 @@ namespace Ui
     Strip SettingsStrip(const SettingsState& state)
     {
         if (!state.IsInRows) return {{}, {}, false};
+
+        const SettingRow& row = RowsOf(state)[static_cast<usize>(state.Row)];
+
+        if (row.Kind == ValueKind::ACTION && CanPowerOff()) return {POWER_OFF_HINTS, {}, false};
+        if (row.Kind == ValueKind::ACTION) return {BACK_HINTS, {}, false};
+        if (row.Kind == ValueKind::INFO) return {BACK_HINTS, {}, false};
 
         return {HINTS, {CHANGE_BUTTONS, "Change"}, false};
     }

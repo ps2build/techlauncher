@@ -3,6 +3,7 @@
 #include "Gs/DrawList.h"
 #include "Platform/Pad.h"
 #include "Ui/ButtonStrip.h"
+#include "Ui/ConfirmDialog.h"
 #include "Ui/Fonts.h"
 
 namespace Ui
@@ -15,11 +16,19 @@ namespace Ui
 
         // True if the rows have the focus. If not, the rail has it.
         bool IsInRows = false;
+
+        // True while the power off question is open. `AnswerSettingsConfirm` clears it.
+        bool IsAskingPowerOff = false;
     };
 
     // Right and Cross move the focus from the rail to the rows. Circle moves it back. In the rows, Up and Down move,
-    // Left and Right change the value and Triangle sets the default value.
-    void UpdateSettingsScreen(SettingsState& state, Platform::PadState pad);
+    // Left and Right change the value and Triangle sets the default value, in the rows that have a value to change. Cross
+    // on the power off row opens the power off question in `confirm`.
+    void UpdateSettingsScreen(SettingsState& state, Platform::PadState pad, ConfirmDialog& confirm);
+
+    // Does the power off if the question was the question of Settings and the user accepted. Call it with the choice that
+    // `UpdateConfirm` returned. Returns true if the question was the question of Settings.
+    bool AnswerSettingsConfirm(SettingsState& state, ConfirmChoice choice);
 
     void DrawSettingsScreen(Gs::DrawList& list, const SettingsState& state, const Fonts& fonts);
 

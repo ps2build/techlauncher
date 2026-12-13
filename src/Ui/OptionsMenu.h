@@ -21,6 +21,7 @@ namespace Ui
         PASTE_HERE,
         DELETE_ITEMS,
         RENAME,
+        VIEW_AS_HEX,
         NEW_FOLDER,
         VALUE_PREVIOUS,
         VALUE_NEXT,

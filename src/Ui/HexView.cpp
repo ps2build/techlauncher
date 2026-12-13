@@ -162,6 +162,7 @@ namespace Ui
     {
         const Storage::HexData& data = Storage::CurrentHexData();
 
+        DrawTextMiddle(list, fonts.Title, LEFT, TITLE_CENTRE, "Hex viewer", Palette::TEXT);
         DrawFileInfo(list, state, data, fonts);
         DrawHeader(list, fonts);
         DrawRows(list, state, data, fonts);

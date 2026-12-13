@@ -6,6 +6,7 @@
 #include "Storage/Pins.h"
 #include "Ui/ButtonStrip.h"
 #include "Ui/Fonts.h"
+#include "Ui/HexView.h"
 #include "Ui/MarkSet.h"
 
 #include <span>
@@ -27,6 +28,9 @@ namespace Ui
 
         // True if the user asked for the options of the focused row. `TakeFilesMenuRequest` clears it.
         bool IsMenuRequested = false;
+
+        // The viewer of one file. While it is open, it takes the main area and the input of Files.
+        HexViewState Hex;
     };
 
     // Starts the name marquee again. Call it if the list gains the focus.
@@ -47,9 +51,6 @@ namespace Ui
 
     // True if the open folder has listed rows, and the focus is on one of them.
     [[nodiscard]] bool HasFocusedFileRow(const FilesState& state);
-
-    // The path of the focused row if it is a file. The path is empty if the focus is on a folder or on no row.
-    [[nodiscard]] Storage::Path FocusedFilePath(const FilesState& state);
 
     // Returns true one time after the user asked for the options of the focused row.
     [[nodiscard]] bool TakeFilesMenuRequest(FilesState& state);

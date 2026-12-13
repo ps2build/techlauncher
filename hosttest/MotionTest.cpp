@@ -58,12 +58,12 @@ namespace
         Motion::SetFieldRate(59.94f);
         Motion::Tween<1> at60;
         Motion::Start(at60, Motion::Token::ROW_MOVE, Motion::Values<1>{1.0f});
-        CHECK(FieldsUntilSettled(at60) == 22);
+        CHECK(FieldsUntilSettled(at60) == 11);
 
         Motion::SetFieldRate(50.0f);
         Motion::Tween<1> at50;
         Motion::Start(at50, Motion::Token::ROW_MOVE, Motion::Values<1>{1.0f});
-        CHECK(FieldsUntilSettled(at50) == 18);
+        CHECK(FieldsUntilSettled(at50) == 9);
 
         Motion::SetFieldRate(59.94f);
     }
@@ -94,7 +94,7 @@ namespace
     {
         Motion::Tween<1> tween;
         Motion::Start(tween, Motion::Token::ROW_FADE, Motion::Values<1>{1.0f});
-        Step(10);
+        Step(5);
 
         const float before = Motion::ValueOf(tween)[0];
         CHECK(before > 0.05f && before < 0.95f);

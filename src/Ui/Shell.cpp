@@ -197,6 +197,7 @@ namespace Ui
 
             if (state.Current == sectionBefore) return;
 
+            if (sectionBefore == Section::SETTINGS) LeaveSettingsScreen(state.Settings);
             RestartMarquees(state);
             CoverContent(state.Dim);
             if (state.Current == Section::FILES) ShowRailFolder(state);

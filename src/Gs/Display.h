@@ -22,6 +22,14 @@ namespace Gs
     // black after the call.
     void SwitchDisplay(DrawList& list, VideoModeId id);
 
+    // Moves the picture on the screen by `steps` from the place that the mode and the console board give. A step moves
+    // it by one output pixel across and one visible line down. The move stays for the next modes. A mode applies the
+    // steps at the nearest limit of the mode, see `PictureLimitsOf`.
+    void SetPicturePosition(PictureSteps steps);
+
+    // The limits of the picture position in the active mode, with the offset of the console board.
+    [[nodiscard]] PictureLimits ActivePictureLimits();
+
     // Fills both frame buffers with black and shows the first one.
     void ShowBlack(DrawList& list);
 

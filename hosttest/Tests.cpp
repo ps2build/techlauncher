@@ -271,6 +271,12 @@ namespace
         CHECK(ChangedFields(defaults, iconUser) == FIELD_ICON_ANIMATION);
         CHECK(MergeLoadedSettings(iconUser, file, FIELD_ICON_ANIMATION).IconAnimation == IconAnimationMode::OFF);
         CHECK(MergeLoadedSettings(iconUser, file, FIELD_MOTION).IconAnimation == IconAnimationMode::ON);
+
+        Settings positionUser;
+        positionUser.Position = {3, -4};
+        CHECK(ChangedFields(defaults, positionUser) == FIELD_PICTURE_POSITION);
+        CHECK(MergeLoadedSettings(positionUser, file, FIELD_PICTURE_POSITION).Position == PicturePosition({3, -4}));
+        CHECK(MergeLoadedSettings(positionUser, file, FIELD_MOTION).Position == PicturePosition());
     }
 
     void TestItemList()

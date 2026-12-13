@@ -11,6 +11,7 @@ namespace Ui
 {
     enum class SettingId : u8
     {
+        PICTURE_POSITION,
         MOTION,
         ICON_ANIMATION,
         COLOUR_SET,
@@ -24,12 +25,13 @@ namespace Ui
         POWER_OFF,
     };
 
-    // A row shows its value as text, or as one swatch for each colour set. An `INFO` row shows text that the user cannot
-    // change. An `ACTION` row has no value.
+    // A row shows its value as text, as one swatch for each colour set, or as the x and y numbers of the picture
+    // position. An `INFO` row shows text that the user cannot change. An `ACTION` row has no value.
     enum class ValueKind : u8
     {
         TEXT,
         SWATCHES,
+        POSITION,
         INFO,
         ACTION,
     };
@@ -49,7 +51,8 @@ namespace Ui
 
     [[nodiscard]] std::span<const SettingGroup> SettingGroups();
 
-    // `direction` is -1 for the previous value and 1 for the next value. The last value is followed by the first.
+    // `direction` is -1 for the previous value and 1 for the next value. The last value is followed by the first. The
+    // picture position row is not stepped here, because its value depends on the mode on screen.
     [[nodiscard]] Storage::Settings Stepped(const Storage::Settings& settings, SettingId id, i32 direction);
 
     // The default value of the row.

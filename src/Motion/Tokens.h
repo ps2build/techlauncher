@@ -15,7 +15,7 @@ namespace Motion
     };
 
     // A motion that repeats. A cycle that has `RunsReduced` set to false stands still when the Motion setting is
-    // Reduced.
+    // Reduced. A cycle that has `IsIconTurn` set rests at `StillPhase` while the icon turn is off.
     struct Cycle
     {
         float Seconds;
@@ -26,6 +26,8 @@ namespace Motion
 
         // The curve of the part from 0 to 1. A cycle that only repeats uses `LINEAR`.
         Curve Ease = LINEAR;
+
+        bool IsIconTurn = false;
     };
 
     // The duration of `move` for the current Motion setting, in seconds.
@@ -62,10 +64,10 @@ namespace Motion
         inline constexpr Move NOTICE_OUT = {0.3f, EASE_IN_OUT, 0.3f};
         inline constexpr float NOTICE_HOLD = 4.0f;
 
-        inline constexpr Cycle CUBE = {16.0f, false};
-        inline constexpr Cycle CUBE_FOCUSED = {5.0f, false};
-        inline constexpr Cycle HERO_CUBE = {16.0f, false};
-        inline constexpr Cycle HERO_CUBE_FOCUSED = {6.0f, false};
+        inline constexpr Cycle CUBE = {16.0f, false, 0.0f, LINEAR, true};
+        inline constexpr Cycle CUBE_FOCUSED = {5.0f, false, 0.0f, LINEAR, true};
+        inline constexpr Cycle HERO_CUBE = {16.0f, false, 0.0f, LINEAR, true};
+        inline constexpr Cycle HERO_CUBE_FOCUSED = {6.0f, false, 0.0f, LINEAR, true};
         // The spinner that stands still is turned by an eighth of a turn, thus it differs from the pulsing square.
         inline constexpr Cycle SPINNER = {1.4f, false, 0.125f};
         inline constexpr Cycle PULSE = {1.6f, false};

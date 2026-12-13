@@ -8,6 +8,7 @@ namespace Ui
     namespace
     {
         constexpr SettingRow DISPLAY_ROWS[] = {
+            {"Picture position", SettingId::PICTURE_POSITION, ValueKind::POSITION},
             {"Motion", SettingId::MOTION, ValueKind::TEXT},
             {"Icon animation", SettingId::ICON_ANIMATION, ValueKind::TEXT},
             {"Colour set", SettingId::COLOUR_SET, ValueKind::SWATCHES},
@@ -29,7 +30,7 @@ namespace Ui
 
         constexpr SettingGroup GROUPS[] = {
             {"Display", DISPLAY_ROWS},
-            {"Console info", CONSOLE_ROWS},
+            {"About this console", CONSOLE_ROWS},
             {"Power", POWER_ROWS},
         };
 
@@ -94,6 +95,7 @@ namespace Ui
         const Storage::Settings defaults;
         Storage::Settings result = settings;
 
+        if (id == SettingId::PICTURE_POSITION) result.Position = defaults.Position;
         if (id == SettingId::MOTION) result.Motion = defaults.Motion;
         if (id == SettingId::ICON_ANIMATION) result.IconAnimation = defaults.IconAnimation;
         if (id == SettingId::COLOUR_SET) result.Colours = defaults.Colours;

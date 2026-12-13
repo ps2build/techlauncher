@@ -1,6 +1,7 @@
 #include "Ui/Appearance.h"
 
 #include "Core/Log.h"
+#include "Gs/Display.h"
 #include "Motion/Mode.h"
 #include "Storage/Settings.h"
 #include "Ui/AppIcon.h"
@@ -37,9 +38,14 @@ namespace Ui
 
         if (wanted.IconAnimation != applied.IconAnimation)
         {
-            SetIconAnimation(wanted.IconAnimation == Storage::IconAnimationMode::ON);
+            const bool isOn = wanted.IconAnimation == Storage::IconAnimationMode::ON;
+
+            SetIconAnimation(isOn);
+            Motion::SetIconTurn(isOn);
             Core::Log("Appearance: Icon animation %u", static_cast<unsigned>(wanted.IconAnimation));
         }
+
+        if (wanted.Position != applied.Position) Gs::SetPicturePosition({wanted.Position.X, wanted.Position.Y});
 
         applied = wanted;
     }

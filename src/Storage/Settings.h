@@ -31,12 +31,24 @@ namespace Storage
         COUNT,
     };
 
-    // ON: the icons of the app folders play their animation. OFF: they stand still.
+    // ON: the icons of the app folders play their animation and turn on Home and Apps. OFF: they rest in one pose.
     enum class IconAnimationMode : u8
     {
         ON,
         OFF,
         COUNT,
+    };
+
+    // The largest step count of the picture position on each axis, in both directions.
+    inline constexpr i32 PICTURE_POSITION_LIMIT = Gs::PICTURE_STEPS_LIMIT;
+
+    // The move of the picture on the screen. One step is one output pixel across and one visible line down.
+    struct PicturePosition
+    {
+        i32 X = 0;
+        i32 Y = 0;
+
+        [[nodiscard]] bool operator==(const PicturePosition&) const = default;
     };
 
     // The value 0 of each field is the default. `Video` is the stored mode. The mode on screen can differ for one run,
@@ -49,6 +61,7 @@ namespace Storage
         Gs::VideoModeId Video = Gs::DEFAULT_VIDEO_MODE;
         IconAnimationMode IconAnimation = IconAnimationMode::ON;
         SortMode FilesSort = SortMode::NAME;
+        PicturePosition Position;
 
         [[nodiscard]] bool operator==(const Settings&) const = default;
     };

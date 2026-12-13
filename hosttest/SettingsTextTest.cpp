@@ -100,9 +100,9 @@ namespace
         Check(Storage::ParseConfigSettings("iconanimation=blink\n") == Storage::Settings{}, "unknown icon animation");
         Check(Storage::ParseConfigSettings("iconanimation=off\nvideo=480p\n").Video == Gs::VideoModeId::ED_480P,
               "icon animation and video are separate");
-        Check(Build("", Storage::Settings{Storage::ColourSet::STEEL, Storage::MotionMode::FULL,
-                                           Storage::ConfirmMode::REGION, Gs::VideoModeId::HD_1080I}) == "video=1080i\n",
-              "1080i is added");
+        Storage::Settings hd1080;
+        hd1080.Video = Gs::VideoModeId::HD_1080I;
+        Check(Build("", hd1080) == "video=1080i\n", "1080i is added");
         Check(Storage::ParseConfigSettings("video=1080i\n").Video == Gs::VideoModeId::HD_1080I, "video 1080i");
         Check(Storage::ParseConfigSettings("").Video == Gs::VideoModeId::HD_720P, "no line gives 720p");
         Check(Storage::ParseConfigSettings("video=576i\n").Video == Gs::VideoModeId::SD_576I, "video 576i");
@@ -152,6 +152,48 @@ namespace
         Check(again.View() == finalText.View(), "second pass changes nothing");
     }
 
+    Storage::Settings WithPosition(const i32 x, const i32 y)
+    {
+        Storage::Settings settings;
+        settings.Position = {x, y};
+        return settings;
+    }
+
+    void PositionTests()
+    {
+        Check(Build("", WithPosition(0, 0)).empty(), "default position adds no line");
+        Check(Build("", WithPosition(3, -4)) == "position=3,-4\n", "position is added");
+        Check(Build("position=3,-4\n", WithPosition(-32, 32)) == "position=-32,32\n", "position is replaced");
+        Check(Build("position=3,-4\n", WithPosition(0, 0)) == "position=0,0\n", "position goes back");
+        Check(Build("position=1,1\nposition=2,2\n", WithPosition(1, 1)) == "position=1,1\n", "second line is removed");
+        Check(Build("pin=a\r\nposition=1,1\r\n", WithPosition(2, 1)) == "pin=a\r\nposition=2,1\r\n",
+              "line end is kept");
+        Check(Build("pin=a", WithPosition(1, 2)) == "pin=a\nposition=1,2\n", "line is added after a last line");
+
+        Check(Storage::ParseConfigSettings("position=3,-4\n") == WithPosition(3, -4), "position is read");
+        Check(Storage::ParseConfigSettings("position=-32,32") == WithPosition(-32, 32), "limits are read");
+        Check(Storage::ParseConfigSettings("position=0,0\n") == Storage::Settings{}, "zero position");
+        Check(Storage::ParseConfigSettings("position=33,0\n") == Storage::Settings{}, "x above the limit");
+        Check(Storage::ParseConfigSettings("position=0,-33\n") == Storage::Settings{}, "y below the limit");
+        Check(Storage::ParseConfigSettings("position=5,99999\n") == Storage::Settings{}, "long number");
+        Check(Storage::ParseConfigSettings("position=5\n") == Storage::Settings{}, "one number");
+        Check(Storage::ParseConfigSettings("position=5,\n") == Storage::Settings{}, "no second number");
+        Check(Storage::ParseConfigSettings("position=a,b\n") == Storage::Settings{}, "letters");
+        Check(Storage::ParseConfigSettings("position=1,2,3\n") == Storage::Settings{}, "three numbers");
+        Check(Storage::ParseConfigSettings("position=1, 2\n") == Storage::Settings{}, "space");
+        Check(Storage::ParseConfigSettings("position=+1,2\n") == Storage::Settings{}, "plus sign");
+        Check(Storage::ParseConfigSettings("position=\n") == Storage::Settings{}, "empty value");
+        Check(Storage::ParseConfigSettings("position=1,1\nposition=2,2\n") == WithPosition(1, 1), "first line counts");
+        Check(Storage::ParseConfigSettings("position=x\nposition=2,2\n") == Storage::Settings{},
+              "bad first line counts");
+        Check(Build("position=99,0\n", Storage::Settings{}) == "position=0,0\n", "bad line is rewritten");
+
+        Storage::Settings all = WithPosition(-7, 12);
+        all.Colours = Storage::ColourSet::ICE;
+        all.IconAnimation = Storage::IconAnimationMode::OFF;
+        Check(Storage::ParseConfigSettings(Build("", all)) == all, "position and other settings round trip");
+    }
+
     void LimitTest()
     {
         std::string big(Storage::MAX_CONFIG_BYTES, 'x');
@@ -168,6 +210,7 @@ int main()
     ParseTests();
     BuildTests();
     PinsAndSettingsTests();
+    PositionTests();
     LimitTest();
 
     std::printf(failures == 0 ? "All tests passed\n" : "%d failures\n", failures);

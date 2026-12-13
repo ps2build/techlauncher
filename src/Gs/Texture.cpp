@@ -217,12 +217,19 @@ namespace Gs
             return {};
         }
 
+        const u32 firstBlock = nextBlock;
+
         AlphaMap map;
         map.Address = AllocatePages(PagesFor8Bit(width, height));
         if (map.Address == 0) return {};
 
         map.ClutAddress = UploadAlphaTable();
-        if (map.ClutAddress == 0) return {};
+
+        if (map.ClutAddress == 0)
+        {
+            nextBlock = firstBlock;
+            return {};
+        }
 
         map.BufferWidth = static_cast<u8>((width + PAGE_SIZE_16_BIT - 1) / PAGE_SIZE_16_BIT);
         map.WidthLog2 = static_cast<u8>(std::bit_width(width - 1));

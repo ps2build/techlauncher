@@ -213,7 +213,7 @@ namespace Ui
                 return;
             }
 
-            if (HasDeviceRail(state.Current)) UpdateDeviceSection(state, pad);
+            if (state.Current == Section::APPS || HasDeviceRail(state.Current)) UpdateDeviceSection(state, pad);
             if (state.Current == Section::SETTINGS) UpdateSettingsScreen(state.Settings, pad);
             if (state.Current == Section::TOOLS) UpdateTools(state.Tools, pad, state.Files, state.Confirm);
         }

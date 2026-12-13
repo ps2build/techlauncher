@@ -14,13 +14,22 @@ namespace Ui
         MOTION,
         COLOUR_SET,
         CONFIRM_BUTTON,
+        ROM_VERSION,
+        REGION,
+        CONSOLE_TYPE,
+        BUILD_DATE,
+        ROM_STRING,
+        POWER_OFF,
     };
 
-    // A row shows its value as text, or as one swatch for each colour set.
+    // A row shows its value as text, or as one swatch for each colour set. An `INFO` row shows text that the user cannot
+    // change. An `ACTION` row has no value.
     enum class ValueKind : u8
     {
         TEXT,
         SWATCHES,
+        INFO,
+        ACTION,
     };
 
     struct SettingRow
@@ -46,6 +55,9 @@ namespace Ui
 
     // The value of a `TEXT` row.
     [[nodiscard]] std::string_view ValueTextOf(const Storage::Settings& settings, SettingId id);
+
+    // The value of an `INFO` row. It is empty while the console information is not read.
+    [[nodiscard]] std::string_view InfoTextOf(SettingId id);
 
     // The index of the chosen swatch of a `SWATCHES` row.
     [[nodiscard]] i32 ChosenSwatchOf(const Storage::Settings& settings, SettingId id);

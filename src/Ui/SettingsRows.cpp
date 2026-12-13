@@ -1,5 +1,6 @@
 #include "Ui/SettingsRows.h"
 
+#include "Storage/ConsoleInfo.h"
 #include "Ui/ButtonMap.h"
 
 namespace Ui
@@ -12,8 +13,22 @@ namespace Ui
             {"Confirm button", SettingId::CONFIRM_BUTTON, ValueKind::TEXT},
         };
 
+        constexpr SettingRow CONSOLE_ROWS[] = {
+            {"ROM version", SettingId::ROM_VERSION, ValueKind::INFO},
+            {"Region", SettingId::REGION, ValueKind::INFO},
+            {"Type", SettingId::CONSOLE_TYPE, ValueKind::INFO},
+            {"Build date", SettingId::BUILD_DATE, ValueKind::INFO},
+            {"ROM string", SettingId::ROM_STRING, ValueKind::INFO},
+        };
+
+        constexpr SettingRow POWER_ROWS[] = {
+            {"Power off", SettingId::POWER_OFF, ValueKind::ACTION},
+        };
+
         constexpr SettingGroup GROUPS[] = {
             {"Display", DISPLAY_ROWS},
+            {"Console info", CONSOLE_ROWS},
+            {"Power", POWER_ROWS},
         };
 
         constexpr std::string_view MOTION_TEXTS[] = {"Full", "Reduced"};
@@ -76,6 +91,25 @@ namespace Ui
         if (id == SettingId::CONFIRM_BUTTON) return ButtonName(ConfirmButtonOf(Storage::PublishedRomRegion(), settings.Confirm));
 
         return {};
+    }
+
+    std::string_view InfoTextOf(const SettingId id)
+    {
+        const Storage::ConsoleInfo& info = Storage::CurrentConsoleInfo();
+
+        if (info.State != Storage::ConsoleInfoState::READY)
+        {
+            if (id != SettingId::ROM_VERSION) return {};
+
+            return info.State == Storage::ConsoleInfoState::PENDING ? "Reading" : "Not readable";
+        }
+
+        if (id == SettingId::ROM_VERSION) return info.Version.View();
+        if (id == SettingId::REGION) return info.Region;
+        if (id == SettingId::CONSOLE_TYPE) return info.Kind;
+        if (id == SettingId::BUILD_DATE) return info.Date.View();
+
+        return id == SettingId::ROM_STRING ? info.Raw.View() : std::string_view();
     }
 
     i32 ChosenSwatchOf(const Storage::Settings& settings, const SettingId id)

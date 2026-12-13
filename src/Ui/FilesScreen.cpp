@@ -6,6 +6,7 @@
 #include "Storage/FileName.h"
 #include "Storage/Pins.h"
 #include "Storage/Monitor.h"
+#include "Storage/Settings.h"
 #include "Ui/DeviceRail.h"
 #include "Ui/Layout.h"
 #include "Ui/Palette.h"
@@ -83,6 +84,37 @@ namespace Ui
             return {entry.Name.View(), entry.IsDirectory, &entry};
         }
 
+        std::span<const Storage::Entry> ShownEntries()
+        {
+            const Storage::Listing& listing = Storage::CurrentListing();
+
+            return {listing.Entries, listing.Count};
+        }
+
+        // True if the listing that is ready shows another order than the setting.
+        bool IsSortPending()
+        {
+            return IsListingReady() && Storage::CurrentListing().SortedBy != Storage::CurrentSettings().FilesSort;
+        }
+
+        // Keeps the focused entry and the marks while the worker sorts the listing again.
+        void CarryThroughSort(FilesState& state)
+        {
+            if (IsSortPending()) CaptureCarry(state.Carry, ShownEntries(), state.Focus, state.Marks);
+
+            Storage::UpdateListing();
+
+            if (!IsListingReady())
+            {
+                state.Carry.IsValid = false;
+                return;
+            }
+
+            if (!state.Carry.IsValid || IsSortPending()) return;
+
+            ApplyCarry(state.Carry, ShownEntries(), state.Focus, state.Marks);
+        }
+
         void OpenFolder(FilesState& state, const std::string_view folder)
         {
             state.Folder.Assign(folder);
@@ -91,6 +123,7 @@ namespace Ui
             state.Glide.IsPlaced = false;
             Motion::Restart(state.Active);
             ClearMarks(state.Marks);
+            state.Carry.IsValid = false;
 
             if (!folder.empty()) Storage::RequestListing(folder);
         }
@@ -349,12 +382,14 @@ namespace Ui
         if (!Storage::TakeFinishedOperation()) return;
 
         ClearMarks(state.Marks);
+        state.Carry.IsValid = false;
         if (!state.Folder.IsEmpty()) Storage::RequestListing(state.Folder.View());
     }
 
     void SyncFiles(FilesState& state)
     {
-        Storage::UpdateListing();
+        Storage::SetListingSort(Storage::CurrentSettings().FilesSort);
+        CarryThroughSort(state);
 
         if (!IsListingReady()) ClearMarks(state.Marks);
         if (Storage::StateOfListing() == Storage::ListingState::LOADING) return;

@@ -7,15 +7,22 @@
 #include "Storage/Directory.h"
 #include "Storage/FileName.h"
 #include "Storage/FileOps.h"
+#include "Storage/Settings.h"
 #include "Storage/TransferRules.h"
 #include "Ui/PinMenu.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace Ui
 {
     namespace
     {
+        constexpr std::string_view SORT_LABEL = "Sort";
+        constexpr std::string_view SORT_VALUES[] = {"Name", "Changed", "Size", "Title"};
+
+        static_assert(std::size(SORT_VALUES) == static_cast<usize>(Storage::SortMode::COUNT));
+
         constexpr MenuRow COPY_ROW = {MenuAction::COPY, "Copy"};
         constexpr MenuRow MOVE_ROW = {MenuAction::MOVE, "Move"};
         constexpr MenuRow PASTE_ROW = {MenuAction::PASTE_HERE, "Paste here"};
@@ -102,6 +109,8 @@ namespace Ui
 
             const bool hasTargets = menuTargets.Count > 0;
 
+            const std::string_view sortValue = SORT_VALUES[static_cast<usize>(Storage::CurrentSettings().FilesSort)];
+            rows[count++] = {MenuAction::VALUE_NEXT, SORT_LABEL, sortValue};
             if (hasTargets) rows[count++] = COPY_ROW;
             if (hasTargets) rows[count++] = MOVE_ROW;
             if (CanPaste(state.Folder.View())) rows[count++] = PASTE_ROW;
@@ -114,6 +123,20 @@ namespace Ui
             if (state.Marks.Count <= 1 && !pin.File.IsEmpty() && FindPinRow(pin, pinRow)) rows[count++] = pinRow;
 
             return count;
+        }
+
+        // Steps the sort order and shows the new value in the row. The listing sorts at once.
+        void StepSort(const MenuAction action, const FilesState& state, OptionsMenu& menu, const Storage::Pin& pin)
+        {
+            if (action != MenuAction::VALUE_PREVIOUS && action != MenuAction::VALUE_NEXT) return;
+
+            Storage::Settings settings = Storage::CurrentSettings();
+            settings.FilesSort = Storage::StepSortMode(settings.FilesSort, action == MenuAction::VALUE_NEXT ? 1 : -1);
+            Storage::ChangeSettings(settings);
+
+            MenuRow rows[MAX_MENU_ROWS];
+            menu.Count = AddRows(state, pin, rows);
+            std::copy(rows, rows + menu.Count, menu.Rows);
         }
 
         void OpenHexOfTarget(FilesState& state)
@@ -261,8 +284,11 @@ namespace Ui
         SetMenuHeader(menu, header);
     }
 
-    void RunFilesAction(const MenuAction action, FilesState& state, ConfirmDialog& confirm, TextEntry& entry)
+    void RunFilesAction(const MenuAction action, FilesState& state, ConfirmDialog& confirm, TextEntry& entry,
+                        OptionsMenu& menu, const Storage::Pin& pin)
     {
+        StepSort(action, state, menu, pin);
+
         if (action == MenuAction::VIEW_AS_HEX) OpenHexOfTarget(state);
 
         if (action == MenuAction::COPY) Storage::SetClipboard(Storage::ClipboardMode::COPY, menuTargets);

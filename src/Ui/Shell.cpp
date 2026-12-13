@@ -293,8 +293,12 @@ namespace Ui
             const MenuAction action = UpdateMenu(state.Menu, input);
 
             RunPinAction(action, state.MenuPin);
-            RunFilesAction(action, state.Files, state.Confirm, state.Entry);
-            RunAppsAction(action, state.Apps, state.Menu, state.MenuPin);
+            if (state.Current == Section::FILES)
+            {
+                RunFilesAction(action, state.Files, state.Confirm, state.Entry, state.Menu, state.MenuPin);
+            }
+
+            if (state.Current == Section::APPS) RunAppsAction(action, state.Apps, state.Menu, state.MenuPin);
             return Platform::PadState{};
         }
 

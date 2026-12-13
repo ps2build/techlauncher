@@ -10,6 +10,7 @@
 #include "Ui/Fonts.h"
 #include "Ui/HexView.h"
 #include "Ui/MarkSet.h"
+#include "Ui/SortCarry.h"
 
 #include <span>
 
@@ -29,6 +30,9 @@ namespace Ui
 
         // The marked rows of the open folder. A change of folder clears them.
         MarkSet Marks;
+
+        // The focus and the marks that wait for the worker to sort the listing again.
+        SortCarry Carry;
 
         // True if the user asked for the options of the focused row. `TakeFilesMenuRequest` clears it.
         bool IsMenuRequested = false;

@@ -8,4 +8,8 @@ namespace Platform
     // `argv`.
     // Returns only if the start failed before the point of no return. The value is the loader error code.
     [[nodiscard]] i32 StartElfProgram(const char* path, i32 argc, char** argv);
+
+    // Starts `program` on the disc, for example "cdrom0:\SLUS_200.62;1". A PS1
+    // program starts through the PS1 driver of the ROM. Does not return.
+    [[noreturn]] void StartDiscProgram(const char* program, bool isPs1);
 }

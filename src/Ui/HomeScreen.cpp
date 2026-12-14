@@ -26,6 +26,10 @@ namespace Ui
             {"S", "Reorder"},
         };
 
+        constexpr Hint DISC_HINTS[] = {
+            {"X", "Start"},
+        };
+
         constexpr Hint HELD_HINTS[] = {
             {"X", "Drop"},
             {"O", "Cancel"},
@@ -157,12 +161,10 @@ namespace Ui
 
         if (pad.WasPressed(Platform::Button::SQUARE)) PickUpPin(state);
 
-        // TODO: Start the disc with Cross after `Platform::StartDisc` exists (disc-mmce-plan.md step 5).
         const Storage::Pin& entry = HomeEntryAt(static_cast<usize>(state.Focus));
-        if (IsDiscEntry(entry)) return;
 
         if (pad.WasPressed(Platform::Button::CROSS)) launch = entry.File;
-        if (pad.WasPressed(Platform::Button::TRIANGLE)) options = entry;
+        if (pad.WasPressed(Platform::Button::TRIANGLE) && !IsDiscEntry(entry)) options = entry;
     }
 
     void DrawHome(Gs::DrawList& list, const HomeState& state, const Fonts& fonts)
@@ -186,7 +188,7 @@ namespace Ui
     {
         if (!HasHomeScene()) return {{}, {HELP_BUTTONS, "Help"}, false};
         if (state.Reorder.IsHeld) return {HELD_HINTS, {BROWSE_BUTTONS, "Move"}, false};
-        if (HasDiscEntry() && state.Focus == 0) return {{}, {BROWSE_BUTTONS, "Browse"}, false};
+        if (HasDiscEntry() && state.Focus == 0) return {DISC_HINTS, {BROWSE_BUTTONS, "Browse"}, false};
 
         return {Storage::PinCount() > 1 ? std::span<const Hint>(REORDER_HINTS) : std::span<const Hint>(HINTS),
                 {BROWSE_BUTTONS, "Browse"}, false};

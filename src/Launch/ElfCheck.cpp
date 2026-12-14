@@ -189,6 +189,7 @@ namespace Launch
         case ElfCheckResult::SEGMENT_OUTSIDE_FILE: return "A segment is not fully inside the file";
         case ElfCheckResult::SEGMENT_OUTSIDE_MEMORY: return "A segment is not inside the program memory";
         case ElfCheckResult::ENTRY_OUTSIDE_SEGMENTS: return "The entry point is not inside a segment";
+        case ElfCheckResult::NO_DISC_PROGRAM: return "The disc has no SYSTEM.CNF with a program";
         }
 
         return "Unknown check result";

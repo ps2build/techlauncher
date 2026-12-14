@@ -68,13 +68,14 @@ struct monitor_slot
 };
 
 // The IOP writes the whole table by one DMA. `sequence_head` and `sequence_tail` have the same value in a table that
-// is complete. The table is 112 bytes. `disc_type` is the last disc type that the drive gave.
+// is complete. `disc_type` is the last disc type that the drive gave. The table fills whole EE cache lines of 64 bytes:
+// a dirty line that it shares with other data can write old table bytes over the DMA.
 struct monitor_table
 {
     uint32_t sequence_head;
     struct monitor_slot slots[MONITOR_DEVICE_COUNT];
     uint32_t disc_type;
-    uint32_t reserved;
+    uint32_t reserved[5];
     uint32_t sequence_tail;
 };
 
@@ -134,7 +135,7 @@ struct monitor_entry
 };
 
 _Static_assert(sizeof(struct monitor_slot) == 16, "slot");
-_Static_assert(sizeof(struct monitor_table) == 112, "table");
+_Static_assert(sizeof(struct monitor_table) == 128, "table");
 _Static_assert(sizeof(struct monitor_request) == 288, "request");
 _Static_assert(sizeof(struct monitor_batch) == MONITOR_BATCH_BYTES, "batch");
 _Static_assert(sizeof(struct monitor_entry) == 12, "entry");

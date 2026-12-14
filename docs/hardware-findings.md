@@ -167,6 +167,8 @@ PCSX2 does not model IOP reset or module load time, and GS uploads are instant t
 
 | Fact | Measured on | Source |
 |---|---|---|
+| Build `b57c657` (audit fixes: MMCE probe on the worker, monitor priority 48, table write order, aligned 4 KiB reads, heap sort): from ps2link the disc shows with its title and reads. A disc probe that also lists the root, reads the start of `SYSTEM.CNF` and checks the disc type again after the probe (not on main) found no disc on the console, but works in PCSX2. The cause is not found: the launcher IOP reset cuts the ps2link log. | Console | 2026-12-14 |
+| With the same audit fixes, the MMCE SD card lists and copies, and the controller answers during the copy. | Console | 2026-12-14 |
 | Started through FMCB or ps2link, the launcher reads discs every time. Started as a memory card system update, the disc reads only sometimes and does not always spin up. The update starts before the console menu does its drive init. The missing init is not identified (candidates: `sceCdInit(SCECdINIT)`, `sceCdBootCertify`). | Console | 2026-12-14 |
 | The SDK `cdfs` reads ISO 9660 discs of type PS1 CD, PS2 CD, PS2 DVD and DVD video. It checks the tray with `sceCdTrayReq(SCECdTrayCheck)`, which clears a flag of the drive, thus the monitor reads only `sceCdGetDiskType`. | Source reading | 2026-12-13 |
 | `cdvdman` refuses reads of a disc that does not match the media mode of `sceCdMmode` (CD or DVD). `cdfs` does not set it. PCSX2 does not check it. The monitor sets it from the disc type before it opens the disc (not yet checked on the console). | Source reading | 2026-12-14 |

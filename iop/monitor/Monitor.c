@@ -431,6 +431,8 @@ static void usb_poll_thread(void* const argument)
 
 // The disc has its own thread because the driver "cdfs" waits until the drive is ready. The disc listings use the USB
 // server. Only the driver "cdfs" checks the tray: the check clears a flag of the drive that the driver needs.
+static struct monitor_disc_watch disc_watch = {MONITOR_DISC_NONE, 0};
+
 static void poll_disc(void)
 {
     struct device* const disc = &devices[MONITOR_DEVICE_DISC];
@@ -442,6 +444,8 @@ static void poll_disc(void)
     }
 
     const int type = sceCdGetDiskType();
+    if (!monitor_watch_disc(&disc_watch, type)) return;
+
     set_disc_type(type);
 
     const enum monitor_disc_class disc_class = monitor_classify_disc(type);

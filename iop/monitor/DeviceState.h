@@ -78,6 +78,20 @@ enum monitor_disc_class monitor_classify_disc(int type);
 // The media mode of a readable disc type. The drive refuses reads of a disc that does not match the media mode.
 int monitor_disc_media_mode(int type);
 
+// The drive can report another type for one poll while a disc spins up. The monitor acts on a type only after the
+// same type in this many polls in a row.
+#define MONITOR_DISC_STEADY_POLLS 4u
+
+struct monitor_disc_watch
+{
+    int type;
+    unsigned int repeats;
+};
+
+// Counts the polls in a row that give the same `type`. Returns 1 if the type is steady. A negative type is a failed
+// request and does not change the count.
+int monitor_watch_disc(struct monitor_disc_watch* watch, int type);
+
 // Returns 1 if a request that is `elapsed_ticks` old can still start. The unit is a tick of the system clock.
 int monitor_is_refresh_open(uint64_t elapsed_ticks);
 

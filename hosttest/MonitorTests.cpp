@@ -724,6 +724,24 @@ namespace
         CHECK(monitor_disc_media_mode(MONITOR_DISC_PS2_CD) == MONITOR_MEDIA_MODE_CD);
         CHECK(monitor_disc_media_mode(MONITOR_DISC_PS1_CD_AUDIO) == MONITOR_MEDIA_MODE_CD);
     }
+
+    void TestDiscWatch()
+    {
+        monitor_disc_watch watch = {MONITOR_DISC_NONE, 0};
+
+        for (unsigned int i = 1; i < MONITOR_DISC_STEADY_POLLS; i++) CHECK(!monitor_watch_disc(&watch, 0x14));
+        CHECK(monitor_watch_disc(&watch, 0x14));
+        CHECK(monitor_watch_disc(&watch, 0x14));
+
+        CHECK(!monitor_watch_disc(&watch, 0x00));
+        CHECK(!monitor_watch_disc(&watch, 0x14));
+        CHECK(!monitor_watch_disc(&watch, -1));
+        for (unsigned int i = 2; i < MONITOR_DISC_STEADY_POLLS; i++) CHECK(!monitor_watch_disc(&watch, 0x14));
+        CHECK(monitor_watch_disc(&watch, 0x14));
+
+        for (unsigned int i = 0; i < 100; i++) (void)monitor_watch_disc(&watch, 0x14);
+        CHECK(watch.repeats == MONITOR_DISC_STEADY_POLLS);
+    }
 }
 
 int main()
@@ -739,6 +757,7 @@ int main()
     TestCardStatus();
     TestDirectoryMode();
     TestDiscClass();
+    TestDiscWatch();
     TestReadStamp();
     TestAddMinutes();
     TestStampLimits();

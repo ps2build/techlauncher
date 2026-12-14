@@ -92,6 +92,21 @@ int monitor_disc_media_mode(const int type)
                                                                            : MONITOR_MEDIA_MODE_CD;
 }
 
+int monitor_watch_disc(struct monitor_disc_watch* const watch, const int type)
+{
+    if (type < 0) return 0;
+
+    if (type != watch->type)
+    {
+        watch->type = type;
+        watch->repeats = 0;
+    }
+
+    if (watch->repeats < MONITOR_DISC_STEADY_POLLS) watch->repeats++;
+
+    return watch->repeats >= MONITOR_DISC_STEADY_POLLS;
+}
+
 int monitor_is_refresh_open(const uint64_t elapsed_ticks)
 {
     return elapsed_ticks < (uint64_t)MONITOR_REFRESH_WINDOW_MS * MONITOR_TICKS_PER_MS;

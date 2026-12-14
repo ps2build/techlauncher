@@ -108,11 +108,24 @@ namespace Ui
             return pad.DidRepeat(Platform::Button::DOWN) ? 1 : 0;
         }
 
+        // A new press at an end moves the focus to the other end. A held button stops at the end.
+        i32 NextFocus(const OptionsMenu& menu, const Platform::PadState pad)
+        {
+            const i32 last = static_cast<i32>(menu.Count) - 1;
+            const i32 target = menu.Focus + StepOf(pad);
+
+            const bool isNewPress = pad.WasPressed(Platform::Button::UP) || pad.WasPressed(Platform::Button::DOWN);
+            if (isNewPress && target < 0) return last;
+            if (isNewPress && target > last) return 0;
+
+            return std::clamp(target, 0, last);
+        }
+
         void MoveFocus(OptionsMenu& menu, const Platform::PadState pad)
         {
             const i32 focusBefore = menu.Focus;
 
-            menu.Focus = std::clamp(menu.Focus + StepOf(pad), 0, static_cast<i32>(menu.Count) - 1);
+            menu.Focus = NextFocus(menu, pad);
             if (menu.Focus != focusBefore) Motion::Restart(menu.Active);
             MoveFocusPane(menu.Glide, RowRect(menu, static_cast<usize>(menu.Focus)));
         }

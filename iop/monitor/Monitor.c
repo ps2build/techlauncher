@@ -24,7 +24,8 @@ _Static_assert(MONITOR_MEDIA_MODE_DVD == SCECdMmodeDvd, "SCECdMmodeDvd");
 
 IRX_ID("launcher_monitor", 1, 1);
 
-#define THREAD_PRIORITY 0x28
+// Below the main thread of the pad driver (46), so that the pad gets its data in each frame.
+#define THREAD_PRIORITY 48
 #define STACK_BYTES 0x2000
 #define POLL_MICROSECONDS 250000u
 #define CARD_POLL_TICKS 4u
@@ -94,6 +95,7 @@ static struct monitor_table table_image __attribute__((aligned(64)));
 static volatile uint32_t table_destination = 0;
 static int table_lock = -1;
 static uint32_t table_sequence = 0;
+static volatile uint32_t disc_type = MONITOR_DISC_NONE;
 
 static volatile int usb_connected = 0;
 
@@ -174,14 +176,20 @@ static void fill_slot(const uint32_t index)
     slot->size_token = device->size.token;
 }
 
+// The DMA reads the table from the first word to the last word, and can still read an earlier image. The tail changes
+// before the fields and the head after them, thus a table that the DMA reads during a change has a head that is not
+// the tail.
 static int publish_device(const uint32_t index)
 {
     WaitSema(table_lock);
 
-    fill_slot(index);
     table_sequence++;
-    table_image.sequence_head = table_sequence;
     table_image.sequence_tail = table_sequence;
+    __asm__ volatile("" ::: "memory");
+    fill_slot(index);
+    table_image.disc_type = disc_type;
+    __asm__ volatile("" ::: "memory");
+    table_image.sequence_head = table_sequence;
     const int is_queued = send_table();
 
     SignalSema(table_lock);
@@ -213,12 +221,9 @@ static uint8_t probe_root(const char* const root)
 // operations of the EE can hold all of them.
 static void set_disc_type(const int type)
 {
-    if (type < 0 || table_image.disc_type == (uint32_t)type) return;
+    if (type < 0 || disc_type == (uint32_t)type) return;
 
-    WaitSema(table_lock);
-    table_image.disc_type = (uint32_t)type;
-    SignalSema(table_lock);
-
+    disc_type = (uint32_t)type;
     publish_device(MONITOR_DEVICE_DISC);
 }
 

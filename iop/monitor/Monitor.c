@@ -30,7 +30,6 @@ IRX_ID("launcher_monitor", 1, 1);
 #define CARD_POLL_TICKS 4u
 #define USB_PROBE_TICKS 8u
 #define BATCH_ENTRY_LIMIT 64u
-#define MMCE_PROBE_LIMIT 3u
 
 struct device
 {
@@ -98,11 +97,6 @@ static uint32_t table_sequence = 0;
 
 static volatile int usb_connected = 0;
 
-// An MMCE is also a memory card. Its probe holds the SIO2 bus, and on a port without an MMCE it lasts until a timeout,
-// thus the monitor probes it only after a card arrives in the port. `mmce_card_generation` is the card generation
-// that the probes belong to.
-static uint16_t mmce_card_generation[2] = {0xFFFFu, 0xFFFFu};
-static uint32_t mmce_probes[2] = {0, 0};
 
 static volatile int card_poll_thread_id = 0;
 static volatile int is_card_poll_woken = 0;
@@ -277,35 +271,20 @@ static int is_online_state(const uint8_t state)
     return state == MONITOR_STATE_READY || state == MONITOR_STATE_SLOW || state == MONITOR_STATE_UNRESPONSIVE;
 }
 
+// The MMCE driver keeps its port in a global value, thus only one thread may call it. The EE worker, which does the
+// file operations on the MMCE, asks for the probe with `MONITOR_COMMAND_PROBE_MMCE`.
 static void poll_mmce(const uint32_t port, const uint32_t busy_device, const uint32_t age)
 {
     const uint32_t index = MONITOR_DEVICE_MMCE_1 + port;
-    const struct monitor_machine* const card = &devices[port].machine;
 
+    // A probe also makes the MMCE the busy device, but the probe gives the observation itself.
     if (busy_device == index)
     {
-        apply_observation(index, MONITOR_MEDIA_OPENABLE, age);
+        if (is_online_state(devices[index].machine.state)) apply_observation(index, MONITOR_MEDIA_OPENABLE, age);
         return;
     }
 
-    if (mmce_card_generation[port] != card->generation)
-    {
-        mmce_card_generation[port] = card->generation;
-        mmce_probes[port] = 0;
-    }
-
-    if (!is_online_state(card->state))
-    {
-        apply_observation(index, MONITOR_MEDIA_NONE, 0);
-        return;
-    }
-
-    if (busy_device != NO_DEVICE || mmce_probes[port] >= MMCE_PROBE_LIMIT) return;
-    if (is_online_state(devices[index].machine.state)) return;
-
-    mmce_probes[port]++;
-    begin_probe(index);
-    apply_observation(index, probe_root(devices[index].root) ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_NONE, 0);
+    if (!is_online_state(devices[port].machine.state)) apply_observation(index, MONITOR_MEDIA_NONE, 0);
 }
 
 // The poll thread calls this function right after the probe of the card. A request that is not open is dropped
@@ -651,6 +630,25 @@ static void request_refresh(const uint32_t device, const uint32_t token)
     if (card_poll_thread_id > 0) WakeupThread(card_poll_thread_id);
 }
 
+static void probe_mmce(struct server* const server, const uint32_t index)
+{
+    if (index != MONITOR_DEVICE_MMCE_1 && index != MONITOR_DEVICE_MMCE_2) return;
+    if (is_online_state(devices[index].machine.state)) return;
+
+    if (!is_online_state(devices[index - MONITOR_DEVICE_MMCE_1].machine.state))
+    {
+        apply_observation(index, MONITOR_MEDIA_NONE, 0);
+        return;
+    }
+
+    operation_begin(server, index);
+    begin_probe(index);
+    const int is_openable = probe_root(devices[index].root);
+    operation_end(server);
+
+    apply_observation(index, is_openable ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_NONE, 0);
+}
+
 static void* serve(const int command, void* const data, const int size)
 {
     (void)command;
@@ -674,6 +672,12 @@ static void* serve(const int command, void* const data, const int size)
     else if (request->command == MONITOR_COMMAND_REFRESH_SIZE)
     {
         request_refresh(request->device, request->size_token);
+        monitor_batch_begin(&server->batch, 0, 0);
+        server->batch.is_last = 1;
+    }
+    else if (request->command == MONITOR_COMMAND_PROBE_MMCE)
+    {
+        probe_mmce(server, request->device);
         monitor_batch_begin(&server->batch, 0, 0);
         server->batch.is_last = 1;
     }

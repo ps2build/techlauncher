@@ -33,6 +33,7 @@
 #define MONITOR_COMMAND_LIST 2u
 #define MONITOR_COMMAND_CLOSE 3u
 #define MONITOR_COMMAND_REFRESH_SIZE 4u
+#define MONITOR_COMMAND_PROBE_MMCE 5u
 
 enum monitor_state
 {
@@ -86,6 +87,7 @@ struct monitor_table
 // once. The IOP shows the token in the slot with the phase `MONITOR_SIZE_STARTED` before it reads the free space, and
 // with the phase `MONITOR_SIZE_DONE` after it. The IOP does not start a request that is older than
 // `MONITOR_REFRESH_WINDOW_MS`. `cursor` is the number of entries that earlier batches of the same listing carried.
+// `device` of `MONITOR_COMMAND_PROBE_MMCE` is an MMCE slot. The command returns after the probe.
 struct monitor_request
 {
     uint32_t command;

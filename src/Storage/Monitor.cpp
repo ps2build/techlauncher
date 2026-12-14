@@ -15,6 +15,7 @@
 
 #include "Storage/Path.h"
 
+#include <array>
 #include <cstring>
 
 #include <sifcmd.h>
@@ -69,6 +70,16 @@ namespace Storage
         u32 callsSinceSize[DEVICE_COUNT] = {};
 
         u32 sizeToken = 0;
+
+        constexpr u32 MMCE_PROBE_LIMIT = 3;
+
+        struct MmceProbes
+        {
+            u16 CardGeneration = 0xFFFF;
+            u32 Count = 0;
+        };
+
+        std::array<MmceProbes, 2> mmceProbes;
 
         // The free space request that timed out on the EE and that the worker did not wait for yet. The token 0 shows
         // that there is none. Only the worker thread uses it.
@@ -164,6 +175,30 @@ namespace Storage
             logged[index] = state;
             Core::Log("Storage: %s is %s", Describe(id).Label, NameOf(state));
             callsSinceSize[index] = SIZE_REFRESH_CALLS;
+        }
+
+        // The MMCE driver on the IOP has one port value for both slots, thus only the worker asks for its probe, between
+        // its own file operations. A probe of a slot without an MMCE holds the SIO2 bus until a timeout, thus the worker
+        // asks a few times for each card that arrives.
+        void ProbeMmce(const usize port)
+        {
+            const DeviceId card = port == 0 ? DeviceId::MEMORY_CARD_1 : DeviceId::MEMORY_CARD_2;
+            const DeviceId mmce = port == 0 ? DeviceId::MMCE_1 : DeviceId::MMCE_2;
+            const monitor_slot cardSlot = ReadSlot(card);
+            MmceProbes& probes = mmceProbes[port];
+
+            if (probes.CardGeneration != cardSlot.generation) probes = {cardSlot.generation, 0};
+            if (!IsReadable(ReadState(card)) || IsReadable(ReadState(mmce))) return;
+            if (probes.Count >= MMCE_PROBE_LIMIT || lateSize.Token != 0) return;
+
+            probes.Count++;
+
+            monitor_request request = {};
+            request.command = MONITOR_COMMAND_PROBE_MMCE;
+            request.device = static_cast<u32>(Describe(mmce).MonitorSlot);
+
+            static monitor_batch reply;
+            (void)CallMonitor(cardBroker, request, reply);
         }
 
         Platform::CallResult RequestSize(const DeviceId id, const u32 token)
@@ -308,6 +343,9 @@ namespace Storage
 
     void ServiceMonitor()
     {
+        ProbeMmce(0);
+        ProbeMmce(1);
+
         for (usize i = 0; i < DEVICE_COUNT; i++)
         {
             if (lateSize.Token != 0) return;

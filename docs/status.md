@@ -48,6 +48,7 @@ Decisions are in the plan. Hardware facts are in [hardware-findings.md](hardware
 | 0b3cdcf | Merge ps2-264-console-feedback | 480i default, Triangle fallback 480i, stripes removed, Video row applies on Cross | c709, c722, c724 |
 | 09817ce | Merge ps2-264-text-on-hardware | Half-pixel UV offset on textured sprites | c710, c730 |
 | 950808d | Merge ps2-264-large-icons | Vertex limit 6,144, per-icon memory, icons over 2,048 vertices draw only when focused | c732 |
+| see `git log --first-parent main` | Merge ps2-264-disc-mmce | Disc device, Home disc entry with title ID, PS2 and PS1 disc start, MMCE SD browse; also all ps2-264-icon-culling commits (icon culling, floor reflections). Independent check 2026-12-14: 9 findings, 5 fixed, 2 were no-ops, 1 deferred (below), 1 not applicable. Console: steady disc, title ID, PS2 and PS1 start. | D66 to D78 |
 
 Host tests on 950808d: Icon 33,678, IconRender 172, AppCache 10,333, Tests 2,991, VideoMode 0 failures, all others pass (c732). Build has zero warnings.
 
@@ -60,8 +61,6 @@ All worktrees belong to the `launcher` repository. Show the commits a branch add
 | Branch | Worktree | Base | Last commit | Purpose | Verification | Left to do | Source |
 |---|---|---|---|---|---|---|---|
 | ps2-264-usb-free-space | `scratch/wt/usbspace` | ff15d03 | 174b541 "Defer first USB size read" (8 commits) | USB free space on the rail and in the room check, without iomanX: the monitor wraps ROM ioman AddDrv and calls the mass device's devctl | Round 1 (178c1fb): "not safe to merge", 2 medium (stale size refuses a valid copy for 10 s; first read scans the whole FAT under the driver lock). Fix round committed (5e162a1, 459fcd1, 174b541): fresh size before the room check, first read deferred until idle, EE never waits, large unknown-FSINFO volumes skipped, read duration logged. Round 2 verifier result: not recorded (run folder `scratch/wt/verify_usbspace_run`). | Independent verify of the fix round; merge main (branch is behind 0b3cdcf..950808d); console run with the 123 GB stick to measure the read time | c705, c723 |
-| ps2-264-icon-culling | `scratch/wt/culling` | 4af9397 | "Rest icons at cube base height" (6 commits) | Cull back faces of nearly closed icon meshes (BOOT flicker); floor reflection for real icons on Home at the strength of a glass face (`OPAQUE_REFLECTION_ALPHA` 0.30) with the cube fade; reflections cost draw list writes only, not the EE vertex budget; real icons rest their lowest point 0.7 half edges below the cube centre, as the cube base does (header field `Bottom`) | Not independently verified. Zero warnings, host tests pass. PCSX2 inst2 480i: BOOT clean; four BOOT pins keep reflections; reflections fade; icons stand clear of their reflections | Owner console look, then merge | console reports 2026-12-13 |
-| ps2-264-disc-mmce | `scratch/wt/disc` | ps2-264-icon-culling | 9284b18 "Record PS2 start on console" | Disc device, Home disc entry, PS2 and PS1 disc start, MMCE SD browse. Contains all ps2-264-icon-culling commits. | Host tests pass, zero warnings. PCSX2: disc browse, Home entry, PS2 start. Console: steady disc with title ID, PS2 and PS1 start. Independent check: in progress. | Independent check, then merge | D66 to D78 |
 | ps2-264-remove-vignette | `scratch/wt/novignette` | 0b3cdcf | b52cb0d "Remove backdrop vignette" | Remove the vignette | Builds, zero warnings | Set aside by the owner ("I like the vignette"). Do not merge unless the smooth vignette fails. | c727, c729 |
 
 ### Other in-flight work outside branches
@@ -103,6 +102,7 @@ The other folders in `scratch/wt` (`*_run`, `caps`, `shots`, `ht*`, scripts) are
 
 | Finding | Severity | Where | Source |
 |---|---|---|---|
+| A slow or failing `SYSTEM.CNF` read on the disc blocks the worker tick, and with it a power-off request, until cdfs gives up (up to 32 retries). Needs a time limit on the read or a skip while power off is pending. | Low | `src/Storage/DiscInfo.cpp`, `src/Storage/LaunchCheck.cpp` | Disc review 2026-12-14 |
 | Large icons: a 6,144-vertex mesh costs about 84 percent of a frame in PCSX2 and drops Home to 57 fps | Medium | Icon draw | c732 |
 | Large icons: Apps draws tiles in order from one shared vertex budget, so after a large focused icon the later tiles fall back to cubes | Medium | Apps | c732 |
 | Large icons, lows: 6,144 is a guess; fixed 526 KB retry buffer although the size is known; no slack for oversized compressed textures; moved-from IconBytes keeps stale fields; stale comment; nothrow new costs about 2.5 ms on failure; ViewIconAsset offset alignment unchecked; negative light value cast to u8 (IconMesh.cpp:218) | Low | Icons | c732 |

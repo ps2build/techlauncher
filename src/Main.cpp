@@ -1,6 +1,7 @@
 #include "Core/Log.h"
 #include "Gs/Display.h"
 #include "Gs/DrawList.h"
+#include "Gs/Texture.h"
 #include "Gs/VideoFollower.h"
 #include "Gs/VideoRequest.h"
 #include "Gs/VideoSelect.h"
@@ -24,6 +25,7 @@
 #include "Ui/Backdrop.h"
 #include "Ui/Fonts.h"
 #include "Ui/FrameDirty.h"
+#include "Ui/IconStore.h"
 #include "Ui/Shell.h"
 
 #include <memory>
@@ -110,6 +112,8 @@ namespace
     void LaunchChosenProgram(Ui::ShellState& shell, Ui::FrameDirty& dirty, const Launch::Services& services)
     {
         Launch::StartProgram(shell.Launch.CStr(), *drawList, services);
+        Gs::RestoreTextures();
+        Ui::ForgetIconTextures();
         Ui::ResumeShell(shell);
         dirty.Invalidate();
     }

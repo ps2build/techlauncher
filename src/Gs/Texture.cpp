@@ -8,6 +8,7 @@
 #include <gs_gp.h>
 #include <gs_psm.h>
 
+#include <array>
 #include <bit>
 
 namespace Gs
@@ -107,6 +108,37 @@ namespace Gs
             WaitGifIdle();
         }
 
+        // A copy that `RestoreTextures` makes again. The source stays valid until the launcher stops.
+        struct KeptUpload
+        {
+            const void* Pixels = nullptr;
+            u32 ByteCount = 0;
+            u32 Address = 0;
+            u32 BufferWidth = 0;
+            u32 Format = 0;
+            u32 Width = 0;
+            u32 Height = 0;
+        };
+
+        constexpr usize MAX_KEPT_UPLOADS = 32;
+
+        std::array<KeptUpload, MAX_KEPT_UPLOADS> keptUploads;
+        usize keptCount = 0;
+
+        void UploadAndKeep(const void* const pixels, const u32 byteCount, const u32 address, const u32 bufferWidth,
+                           const u32 format, const u32 width, const u32 height)
+        {
+            Upload(pixels, byteCount, address, bufferWidth, format, width, height);
+
+            if (keptCount == MAX_KEPT_UPLOADS)
+            {
+                Core::Log("Gs: Too many uploads to keep");
+                return;
+            }
+
+            keptUploads[keptCount++] = {pixels, byteCount, address, bufferWidth, format, width, height};
+        }
+
         // The GS swaps bits 3 and 4 of the index when it reads a 256-entry colour table that the CSM1 mode stores.
         constexpr u32 ClutSlotOf(const u32 index)
         {
@@ -128,7 +160,7 @@ namespace Gs
                 entries[ClutSlotOf(i)] = alpha << 24 | 0x808080;
             }
 
-            Upload(entries, sizeof(entries), address, 1, GS_PSM_32, CLUT_SIDE_8_BIT, CLUT_SIDE_8_BIT);
+            UploadAndKeep(entries, sizeof(entries), address, 1, GS_PSM_32, CLUT_SIDE_8_BIT, CLUT_SIDE_8_BIT);
             return address;
         }
 
@@ -151,7 +183,7 @@ namespace Gs
             alphaRampAddress = AllocatePages(1);
             if (alphaRampAddress == 0) return 0;
 
-            Upload(entries, sizeof(entries), alphaRampAddress, 1, GS_PSM_32, CLUT_WIDTH, CLUT_HEIGHT);
+            UploadAndKeep(entries, sizeof(entries), alphaRampAddress, 1, GS_PSM_32, CLUT_WIDTH, CLUT_HEIGHT);
             return alphaRampAddress;
         }
     }
@@ -170,8 +202,8 @@ namespace Gs
 
         if (loaded.Atlas.Address == 0 || loaded.Atlas.ClutAddress == 0) return loaded;
 
-        Upload(font.Pixels, atlasBytes, loaded.Atlas.Address, loaded.Atlas.BufferWidth, GS_PSM_4, font.AtlasWidth,
-               font.AtlasHeight);
+        UploadAndKeep(font.Pixels, atlasBytes, loaded.Atlas.Address, loaded.Atlas.BufferWidth, GS_PSM_4,
+                      font.AtlasWidth, font.AtlasHeight);
         return loaded;
     }
 
@@ -203,7 +235,8 @@ namespace Gs
         const Image image = ReserveImage16(width, height);
         if (!image) return {};
 
-        Upload(pixels, width * height * PIXEL_BYTES_16_BIT, image.Address, image.BufferWidth, GS_PSM_16, width, height);
+        UploadAndKeep(pixels, width * height * PIXEL_BYTES_16_BIT, image.Address, image.BufferWidth, GS_PSM_16, width,
+                      height);
         return image;
     }
 
@@ -235,8 +268,17 @@ namespace Gs
         map.WidthLog2 = static_cast<u8>(std::bit_width(width - 1));
         map.HeightLog2 = static_cast<u8>(std::bit_width(height - 1));
 
-        Upload(levels, byteCount, map.Address, map.BufferWidth, GS_PSM_8, width, height);
+        UploadAndKeep(levels, byteCount, map.Address, map.BufferWidth, GS_PSM_8, width, height);
         return map;
+    }
+
+    void RestoreTextures()
+    {
+        for (usize i = 0; i < keptCount; i++)
+        {
+            const KeptUpload& kept = keptUploads[i];
+            Upload(kept.Pixels, kept.ByteCount, kept.Address, kept.BufferWidth, kept.Format, kept.Width, kept.Height);
+        }
     }
 
     void ReloadImage16(const Image& image, const u16* const pixels)

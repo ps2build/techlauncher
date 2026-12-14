@@ -204,16 +204,21 @@ namespace Ui
         }
 
         // The grating colour at the point and its weight from 0 to 1.
-        std::array<float, 4> DiffractionAt(const DiscPoint& point, const DiscLook& look)
+        // A cheap stand-in for exp(-`x`), close for the small values that show colour.
+        float FalloffOf(const float x)
         {
-            const Vec3 toViewer = Unit(Sum(look.Viewer, Scaled(point.Position, -1.0f)));
+            return 1.0f / (1.0f + x + 0.5f * x * x);
+        }
+
+        std::array<float, 4> DiffractionAt(const DiscPoint& point, const Vec3 toViewer, const DiscLook& look)
+        {
             std::array<float, 4> total = {};
 
             for (const Vec3 toLight : look.ToLights)
             {
                 const Vec3 half = Sum(toLight, toViewer);
                 const float along = DotOf(half, point.Groove) / GROOVE_WIDTH;
-                const float weight = std::exp(-along * along);
+                const float weight = FalloffOf(along * along);
                 const float path = GROOVE_PITCH_NM * std::abs(DotOf(half, point.Radial));
                 const std::array<float, 3> first = SpectrumOf(path);
                 const std::array<float, 3> second = SpectrumOf(path / 2.0f);
@@ -236,16 +241,27 @@ namespace Ui
             return total;
         }
 
-        Gs::Color DiscColourAt(const usize ring, const DiscPoint& point, const DiscLook& look,
-                               const float weight)
+        // A point of the disc mesh after the projection, with the parts of its colour that do not depend on the ring.
+        struct GridPoint
+        {
+            Gs::FinePoint Position;
+            float Fade = 1.0f;
+            float Facing = 1.0f;
+            std::array<float, 4> Light = {};
+        };
+
+        constexpr usize GRID_RADII = RING_EDGES.size();
+
+        // The frame thread is the only user. The grid is too large for the stack of the frame thread.
+        GridPoint discGrid[GRID_RADII][DISC_SLICES];
+
+        Gs::Color DiscColourAt(const usize ring, const GridPoint& point, const DiscLook& look, const float weight)
         {
             const bool isData = ring != 0 && ring != RIM_RING;
-            const std::array<float, 4> light = isData ? DiffractionAt(point, look) : std::array<float, 4>{};
+            const std::array<float, 4> light = isData ? point.Light : std::array<float, 4>{};
             const float colourWeight = std::min(light[3] * std::max({light[0], light[1], light[2]}), 1.0f);
 
-            const Vec3 toViewer = Unit(Sum(look.Viewer, Scaled(point.Position, -1.0f)));
-            const float facing = std::abs(DotOf(look.Normal, toViewer));
-            const float fresnel = FRESNEL_ALPHA * (1.0f - facing);
+            const float fresnel = FRESNEL_ALPHA * (1.0f - point.Facing);
             const float partAlpha = ring == 0 ? HUB_ALPHA : (ring == RIM_RING ? RIM_ALPHA : DATA_ALPHA);
             const float alpha = partAlpha + fresnel + COLOUR_ALPHA * colourWeight;
 
@@ -257,18 +273,41 @@ namespace Ui
                 return static_cast<u8>(std::lround(std::clamp(mixed, 0.0f, 1.0f) * WHITE));
             };
 
-            return {channel(0), channel(1), channel(2), ToAlpha(alpha * weight)};
+            return {channel(0), channel(1), channel(2), ToAlpha(alpha * weight * point.Fade)};
         }
 
-        DiscPoint DiscPointAt(const CubeShape& shape, const CubeBasis& basis, const usize slice, const float radius)
+        DiscPoint DiscPointAt(const CubeShape& shape, const CubeBasis& basis, const float c, const float s,
+                              const float radius)
         {
-            const float angle = FULL_TURN_RADIANS * static_cast<float>(slice) / static_cast<float>(DISC_SLICES);
-            const float c = std::cos(angle);
-            const float s = std::sin(angle);
             const Vec3 radial = Sum(Scaled(basis.AxisX, c), Scaled(basis.AxisY, s));
             const Vec3 groove = Sum(Scaled(basis.AxisX, -s), Scaled(basis.AxisY, c));
 
             return {Sum(Scaled(radial, radius * shape.HalfEdge), basis.Shift), radial, groove};
+        }
+
+        // The hub has no grooves, thus only the radii from the hub edge to the rim get the grating colour.
+        void FillGrid(const CubeShape& shape, const CubePose& pose, const CubeBasis& basis, const DiscLook& look,
+                      const ReflectionArea* const fade)
+        {
+            for (usize slice = 0; slice < DISC_SLICES; slice++)
+            {
+                const float angle = FULL_TURN_RADIANS * static_cast<float>(slice) / static_cast<float>(DISC_SLICES);
+                const float c = std::cos(angle);
+                const float s = std::sin(angle);
+
+                for (usize edge = 0; edge < GRID_RADII; edge++)
+                {
+                    const DiscPoint point = DiscPointAt(shape, basis, c, s, RING_EDGES[edge]);
+                    const Vec3 toViewer = Unit(Sum(look.Viewer, Scaled(point.Position, -1.0f)));
+                    const bool hasGrooves = edge >= 1 && edge <= GRID_RADII - 2;
+
+                    GridPoint& grid = discGrid[edge][slice];
+                    grid.Position = ProjectFine(shape, pose, point.Position);
+                    grid.Fade = fade ? FadeAt(*fade, static_cast<float>(grid.Position.Y)) : 1.0f;
+                    grid.Facing = std::abs(DotOf(look.Normal, toViewer));
+                    grid.Light = hasGrooves ? DiffractionAt(point, toViewer, look) : std::array<float, 4>{};
+                }
+            }
         }
 
         // The disc as Gouraud triangles. `fade` gives each vertex the weight of the mirror image if it is set.
@@ -277,16 +316,16 @@ namespace Ui
         {
             const CubeBasis basis = MakeBasis(shape, pose);
             const DiscLook look = LookOfDisc(shape, pose, basis);
-            usize count = 0;
+            FillGrid(shape, pose, basis, look, fade);
 
-            const auto vertexAt = [&](const usize ring, const usize slice, const float radius)
+            usize count = 0;
+            const auto vertexAt = [&](const usize ring, const usize edge, const usize slice)
             {
-                const DiscPoint point = DiscPointAt(shape, basis, slice, radius);
+                const GridPoint& point = discGrid[edge][slice % DISC_SLICES];
 
                 Gs::MeshVertex vertex;
-                vertex.Position = ProjectFine(shape, pose, point.Position);
-                const float vertexFade = fade ? FadeAt(*fade, static_cast<float>(vertex.Position.Y)) : 1.0f;
-                vertex.Tint = DiscColourAt(ring, point, look, weight * vertexFade);
+                vertex.Position = point.Position;
+                vertex.Tint = DiscColourAt(ring, point, look, weight);
                 return vertex;
             };
 
@@ -294,10 +333,10 @@ namespace Ui
             {
                 for (usize slice = 0; slice < DISC_SLICES; slice++)
                 {
-                    const Gs::MeshVertex innerA = vertexAt(ring, slice, RING_EDGES[ring]);
-                    const Gs::MeshVertex innerB = vertexAt(ring, slice + 1, RING_EDGES[ring]);
-                    const Gs::MeshVertex outerA = vertexAt(ring, slice, RING_EDGES[ring + 1]);
-                    const Gs::MeshVertex outerB = vertexAt(ring, slice + 1, RING_EDGES[ring + 1]);
+                    const Gs::MeshVertex innerA = vertexAt(ring, ring, slice);
+                    const Gs::MeshVertex innerB = vertexAt(ring, ring, slice + 1);
+                    const Gs::MeshVertex outerA = vertexAt(ring, ring + 1, slice);
+                    const Gs::MeshVertex outerB = vertexAt(ring, ring + 1, slice + 1);
 
                     vertices[count++] = innerA;
                     vertices[count++] = outerA;
@@ -319,7 +358,9 @@ namespace Ui
             std::array<Gs::FinePoint, RIM_POINTS> points;
             for (usize i = 0; i < RIM_POINTS; i++)
             {
-                points[i] = ProjectFine(shape, pose, DiscPointAt(shape, basis, i, 1.0f).Position);
+                const float angle = FULL_TURN_RADIANS * static_cast<float>(i) / static_cast<float>(RIM_POINTS);
+                const DiscPoint point = DiscPointAt(shape, basis, std::cos(angle), std::sin(angle), 1.0f);
+                points[i] = ProjectFine(shape, pose, point.Position);
             }
 
             const float silver = SILVER[2] * WHITE;

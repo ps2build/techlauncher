@@ -12,6 +12,7 @@
 #include "Storage/Config.h"
 #include "Storage/ConsoleInfo.h"
 #include "Storage/Directory.h"
+#include "Storage/DiscInfo.h"
 #include "Storage/FileOps.h"
 #include "Storage/HexRead.h"
 #include "Storage/IconRead.h"
@@ -84,6 +85,7 @@ namespace Storage
                 if (tick % TICKS_PER_CLOCK_READ == 0) Platform::ReadClock();
 
                 ServiceLaunchCheck();
+                ServiceDiscInfo();
                 ServiceConfig();
                 ServiceInputScript();
                 ServiceAppDiscovery();

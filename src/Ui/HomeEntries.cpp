@@ -1,5 +1,6 @@
 #include "Ui/HomeEntries.h"
 
+#include "Storage/DiscInfo.h"
 #include "Storage/Monitor.h"
 
 namespace Ui
@@ -17,12 +18,15 @@ namespace Ui
             return entry;
         }
 
-        const Storage::Pin discEntry = MakeDiscEntry();
+        Storage::Pin discEntry = MakeDiscEntry();
     }
 
     void SyncHomeEntries()
     {
         isDiscShown = Storage::IsReadable(Storage::StateOf(Storage::DeviceId::DISC));
+
+        const Launch::TitleId title = Storage::PublishedDiscTitle();
+        discEntry.Name.Assign(title.IsEmpty() ? "Disc" : title.View());
     }
 
     bool HasDiscEntry()

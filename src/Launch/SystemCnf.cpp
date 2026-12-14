@@ -44,6 +44,33 @@ namespace Launch
             return {};
         }
 
+        bool IsLetter(const char c)
+        {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        }
+
+        bool IsDigit(const char c)
+        {
+            return c >= '0' && c <= '9';
+        }
+
+        // The form "ABCD_123.45".
+        bool IsTitleFileName(const std::string_view name)
+        {
+            constexpr std::string_view FORM = "AAAA_999.99";
+            if (name.size() != FORM.size()) return false;
+
+            for (usize i = 0; i < FORM.size(); i++)
+            {
+                const char want = FORM[i];
+                if (want == 'A' && !IsLetter(name[i])) return false;
+                if (want == '9' && !IsDigit(name[i])) return false;
+                if (want != 'A' && want != '9' && name[i] != want) return false;
+            }
+
+            return true;
+        }
+
         DiscBoot MakeBoot(const DiscBootKind kind, const std::string_view program)
         {
             DiscBoot boot;
@@ -54,6 +81,27 @@ namespace Launch
 
             return boot;
         }
+    }
+
+    TitleId TitleIdOf(const std::string_view program)
+    {
+        const usize slash = program.find_last_of("\\/:");
+        std::string_view name = slash == std::string_view::npos ? program : program.substr(slash + 1);
+        name = name.substr(0, name.find(';'));
+
+        TitleId id;
+        if (!IsTitleFileName(name))
+        {
+            id.Assign(name);
+            return id;
+        }
+
+        // "SLUS_200.62" gives "SLUS" + "-" + "200" + "62".
+        id.Assign(name.substr(0, 4));
+        id.Append("-");
+        id.Append(name.substr(5, 3));
+        id.Append(name.substr(9, 2));
+        return id;
     }
 
     DiscBoot ParseSystemCnf(const std::string_view text)

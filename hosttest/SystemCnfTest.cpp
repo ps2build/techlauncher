@@ -42,6 +42,15 @@ namespace
         Check(Is(ParseSystemCnf("BOOT2 cdrom0:\\A;1\n"), DiscBootKind::NONE, ""), "no equals sign");
         Check(ParseSystemCnf("").Kind == DiscBootKind::NONE, "empty text");
         Check(ParseSystemCnf("BOOT2 = " + std::string(200, 'x')).Kind == DiscBootKind::NONE, "program too long");
+
+        using Launch::TitleIdOf;
+        Check(TitleIdOf("cdrom0:\\SLUS_200.62;1").View() == "SLUS-20062", "PS2 title ID");
+        Check(TitleIdOf("cdrom:\\SCES_017.63;1").View() == "SCES-01763", "PS1 title ID");
+        Check(TitleIdOf("cdrom0:\\DATA\\SLPM_123.45;1").View() == "SLPM-12345", "title ID in a folder");
+        Check(TitleIdOf("cdrom:PSX.EXE;1").View() == "PSX.EXE", "other name");
+        Check(TitleIdOf("cdrom0:\\APPS\\HELLO.ELF;1").View() == "HELLO.ELF", "ELF name");
+        Check(TitleIdOf("cdrom0:\\SLUS_20.062;1").View() == "SLUS_20.062", "wrong form");
+        Check(TitleIdOf("").IsEmpty(), "empty path");
     }
 }
 

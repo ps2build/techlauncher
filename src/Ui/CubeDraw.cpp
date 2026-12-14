@@ -82,35 +82,48 @@ namespace Ui
         constexpr float FULL_TURN_RADIANS = 6.2831853f;
 
         // The disc: radii as parts of the outer radius, the number of slices of the ring, and the colours (0 to 1).
-        constexpr usize DISC_SLICES = 32;
+        constexpr usize DISC_SLICES = 36;
         constexpr float HOLE_RADIUS = 0.13f;
         constexpr float HUB_RADIUS = 0.34f;
         constexpr float RIM_RADIUS = 0.97f;
-        constexpr float SILVER[3] = {0.70f, 0.72f, 0.77f};
-        constexpr float HUB_ALPHA = 0.30f;
-        constexpr float SHEEN_BASE = 0.06f;
-        constexpr float SHEEN_STREAK = 0.55f;
-        constexpr float STREAK_SHARPNESS = 6.0f;
-        constexpr float STREAK_DRIFT = 1.5f;
+        constexpr float SILVER[3] = {0.78f, 0.80f, 0.85f};
+
+        // The glass look of the disc: the alpha value of each part when it faces the viewer, and the part that the
+        // Fresnel weight adds when it turns away. A bright diffraction colour adds alpha.
+        constexpr float HUB_ALPHA = 0.10f;
+        constexpr float DATA_ALPHA = 0.22f;
+        constexpr float RIM_ALPHA = 0.55f;
+        constexpr float FRESNEL_ALPHA = 0.30f;
+        constexpr float COLOUR_ALPHA = 0.75f;
         constexpr float AMBIENT = 0.55f;
         constexpr float DIFFUSE = 0.50f;
 
+        // The grooves are circles with this spacing in nanometres (a CD has 1600). A point shows the wavelength
+        // `PITCH` * |s| / m in order m, where s is the part of light + view along the radius. The colour shows only
+        // where the part along the groove is small: `GROOVE_WIDTH` sets how fast it fades.
+        constexpr float GROOVE_PITCH_NM = 1600.0f;
+        constexpr float VIOLET_NM = 400.0f;
+        constexpr float RED_NM = 700.0f;
+        constexpr float GROOVE_WIDTH = 0.60f;
+        constexpr float COLOUR_STRENGTH = 1.40f;
+        constexpr float SECOND_ORDER = 0.5f;
+
+        // The grooves split the key light of the glass and two room lights: to the right and above, and to the left
+        // and behind. With one light only, the colour shows at about a third of the turn angles.
+        constexpr usize DISC_LIGHT_COUNT = 3;
+        constexpr Vec3 ROOM_LIGHTS[DISC_LIGHT_COUNT - 1] = {{0.80f, -0.45f, 0.40f}, {-0.75f, -0.60f, -0.30f}};
+
         // The radii of the rings from the hole to the edge. Ring 0 is the clear hub and the last ring is the rim. The
-        // rings between them are the data area. They give the rainbow its steps along the radius.
-        constexpr std::array<float, 7> RING_EDGES = {HOLE_RADIUS, HUB_RADIUS, 0.50f, 0.65f, 0.81f, RIM_RADIUS, 1.0f};
+        // rings between them are the data area.
+        constexpr std::array<float, 8> RING_EDGES = {HOLE_RADIUS, HUB_RADIUS, 0.47f, 0.60f, 0.72f, 0.85f, RIM_RADIUS,
+                                                     1.0f};
         constexpr usize RING_COUNT = RING_EDGES.size() - 1;
         constexpr usize RIM_RING = RING_COUNT - 1;
-        constexpr float HUE_SPAN = 0.80f;
         constexpr usize DISC_VERTICES = RING_COUNT * DISC_SLICES * 6;
+        constexpr usize RIM_POINTS = DISC_SLICES;
 
         // The frame thread is the only user. The buffer is too large for the stack of the frame thread.
         std::array<Gs::MeshVertex, DISC_VERTICES> discVertices;
-
-        struct DiscLight
-        {
-            float Brightness = 1.0f;
-            float Turns = 0.0f;
-        };
 
         Vec3 Scaled(const Vec3 axis, const float amount)
         {
@@ -122,6 +135,16 @@ namespace Ui
             return {a.X + b.X, a.Y + b.Y, a.Z + b.Z};
         }
 
+        float DotOf(const Vec3 a, const Vec3 b)
+        {
+            return a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+        }
+
+        Vec3 Unit(const Vec3 v)
+        {
+            return Scaled(v, 1.0f / std::sqrt(DotOf(v, v)));
+        }
+
         Gs::FinePoint ProjectFine(const CubeShape& shape, const CubePose& pose, const Vec3 point)
         {
             const float scale = pose.Scale * shape.Perspective / (shape.Perspective - point.Z) *
@@ -131,46 +154,105 @@ namespace Ui
                     static_cast<i32>(std::lround(static_cast<float>(pose.Centre.Y) + point.Y * scale))};
         }
 
-        // A colour of the rainbow for `hue` from 0 to 1, with the amounts from 0 to 1.
-        std::array<float, 3> RainbowOf(const float hue)
+        // The colour of the wavelength, with the amounts from 0 to 1. The ends of the spectrum fade to black.
+        std::array<float, 3> SpectrumOf(const float nanometres)
         {
-            const float h = (hue - std::floor(hue)) * 6.0f;
+            const float part = (nanometres - VIOLET_NM) / (RED_NM - VIOLET_NM);
+            if (part <= 0.0f || part >= 1.0f) return {0.0f, 0.0f, 0.0f};
+
+            // Red is hue 0 and violet is hue 0.75.
+            const float h = (1.0f - part) * 0.75f * 6.0f;
+            const float edge = std::min(std::min(part, 1.0f - part) * 8.0f, 1.0f);
             const float r = std::clamp(std::abs(h - 3.0f) - 1.0f, 0.0f, 1.0f);
             const float g = std::clamp(2.0f - std::abs(h - 2.0f), 0.0f, 1.0f);
             const float b = std::clamp(2.0f - std::abs(h - 4.0f), 0.0f, 1.0f);
 
-            return {r, g, b};
+            return {r * edge, g * edge, b * edge};
         }
+
+        struct DiscPoint
+        {
+            Vec3 Position;
+            Vec3 Radial;
+            Vec3 Groove;
+        };
+
+        struct DiscLook
+        {
+            Vec3 Normal;
+            Vec3 ToLights[DISC_LIGHT_COUNT];
+            float Brightness = 1.0f;
+
+            // The viewer, from the centre of the disc. The viewer is in front of the middle of the frame.
+            Vec3 Viewer;
+        };
 
         // The face of the disc that the viewer sees is lit by the cosine to the light.
-        DiscLight LightOfDisc(const CubeBasis& basis, const CubePose& pose)
+        DiscLook LookOfDisc(const CubeShape& shape, const CubePose& pose, const CubeBasis& basis)
         {
-            const float toViewer = basis.AxisZ.Z < 0.0f ? -1.0f : 1.0f;
-            const Vec3 normal = Scaled(basis.AxisZ, toViewer);
-            const float length = std::sqrt(GlassLook::LIGHT_X * GlassLook::LIGHT_X +
-                                           GlassLook::LIGHT_Y * GlassLook::LIGHT_Y +
-                                           GlassLook::LIGHT_Z * GlassLook::LIGHT_Z);
-            const float lit = (normal.X * GlassLook::LIGHT_X + normal.Y * GlassLook::LIGHT_Y +
-                               normal.Z * GlassLook::LIGHT_Z) / length;
+            const Vec3 normal = Scaled(basis.AxisZ, basis.AxisZ.Z < 0.0f ? -1.0f : 1.0f);
+            const Vec3 toLight = Unit({GlassLook::LIGHT_X, GlassLook::LIGHT_Y, GlassLook::LIGHT_Z});
 
-            return {AMBIENT + DIFFUSE * std::max(lit, 0.0f), pose.Turns};
+            const float fine = static_cast<float>(Gs::SUBPIXELS);
+            const float offsetX = (static_cast<float>(pose.Centre.X) / fine - Gs::FRAME_WIDTH / 2.0f) / pose.Scale;
+            const float offsetY = (static_cast<float>(pose.Centre.Y) / fine - Gs::FRAME_HEIGHT / 2.0f) / pose.Scale;
+            const Vec3 viewer = {-offsetX, -offsetY, shape.Perspective};
+
+            DiscLook look = {normal, {toLight, Unit(ROOM_LIGHTS[0]), Unit(ROOM_LIGHTS[1])},
+                             AMBIENT + DIFFUSE * std::max(DotOf(normal, toLight), 0.0f), viewer};
+            return look;
         }
 
-        Gs::Color DiscColourAt(const usize ring, const float angle, const float radius, const DiscLight& light,
+        // The grating colour at the point and its weight from 0 to 1.
+        std::array<float, 4> DiffractionAt(const DiscPoint& point, const DiscLook& look)
+        {
+            const Vec3 toViewer = Unit(Sum(look.Viewer, Scaled(point.Position, -1.0f)));
+            std::array<float, 4> total = {};
+
+            for (const Vec3 toLight : look.ToLights)
+            {
+                const Vec3 half = Sum(toLight, toViewer);
+                const float along = DotOf(half, point.Groove) / GROOVE_WIDTH;
+                const float weight = std::exp(-along * along);
+                const float path = GROOVE_PITCH_NM * std::abs(DotOf(half, point.Radial));
+                const std::array<float, 3> first = SpectrumOf(path);
+                const std::array<float, 3> second = SpectrumOf(path / 2.0f);
+
+                for (usize c = 0; c < 3; c++)
+                {
+                    total[c] += weight * (first[c] + SECOND_ORDER * second[c]);
+                }
+
+                total[3] = std::max(total[3], weight);
+            }
+
+            // The colour is kept apart from its weight, so that the strongest light sets the weight.
+            const float scale = total[3] > 0.0f ? 1.0f / total[3] : 0.0f;
+            for (usize c = 0; c < 3; c++)
+            {
+                total[c] = std::min(total[c] * scale, 1.0f);
+            }
+
+            return total;
+        }
+
+        Gs::Color DiscColourAt(const usize ring, const DiscPoint& point, const DiscLook& look,
                                const float weight)
         {
-            // Two rainbow streaks lie across the centre, and they move as the disc turns. The hue goes along the radius.
-            const float phase = light.Turns * STREAK_DRIFT * FULL_TURN_RADIANS;
-            const float streak = std::pow(std::abs(std::cos(angle - phase)), STREAK_SHARPNESS);
-            const std::array<float, 3> rainbow = RainbowOf((radius - HUB_RADIUS) / (RIM_RADIUS - HUB_RADIUS) * HUE_SPAN);
             const bool isData = ring != 0 && ring != RIM_RING;
-            const float sheen = isData ? SHEEN_BASE + SHEEN_STREAK * streak : 0.0f;
-            const float shine = ring == RIM_RING ? 1.25f : 1.0f;
-            const float alpha = ring == 0 ? HUB_ALPHA : 1.0f;
+            const std::array<float, 4> light = isData ? DiffractionAt(point, look) : std::array<float, 4>{};
+            const float colourWeight = std::min(light[3] * std::max({light[0], light[1], light[2]}), 1.0f);
+
+            const Vec3 toViewer = Unit(Sum(look.Viewer, Scaled(point.Position, -1.0f)));
+            const float facing = std::abs(DotOf(look.Normal, toViewer));
+            const float fresnel = FRESNEL_ALPHA * (1.0f - facing);
+            const float partAlpha = ring == 0 ? HUB_ALPHA : (ring == RIM_RING ? RIM_ALPHA : DATA_ALPHA);
+            const float alpha = partAlpha + fresnel + COLOUR_ALPHA * colourWeight;
 
             const auto channel = [&](const usize c)
             {
-                const float mixed = (SILVER[c] * (1.0f - sheen) + rainbow[c] * sheen) * light.Brightness * shine;
+                const float silver = SILVER[c] * look.Brightness;
+                const float mixed = silver * (1.0f - colourWeight) + light[c] * light[3] * COLOUR_STRENGTH;
 
                 return static_cast<u8>(std::lround(std::clamp(mixed, 0.0f, 1.0f) * WHITE));
             };
@@ -178,25 +260,33 @@ namespace Ui
             return {channel(0), channel(1), channel(2), ToAlpha(alpha * weight)};
         }
 
+        DiscPoint DiscPointAt(const CubeShape& shape, const CubeBasis& basis, const usize slice, const float radius)
+        {
+            const float angle = FULL_TURN_RADIANS * static_cast<float>(slice) / static_cast<float>(DISC_SLICES);
+            const float c = std::cos(angle);
+            const float s = std::sin(angle);
+            const Vec3 radial = Sum(Scaled(basis.AxisX, c), Scaled(basis.AxisY, s));
+            const Vec3 groove = Sum(Scaled(basis.AxisX, -s), Scaled(basis.AxisY, c));
+
+            return {Sum(Scaled(radial, radius * shape.HalfEdge), basis.Shift), radial, groove};
+        }
+
         // The disc as Gouraud triangles. `fade` gives each vertex the weight of the mirror image if it is set.
         usize BuildDisc(const CubeShape& shape, const CubePose& pose, const float weight, const ReflectionArea* const fade,
                         std::array<Gs::MeshVertex, DISC_VERTICES>& vertices)
         {
             const CubeBasis basis = MakeBasis(shape, pose);
-            const DiscLight light = LightOfDisc(basis, pose);
+            const DiscLook look = LookOfDisc(shape, pose, basis);
             usize count = 0;
 
             const auto vertexAt = [&](const usize ring, const usize slice, const float radius)
             {
-                const float angle = FULL_TURN_RADIANS * static_cast<float>(slice) / static_cast<float>(DISC_SLICES);
-                const float x = std::cos(angle) * radius * shape.HalfEdge;
-                const float y = std::sin(angle) * radius * shape.HalfEdge;
-                const Vec3 point = Sum(Sum(Scaled(basis.AxisX, x), Scaled(basis.AxisY, y)), basis.Shift);
+                const DiscPoint point = DiscPointAt(shape, basis, slice, radius);
 
                 Gs::MeshVertex vertex;
-                vertex.Position = ProjectFine(shape, pose, point);
+                vertex.Position = ProjectFine(shape, pose, point.Position);
                 const float vertexFade = fade ? FadeAt(*fade, static_cast<float>(vertex.Position.Y)) : 1.0f;
-                vertex.Tint = DiscColourAt(ring, angle, radius, light, weight * vertexFade);
+                vertex.Tint = DiscColourAt(ring, point, look, weight * vertexFade);
                 return vertex;
             };
 
@@ -219,6 +309,22 @@ namespace Ui
             }
 
             return count;
+        }
+
+        // The thin line along the outer edge, like the edges of a glass cube.
+        void DrawDiscEdge(Gs::DrawList& list, const CubeShape& shape, const CubePose& pose, const float opacity)
+        {
+            const CubeBasis basis = MakeBasis(shape, pose);
+
+            std::array<Gs::FinePoint, RIM_POINTS> points;
+            for (usize i = 0; i < RIM_POINTS; i++)
+            {
+                points[i] = ProjectFine(shape, pose, DiscPointAt(shape, basis, i, 1.0f).Position);
+            }
+
+            const float silver = SILVER[2] * WHITE;
+            const u8 tone = static_cast<u8>(std::lround(silver + (WHITE - silver) * GlassLook::EDGE_WHITE));
+            list.DrawOutline(points, {tone, tone, tone, ToAlpha(GlassLook::EDGE_ALPHA * opacity)});
         }
 
         void DrawEdges(Gs::DrawList& list, const CubePanels& panels, const Gs::Color tint, const float opacity)
@@ -279,6 +385,7 @@ namespace Ui
         const usize count = BuildDisc(shape, pose, opacity, nullptr, discVertices);
 
         list.DrawTriangles(Gs::Image(), std::span<const Gs::MeshVertex>(discVertices.data(), count));
+        DrawDiscEdge(list, shape, pose, opacity);
     }
 
     void DrawDiscReflection(Gs::DrawList& list, const CubeShape& shape, const CubePose& pose, const float opacity,
@@ -287,7 +394,7 @@ namespace Ui
         const Gs::Rect clip = FrameRectOf(area);
         if (clip.Width <= 0 || clip.Height <= 0) return;
 
-        const float weight = opacity * FloorReflectance(shape, pose) * GlassLook::OPAQUE_REFLECTION_ALPHA;
+        const float weight = opacity * FloorReflectance(shape, pose);
 
         const usize count = BuildDisc(shape, pose, weight, &area, discVertices);
 

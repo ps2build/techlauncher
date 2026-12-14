@@ -81,9 +81,10 @@ namespace Ui
         void MoveFocus(HomeState& state, const Platform::PadState pad)
         {
             const i32 last = static_cast<i32>(HomeEntryCount()) - 1;
+            const i32 first = state.Reorder.IsHeld ? static_cast<i32>(FirstPinEntry()) : 0;
             const i32 focusBefore = state.Focus;
 
-            if (pad.DidRepeat(Platform::Button::LEFT)) state.Focus = std::max(0, state.Focus - 1);
+            if (pad.DidRepeat(Platform::Button::LEFT)) state.Focus = std::max(first, state.Focus - 1);
             if (pad.DidRepeat(Platform::Button::RIGHT)) state.Focus = std::min(last, state.Focus + 1);
 
             if (state.Focus == focusBefore)

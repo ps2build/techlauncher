@@ -168,6 +168,7 @@ PCSX2 does not model IOP reset or module load time, and GS uploads are instant t
 | Fact | Measured on | Source |
 |---|---|---|
 | The SDK `cdfs` reads ISO 9660 discs of type PS1 CD, PS2 CD, PS2 DVD and DVD video. It checks the tray with `sceCdTrayReq(SCECdTrayCheck)`, which clears a flag of the drive, thus the monitor reads only `sceCdGetDiskType`. | Source reading | 2026-12-13 |
+| `cdvdman` refuses reads of a disc that does not match the media mode of `sceCdMmode` (CD or DVD). `cdfs` does not set it. PCSX2 does not check it. The monitor sets it from the disc type before it opens the disc (not yet checked on the console). | Source reading | 2026-12-14 |
 | `cdfs` does not set the time of a directory entry. The monitor sends 0 for disc entries. | PCSX2 | 2026-12-13 |
 | PCSX2 gives a disc type of 0xFF (illegal) when it cannot find `SYSTEM.CNF` in the image, and 0x12 (PS2 CD) for an image with `BOOT2` in `SYSTEM.CNF`. | PCSX2 | 2026-12-13 |
 

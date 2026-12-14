@@ -86,6 +86,12 @@ enum monitor_disc_class monitor_classify_disc(const int type)
     return is_game || type == MONITOR_DISC_DVD_VIDEO ? MONITOR_DISC_READABLE : MONITOR_DISC_OTHER;
 }
 
+int monitor_disc_media_mode(const int type)
+{
+    return type == MONITOR_DISC_PS2_DVD || type == MONITOR_DISC_DVD_VIDEO ? MONITOR_MEDIA_MODE_DVD
+                                                                           : MONITOR_MEDIA_MODE_CD;
+}
+
 int monitor_is_refresh_open(const uint64_t elapsed_ticks)
 {
     return elapsed_ticks < (uint64_t)MONITOR_REFRESH_WINDOW_MS * MONITOR_TICKS_PER_MS;

@@ -75,6 +75,9 @@ int monitor_is_directory_mode(unsigned int mode);
 // stays as it is. A readable disc has a file system that the driver "cdfs" can read.
 enum monitor_disc_class monitor_classify_disc(int type);
 
+// The media mode of a readable disc type. The drive refuses reads of a disc that does not match the media mode.
+int monitor_disc_media_mode(int type);
+
 // Returns 1 if a request that is `elapsed_ticks` old can still start. The unit is a tick of the system clock.
 int monitor_is_refresh_open(uint64_t elapsed_ticks);
 

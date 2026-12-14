@@ -718,6 +718,11 @@ namespace
         CHECK(monitor_classify_disc(0xFC) == MONITOR_DISC_OTHER);
         CHECK(monitor_classify_disc(0xFD) == MONITOR_DISC_OTHER);
         CHECK(monitor_classify_disc(0xFF) == MONITOR_DISC_OTHER);
+
+        CHECK(monitor_disc_media_mode(MONITOR_DISC_PS2_DVD) == MONITOR_MEDIA_MODE_DVD);
+        CHECK(monitor_disc_media_mode(MONITOR_DISC_DVD_VIDEO) == MONITOR_MEDIA_MODE_DVD);
+        CHECK(monitor_disc_media_mode(MONITOR_DISC_PS2_CD) == MONITOR_MEDIA_MODE_CD);
+        CHECK(monitor_disc_media_mode(MONITOR_DISC_PS1_CD_AUDIO) == MONITOR_MEDIA_MODE_CD);
     }
 }
 

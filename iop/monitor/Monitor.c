@@ -19,6 +19,8 @@ _Static_assert(MONITOR_DISC_DETECTING_DVD_DUAL == SCECdDETCTDVDD, "SCECdDETCTDVD
 _Static_assert(MONITOR_DISC_PS1_CD == SCECdPSCD, "SCECdPSCD");
 _Static_assert(MONITOR_DISC_PS2_DVD == SCECdPS2DVD, "SCECdPS2DVD");
 _Static_assert(MONITOR_DISC_DVD_VIDEO == SCECdDVDV, "SCECdDVDV");
+_Static_assert(MONITOR_MEDIA_MODE_CD == SCECdMmodeCd, "SCECdMmodeCd");
+_Static_assert(MONITOR_MEDIA_MODE_DVD == SCECdMmodeDvd, "SCECdMmodeDvd");
 
 IRX_ID("launcher_monitor", 1, 1);
 
@@ -458,7 +460,9 @@ static void poll_disc(void)
     }
 
     if (disc->machine.mount_attempts >= MONITOR_MOUNT_ATTEMPT_LIMIT) return;
+    if (sceCdDiskReady(1) != SCECdComplete) return;
 
+    sceCdMmode(monitor_disc_media_mode(type));
     begin_probe(MONITOR_DEVICE_DISC);
     apply_observation(MONITOR_DEVICE_DISC, probe_root(disc->root) ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_DETECTED, 0);
 }

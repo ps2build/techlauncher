@@ -446,30 +446,20 @@ namespace Storage
         Core::Log("Storage: The device host: is not on the IOP");
     }
 
+    // An optional device keeps its row while it does not answer, so the Files rail does not move under an open folder.
     bool IsListed(const DeviceId id)
-
     {
-
-        return !Describe(id).IsOptional || IsReadable(StateOf(id));
-
+        const DeviceState state = StateOf(id);
+        return !Describe(id).IsOptional || IsReadable(state) || state == DeviceState::UNRESPONSIVE;
     }
-
-
 
     DeviceState StateOf(const DeviceId id)
-
     {
-
         return ReadState(id);
-
     }
 
-
-
     bool FreeBytesOf(const DeviceId id, u32& bytes)
-
     {
-
         if (!IsMonitored(id) || Describe(id).CardPort < 0) return false;
 
         const monitor_slot slot = ReadSlot(id);

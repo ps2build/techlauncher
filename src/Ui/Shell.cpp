@@ -230,22 +230,33 @@ namespace Ui
             CoverContent(state.Dim);
         }
 
-        // Files moves to the next ready device when the device of the open folder goes away.
+        // Files moves to the next ready device when the device of the open folder goes away. An optional device has no
+        // row after it goes away, thus Files moves to the first ready device.
         void LeaveRemovedDevice(ShellState& state)
         {
             if (state.Files.Hex.IsOpen || !IsOpenDeviceGone(state.Files)) return;
 
+            const bool isListed = IsOpenDeviceListed(state.Files);
             const i32 current = RailRowOf(state.Files);
-            const i32 next = NextReadyRailRow(current, 1);
-            if (next == current) return;
+            const i32 next = isListed ? NextReadyRailRow(current, 1) : FirstReadyRailRow();
+            if (isListed && next == current) return;
 
             state.RailFocus = next;
             OpenRailRow(state.Files, next);
         }
 
+        // Rows move when an optional device comes or goes, thus the rail focus follows the device of the open folder.
+        void SyncRailFocus(ShellState& state)
+        {
+            if (state.Files.Folder.IsEmpty() || !IsOpenDeviceListed(state.Files)) return;
+
+            state.RailFocus = RailRowOf(state.Files);
+        }
+
         void SyncDeviceSection(ShellState& state)
         {
             LeaveRemovedDevice(state);
+            SyncRailFocus(state);
             if (state.Current == Section::APPS) SyncApps(state.Apps);
             if (state.Current == Section::FILES) SyncFiles(state.Files);
             if (state.Current == Section::FILES) MoveFocusPane(state.RailPane, RailRowRect(state.RailFocus));

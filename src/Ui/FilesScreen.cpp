@@ -393,6 +393,12 @@ namespace Ui
         return row < 0 ? 0 : row;
     }
 
+    bool IsOpenDeviceListed(const FilesState& state)
+    {
+        Storage::DeviceId device = {};
+        return Storage::FindDevice(state.Folder.View(), device) && RailRowOfDevice(device) >= 0;
+    }
+
     bool IsOpenDeviceGone(const FilesState& state)
     {
         Storage::DeviceId device = {};

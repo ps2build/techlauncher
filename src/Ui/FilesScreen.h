@@ -80,6 +80,9 @@ namespace Ui
     // The rail row of the open folder.
     [[nodiscard]] i32 RailRowOf(const FilesState& state);
 
+    // True if the device of the open folder has a row in the rail.
+    [[nodiscard]] bool IsOpenDeviceListed(const FilesState& state);
+
     // True if the device of the open folder is absent or removed.
     [[nodiscard]] bool IsOpenDeviceGone(const FilesState& state);
 

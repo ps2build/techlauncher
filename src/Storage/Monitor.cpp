@@ -1,7 +1,5 @@
 #include "Storage/Monitor.h"
 
-
-
 #include "Core/Log.h"
 
 #include "Platform/Broker.h"
@@ -11,31 +9,20 @@
 #include "Platform/Lock.h"
 #include "Platform/Thread.h"
 
-
 #include "Storage/MonitorTable.h"
 #include "Storage/SizeWait.h"
 #include "Storage/Worker.h"
 
 #include "Storage/Path.h"
 
-
-
 #include <cstring>
-
-
 
 #include <sifcmd.h>
 
-
-
 namespace Storage
-
 {
-
     namespace
-
     {
-
         // The worker calls `ServiceMonitor` once each second.
 
         constexpr u32 SIZE_REFRESH_CALLS = 10;
@@ -44,12 +31,8 @@ namespace Storage
 
         constexpr u32 SIZE_POLL_MILLISECONDS = 20;
 
-
-
         // The time is longer than the UNRESPONSIVE limit of the monitor, thus a device that is only slow stays usable.
         constexpr u32 CALL_TIMEOUT_MILLISECONDS = 12000;
-
-
 
         // The uncached mirror of a cached address has this bit set. The IOP writes the table by DMA, thus the table
 
@@ -59,15 +42,9 @@ namespace Storage
 
         constexpr u32 PHYSICAL_MASK = 0x1FFFFFFF;
 
-
-
         constexpr usize BROKER_STACK_BYTES = 16 * 1024;
 
-
-
         alignas(64) monitor_table table;
-
-
 
         alignas(16) u8 cardStack[BROKER_STACK_BYTES];
 
@@ -77,14 +54,10 @@ namespace Storage
 
         Platform::Broker usbBroker;
 
-
-
         volatile bool isRunning = false;
 
         volatile bool isHostRegistered = false;
         volatile bool isHostUnavailable = false;
-
-
 
         // The frame thread and the worker read the table. The lock makes the update of `snapshot` one step.
         Platform::Lock snapshotLock;
@@ -107,49 +80,28 @@ namespace Storage
 
         LateSize lateSize;
 
-
-
         const char* NameOf(const DeviceState state)
-
         {
-
             constexpr const char* NAMES[static_cast<usize>(DeviceState::COUNT)] = {
-
                 "absent", "probing", "mounting", "ready", "slow", "unresponsive", "removed",
-
             };
 
-
-
             return NAMES[static_cast<usize>(state)];
-
         }
 
-
-
         const volatile monitor_table& UncachedTable()
-
         {
-
             const u32 address = reinterpret_cast<u32>(&table) | UNCACHED_BIT;
 
             return *reinterpret_cast<const volatile monitor_table*>(address);
-
         }
 
-
-
         Platform::Broker& BrokerOf(const DeviceId id)
-
         {
-
             // The disc waits for the drive, thus it does not share the server of the cards.
             const DeviceKind kind = Describe(id).Kind;
             return kind == DeviceKind::USB_DRIVE || kind == DeviceKind::DISC ? usbBroker : cardBroker;
-
         }
-
-
 
         // A table that is not complete leaves the last complete table in the snapshot.
         monitor_slot ReadSlot(const DeviceId id)
@@ -172,8 +124,6 @@ namespace Storage
             return state < static_cast<u8>(DeviceState::COUNT) ? static_cast<DeviceState>(state) : DeviceState::ABSENT;
         }
 
-
-
         Platform::CallResult CallBroker(Platform::Broker& broker, const monitor_request& request, monitor_batch& reply)
         {
             Platform::BrokerCall call;
@@ -193,50 +143,28 @@ namespace Storage
         }
 
         bool BindTable()
-
         {
-
             SifWriteBackDCache(&table, sizeof(table));
 
-
-
             monitor_request request = {};
-
             request.command = MONITOR_COMMAND_BIND_TABLE;
-
             request.table_address = reinterpret_cast<u32>(&table) & PHYSICAL_MASK;
-
-
 
             static monitor_batch reply;
 
             return CallMonitor(cardBroker, request, reply);
-
         }
 
-
-
         void LogChange(const DeviceId id, const DeviceState state)
-
         {
-
             const usize index = static_cast<usize>(id);
 
             if (state == logged[index]) return;
 
-
-
             logged[index] = state;
-
             Core::Log("Storage: %s is %s", Describe(id).Label, NameOf(state));
-
-
-
             callsSinceSize[index] = SIZE_REFRESH_CALLS;
-
         }
-
-
 
         Platform::CallResult RequestSize(const DeviceId id, const u32 token)
         {
@@ -322,90 +250,53 @@ namespace Storage
         }
 
         BatchResult ResultOf(const bool isCalled, const monitor_batch& reply, const u32 generation)
-
         {
-
             if (!isCalled) return BatchResult::UNAVAILABLE;
-
-
 
             return reply.generation == generation && reply.status == MONITOR_STATUS_OK ? BatchResult::OK
 
                                                                                        : BatchResult::FAILED;
-
         }
 
-
-
         void CopyFolder(monitor_request& request, const std::string_view folder)
-
         {
-
             const usize length = folder.size() < MONITOR_PATH_BYTES - 1 ? folder.size() : MONITOR_PATH_BYTES - 1;
-
-
 
             std::memcpy(request.path, folder.data(), length);
 
             request.path[length] = 0;
-
         }
-
     }
 
-
-
     bool StartMonitor()
-
     {
-
         if (!Platform::LoadMonitorModule()) return false;
-
-
 
         const bool isStarted = cardBroker.Start(MONITOR_SERVER_CARDS, cardStack) && usbBroker.Start(MONITOR_SERVER_USB, usbStack);
 
         if (!isStarted || !BindTable())
-
         {
-
             Core::Log("Storage: The monitor did not start");
 
             return false;
-
         }
-
-
 
         isRunning = true;
 
         Core::Log("Storage: The monitor runs");
 
         return true;
-
     }
-
-
 
     bool IsMonitorRunning()
-
     {
-
         return isRunning;
-
     }
-
-
 
     bool IsServedByMonitor(const DeviceId id)
-
     {
-
         return isRunning && IsMonitored(id);
-
     }
-
-
 
     void ServiceLateSize()
     {
@@ -429,14 +320,9 @@ namespace Storage
     }
 
     void NoteBootProgram(const char* const program)
-
     {
-
         isHostRegistered = program != nullptr && IsHostProgram(program);
-
     }
-
-
 
     void NoteHostUnavailable()
     {
@@ -469,20 +355,13 @@ namespace Storage
 
         bytes = slot.free_kib * BYTES_PER_KIB;
         return true;
-
     }
-
-
 
     BatchResult ReadBatch(const DeviceId id, const std::string_view folder, const u32 generation, const u32 cursor,
 
                           monitor_batch& batch)
-
     {
-
         if (!IsServedByMonitor(id)) return BatchResult::UNAVAILABLE;
-
-
 
         monitor_request request = {};
 
@@ -496,23 +375,14 @@ namespace Storage
 
         CopyFolder(request, folder);
 
-
-
         const bool isCalled = CallMonitor(BrokerOf(id), request, batch);
 
         return ResultOf(isCalled, batch, generation);
-
     }
 
-
-
     void AbandonListing(const DeviceId id)
-
     {
-
         if (!IsServedByMonitor(id)) return;
-
-
 
         monitor_request request = {};
 
@@ -520,13 +390,8 @@ namespace Storage
 
         request.device = static_cast<u32>(Describe(id).MonitorSlot);
 
-
-
         static monitor_batch reply;
 
         (void)CallMonitor(BrokerOf(id), request, reply);
-
     }
-
 }
-

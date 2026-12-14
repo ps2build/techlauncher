@@ -17,6 +17,7 @@
 #include "Storage/IconRead.h"
 #include "Storage/InputScriptLoad.h"
 #include "Storage/LaunchCheck.h"
+#include "Storage/LogFile.h"
 #include "Storage/Monitor.h"
 #include "Storage/RomVersion.h"
 
@@ -93,6 +94,7 @@ namespace Storage
                 ServiceIconRead();
                 ServiceConsoleInfo();
                 ServicePowerOff();
+                ServiceLogFile();
                 Platform::SleepMilliseconds(TICK_MILLISECONDS);
                 HoldWhilePaused();
             }

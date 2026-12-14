@@ -54,6 +54,13 @@ namespace Platform
 
             const int state = padGetState(PORT, SLOT);
 
+            static int loggedState = -1;
+            if (state != loggedState)
+            {
+                loggedState = state;
+                Core::Log("Pad: The state is %d", state);
+            }
+
             return state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1;
         }
 

@@ -216,6 +216,22 @@ namespace Storage
 
 
 
+        void LogDiscType()
+        {
+            static u32 loggedType = 0;
+
+            u32 type = 0;
+            {
+                const Platform::ScopedLock scope(snapshotLock);
+                type = snapshot.disc_type;
+            }
+
+            if (type == loggedType) return;
+
+            loggedType = type;
+            Core::Log("Storage: The disc type is 0x%02x", static_cast<unsigned>(type));
+        }
+
         void LogChange(const DeviceId id, const DeviceState state)
 
         {
@@ -417,6 +433,8 @@ namespace Storage
 
     void ServiceMonitor()
     {
+        LogDiscType();
+
         for (usize i = 0; i < DEVICE_COUNT; i++)
         {
             if (lateSize.Token != 0) return;

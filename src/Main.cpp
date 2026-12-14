@@ -15,6 +15,7 @@
 #include "Storage/AppCacheStore.h"
 #include "Storage/Config.h"
 #include "Storage/InputScriptLoad.h"
+#include "Storage/LogFile.h"
 #include "Storage/Monitor.h"
 #include "Storage/Path.h"
 #include "Storage/RomRegion.h"
@@ -151,6 +152,7 @@ namespace
 int main(const int argc, char** const argv)
 {
     Platform::StartBootTimer();
+    Core::SetLogSink(Storage::RecordLogLine);
 
     const Gs::BootOptions options = Gs::ParseBootArguments(argc, argv);
     const char* const program = argc > 0 ? argv[0] : nullptr;

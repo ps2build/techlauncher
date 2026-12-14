@@ -102,7 +102,7 @@ The other folders in `scratch/wt` (`*_run`, `caps`, `shots`, `ht*`, scripts) are
 
 | Finding | Severity | Where | Source |
 |---|---|---|---|
-| The disc reads only sometimes and does not always spin up, except when the launcher starts through FMCB. The launcher probably misses a system init that OSDSYS does. Find the init and do it in the launcher. | High | IOP start, `iop/monitor/Monitor.c` `poll_disc` | Console 2026-12-14 |
+| Started as a memory card system update, the disc reads only sometimes and does not always spin up (FMCB and ps2link are good). The launcher misses a drive init that the console menu does. Deferred until the memory card update release. | Medium | IOP start, `iop/monitor/Monitor.c` `poll_disc` | Console 2026-12-14 |
 | A slow or failing `SYSTEM.CNF` read on the disc blocks the worker tick, and with it a power-off request, until cdfs gives up (up to 32 retries). Needs a time limit on the read or a skip while power off is pending. | Low | `src/Storage/DiscInfo.cpp`, `src/Storage/LaunchCheck.cpp` | Disc review 2026-12-14 |
 | Large icons: a 6,144-vertex mesh costs about 84 percent of a frame in PCSX2 and drops Home to 57 fps | Medium | Icon draw | c732 |
 | Large icons: Apps draws tiles in order from one shared vertex budget, so after a large focused icon the later tiles fall back to cubes | Medium | Apps | c732 |
@@ -170,5 +170,6 @@ The other folders in `scratch/wt` (`*_run`, `caps`, `shots`, `ht*`, scripts) are
 | Sidecar IRX bundle | After the prototype | c663 |
 | VU1 geometry and partial redraw | Not built; VU1 cube program was dropped (EE clipping) | c645, c648 |
 | Edge anti-aliasing (AA1) | Off; needs a console test | c613 |
+| Memory card update release: a build that installs as the system update on a memory card and starts at power on. Needs the drive init of the console menu (see open findings). | Wanted, not started | 2026-12-14 |
 | Own ELF loader with arguments and an option to keep the IOP state | Open | c599 |
 | Error screen for a failed launch | Not designed | c599 |

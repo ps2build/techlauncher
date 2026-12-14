@@ -167,7 +167,7 @@ PCSX2 does not model IOP reset or module load time, and GS uploads are instant t
 
 | Fact | Measured on | Source |
 |---|---|---|
-| Started through FMCB, the same launcher ELF reads discs every time. Started another way, the disc reads only sometimes and does not always spin up. The cause is probably a system init that FMCB (OSDSYS) does and the launcher does not do itself. The init is not identified. | Console | 2026-12-14 |
+| Started through FMCB or ps2link, the launcher reads discs every time. Started as a memory card system update, the disc reads only sometimes and does not always spin up. The update starts before the console menu does its drive init. The missing init is not identified (candidates: `sceCdInit(SCECdINIT)`, `sceCdBootCertify`). | Console | 2026-12-14 |
 | The SDK `cdfs` reads ISO 9660 discs of type PS1 CD, PS2 CD, PS2 DVD and DVD video. It checks the tray with `sceCdTrayReq(SCECdTrayCheck)`, which clears a flag of the drive, thus the monitor reads only `sceCdGetDiskType`. | Source reading | 2026-12-13 |
 | `cdvdman` refuses reads of a disc that does not match the media mode of `sceCdMmode` (CD or DVD). `cdfs` does not set it. PCSX2 does not check it. The monitor sets it from the disc type before it opens the disc (not yet checked on the console). | Source reading | 2026-12-14 |
 | `cdfs` does not set the time of a directory entry. The monitor sends 0 for disc entries. | PCSX2 | 2026-12-13 |

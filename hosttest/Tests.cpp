@@ -1,4 +1,5 @@
 #include "Core/Crc32.h"
+#include "Core/Sort.h"
 #include "Core/EditBuffer.h"
 #include "Storage/BlockRead.h"
 #include "Storage/Clipboard.h"
@@ -151,6 +152,31 @@ namespace
         CHECK(Ui::CountFittingItems(widths, 18, 0) == 0);
         CHECK(Ui::CountFittingItems(widths, 18, -5) == 0);
         CHECK(Ui::CountFittingItems({}, 18, 100) == 0);
+    }
+
+    void TestSort()
+    {
+        u16 none[1] = {7};
+        Core::Sort(none, 0, [](const u16 left, const u16 right) { return left < right; });
+        CHECK(none[0] == 7);
+
+        u32 values[97];
+        u32 seed = 12345;
+        for (u32& value : values)
+        {
+            seed = seed * 1103515245u + 12345u;
+            value = (seed >> 16) % 50;
+        }
+
+        Core::Sort(values, 97, [](const u32 left, const u32 right) { return left < right; });
+
+        bool isOrdered = true;
+        for (usize i = 1; i < 97; i++) isOrdered = isOrdered && values[i - 1] <= values[i];
+        CHECK(isOrdered);
+
+        u8 falling[5] = {1, 2, 3, 4, 5};
+        Core::Sort(falling, 5, [](const u8 left, const u8 right) { return left > right; });
+        CHECK(falling[0] == 5 && falling[4] == 1);
     }
 
     void TestBlockRead()
@@ -1270,6 +1296,7 @@ int main()
     TestClose();
     TestStripFit();
     TestResetPlan();
+    TestSort();
     TestBlockRead();
     TestPaths();
     TestVerdicts();

@@ -1,5 +1,7 @@
 #include "Storage/IconAsset.h"
 
+#include "Core/Sort.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -159,7 +161,7 @@ namespace Storage
 
             Edge* const edges = edgeStorage.get();
             const usize count = CollectEdges(model, edges);
-            std::sort(edges, edges + count, EdgeComesBefore);
+            Core::Sort(edges, count, EdgeComesBefore);
 
             usize openCount = 0;
             usize at = 0;

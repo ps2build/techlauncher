@@ -1,6 +1,7 @@
 #include "Storage/AppMerge.h"
 
-#include <algorithm>
+#include "Core/Sort.h"
+
 #include <memory>
 
 namespace Storage
@@ -15,8 +16,8 @@ namespace Storage
             {
                 for (usize i = 0; i < list.Count(); i++) _order[i] = static_cast<u32>(i);
 
-                std::sort(_order.get(), _order.get() + list.Count(),
-                          [&list](const u32 left, const u32 right) { return list.At(left).Path < list.At(right).Path; });
+                Core::Sort(_order.get(), list.Count(),
+                           [&list](const u32 left, const u32 right) { return list.At(left).Path < list.At(right).Path; });
             }
 
             // Returns the index in the list, or `Count` of the list if the path is not in it.

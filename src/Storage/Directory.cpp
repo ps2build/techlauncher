@@ -1,6 +1,7 @@
 #include "Storage/Directory.h"
 
 #include "Core/Log.h"
+#include "Core/Sort.h"
 #include "Core/SpscRing.h"
 #include "Platform/Lock.h"
 #include "Storage/AppCatalogue.h"
@@ -130,7 +131,7 @@ namespace Storage
                 workerOrder[i] = static_cast<u16>(i);
             }
 
-            std::sort(workerOrder + first, workerOrder + workerListing.Count, comesBefore);
+            Core::Sort(workerOrder + first, workerListing.Count - first, comesBefore);
             std::inplace_merge(workerOrder, workerOrder + first, workerOrder + workerListing.Count, comesBefore);
         }
 

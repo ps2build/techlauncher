@@ -59,7 +59,7 @@ This document is the plan for disc drive and MMCE support in the launcher. The o
 | Target | Steps |
 | --- | --- |
 | PS2 disc | Read `cdrom0:\SYSTEM.CNF`, take the `BOOT2` path. Stop services as for an ELF (`src/Launch/Launch.cpp:15`). Reset the IOP. Call `LoadExecPS2(boot2, 0, NULL)`. |
-| PS1 disc | Read `BOOT` from `SYSTEM.CNF` (or `PSX.EXE` if there is no file). Call `LoadExecPS2("rom0:PS1DRV", 1, args)` with the boot path. Not verified on all ROM versions. |
+| PS1 disc | Read `BOOT` from `SYSTEM.CNF` (or `PSX.EXE` if there is no file). Call `LoadExecPS2("rom0:PS1DRV", 1, args)` with the boot path. Passes on the owner's console; other ROM versions are not checked. |
 | Errors | No disc, a tray that is open, a disc that is not readable, no `SYSTEM.CNF`: show the error in the strip and stay in the launcher. |
 
 `Platform::StartDisc` goes next to `StartElfProgram` (`src/Platform/Exec.h`). The kernel call is the point of no return,
@@ -75,7 +75,7 @@ as for the ELF loader.
 | 4 | Disc slot in the monitor (type, tray); Files browse through `cdfs`, read only. | PCSX2 with a PS2 ISO (`-batch` with a disc image). Console with a disc. |
 | 5 | `SYSTEM.CNF` parse (host tests with sample files); Start disc for PS2; the Home pin and the Files row (per Q3). | Host tests. PCSX2 ISO boot. Console. |
 | 6 | PS1 start (per Q4). | Console with a PS1 disc. PCSX2 cannot run PS1 discs this way. |
-| 7 | Docs: `architecture.md` device rows, `plan.md` decisions, `status.md`. | Review. |
+| 7 | Docs: `architecture.md` device rows, `plan.md` decisions, `status.md`. Done 2026-12-14. | Review. |
 
 ## Risks
 

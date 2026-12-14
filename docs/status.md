@@ -1,6 +1,6 @@
 # Status
 
-State of the techlauncher work on 2026-12-13. This file is the canonical list of merged work, in-flight branches, open findings, open questions and remaining plan items.
+State of the techlauncher work on 2026-12-14. This file is the canonical list of merged work, in-flight branches, open findings, open questions and remaining plan items.
 Decisions are in the plan. Hardware facts are in [hardware-findings.md](hardware-findings.md). `cNNN` is comment NNN on Windshift ticket PS2-264.
 
 ## Repository
@@ -61,6 +61,7 @@ All worktrees belong to the `launcher` repository. Show the commits a branch add
 |---|---|---|---|---|---|---|---|
 | ps2-264-usb-free-space | `scratch/wt/usbspace` | ff15d03 | 174b541 "Defer first USB size read" (8 commits) | USB free space on the rail and in the room check, without iomanX: the monitor wraps ROM ioman AddDrv and calls the mass device's devctl | Round 1 (178c1fb): "not safe to merge", 2 medium (stale size refuses a valid copy for 10 s; first read scans the whole FAT under the driver lock). Fix round committed (5e162a1, 459fcd1, 174b541): fresh size before the room check, first read deferred until idle, EE never waits, large unknown-FSINFO volumes skipped, read duration logged. Round 2 verifier result: not recorded (run folder `scratch/wt/verify_usbspace_run`). | Independent verify of the fix round; merge main (branch is behind 0b3cdcf..950808d); console run with the 123 GB stick to measure the read time | c705, c723 |
 | ps2-264-icon-culling | `scratch/wt/culling` | 4af9397 | "Rest icons at cube base height" (6 commits) | Cull back faces of nearly closed icon meshes (BOOT flicker); floor reflection for real icons on Home at the strength of a glass face (`OPAQUE_REFLECTION_ALPHA` 0.30) with the cube fade; reflections cost draw list writes only, not the EE vertex budget; real icons rest their lowest point 0.7 half edges below the cube centre, as the cube base does (header field `Bottom`) | Not independently verified. Zero warnings, host tests pass. PCSX2 inst2 480i: BOOT clean; four BOOT pins keep reflections; reflections fade; icons stand clear of their reflections | Owner console look, then merge | console reports 2026-12-13 |
+| ps2-264-disc-mmce | `scratch/wt/disc` | ps2-264-icon-culling | 9284b18 "Record PS2 start on console" | Disc device, Home disc entry, PS2 and PS1 disc start, MMCE SD browse. Contains all ps2-264-icon-culling commits. | Host tests pass, zero warnings. PCSX2: disc browse, Home entry, PS2 start. Console: steady disc with title ID, PS2 and PS1 start. Independent check: in progress. | Independent check, then merge | D66 to D78 |
 | ps2-264-remove-vignette | `scratch/wt/novignette` | 0b3cdcf | b52cb0d "Remove backdrop vignette" | Remove the vignette | Builds, zero warnings | Set aside by the owner ("I like the vignette"). Do not merge unless the smooth vignette fails. | c727, c729 |
 
 ### Other in-flight work outside branches
@@ -149,7 +150,7 @@ The other folders in `scratch/wt` (`*_run`, `caps`, `shots`, `ht*`, scripts) are
 
 | Item | State | Source |
 |---|---|---|
-| MX4SIO and MMCE as native devices (SIO2 exclusion in the inventory; mmceman/mmcedrv, mx4sio_bd) | Not built. MMCE works today only as an ordinary memory card through rom0:MCMAN. | c657, c713 |
+| MX4SIO and MMCE as native devices (SIO2 exclusion in the inventory; mmceman/mmcedrv, mx4sio_bd) | MMCE SD card browse is on `ps2-264-disc-mmce` (rail rows MMCE 1 and MMCE 2). Open: an app on the SD card does not start, because the IOP reset before a launch removes `mmce0:`; pad and Apps lag while an MMCE is scanned. MX4SIO not built (D72). | c657, c713 |
 | HDD (ATA FAT/exFAT, APA/PFS) and hard disk manager | After the prototype; no console to test | c657, c662 |
 | NTFS | Later, as a full read/write driver; not in the prototype | c659 |
 | Network | Out for now | c657, c663 |
@@ -163,7 +164,7 @@ The other folders in `scratch/wt` (`*_run`, `caps`, `shots`, `ht*`, scripts) are
 | Home scene gradients for the 16-bit frame | Rework or remove; not started | c728 |
 | Text editor (opened from the Files menu) | After the prototype | c662, c670 |
 | Launch keys (held at boot, LAUNCHELF.CNF import) | On hold | c667 |
-| Start disc | No home after Tools removal; not built | c670 |
+| Start disc | Built on `ps2-264-disc-mmce`: Home disc entry with the title ID, Files `SYSTEM.CNF`. PS2 and PS1 starts pass on the console (2026-12-14). DVD video does not start (D70). | D68, D76 to D78 |
 | MechaCon version and model rows in About this console | Not built: no verified safe call | c652 |
 | Sidecar IRX bundle | After the prototype | c663 |
 | VU1 geometry and partial redraw | Not built; VU1 cube program was dropped (EE clipping) | c645, c648 |

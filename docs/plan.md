@@ -136,6 +136,9 @@ Dates are when techwritescode said it. "Agent" in the source column means the ch
 | D72 | MX4SIO waits until after MMCE; the SIO2 module set is chosen so that it fits later. | 2026-12-13 | disc-mmce-plan.md Q7 |
 | D73 | If a disc is inserted while Home shows, the disc becomes the first Home icon and the carousel turns to it. | 2026-12-13 | Owner request |
 | D74 | iomanX loads before the USB and MMCE modules. All devices are read in the ROM ioman layout, which iomanX gives for its own devices. | 2026-12-13 | disc-mmce-plan.md risk 1 |
+| D76 | Home names a disc by its title ID from `SYSTEM.CNF` (for example `SLUS-20062`). The disc has no game name. A name from a title list or from a memory card save is not planned. | 2026-12-14 | Owner request |
+| D77 | The monitor acts on a disc type only after 4 polls in a row give the same type (about 1 s), so a disc does not show and go away during spin-up. | 2026-12-14 | Console report |
+| D78 | A disc start resets the IOP to the ROM modules and waits for the drive before `LoadExecPS2`. PS2 and PS1 starts pass on the console. | 2026-12-14 | Console report |
 | D75 | Settings has a debug mode. It turns on the log file on a memory card, which a small ELF run through ps2link reads. Deferred: the first version is on branch `ps2-264-log-file` (4f01e43) and the reader is `scratch/logpull`. | 2026-12-14 | Owner request |
 
 ## Open questions
@@ -185,7 +188,7 @@ Dates are when techwritescode said it. "Agent" in the source column means the ch
 | O7 | Apps grid columns | 7 narrower columns chosen by the implementing agent after the rail was removed; techwritescode's confirmation is not recorded. | #656 |
 | O8 | Failed launch | The error screen for a failed launch is not designed. An own loader with arguments and an option to keep the IOP state are open. | #599 |
 | O9 | Cache file location in practice | Observed in the emulator: launching an app wrote `launcher.cache` into that app's folder on the device it was launched from, while question 26 says one file on the boot device. D56 settles when it is written, not where. Not re-checked. | #700, #718 |
-| O10 | Text editor, hard disk manager, Start disc | After the prototype (D8). No place in the UI until built (D24). | #662, #670 |
+| O10 | Text editor, hard disk manager | After the prototype (D8). No place in the UI until built (D24). Start disc is built: Home disc entry and Files `SYSTEM.CNF` (D68). | #662, #670 |
 | O11 | Glass cube for apps with no icon.sys versus a glass case for every model | Plan left it undecided; question 22's answer keeps the glass cube for apps without icon.sys. Whether real icons sit in a glass case is not stated. | plan doc, #651 |
 
 ## Plan text

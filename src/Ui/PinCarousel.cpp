@@ -120,10 +120,17 @@ namespace Ui
 
             const float reach = BOX * scale;
             const ReflectionArea area = {x - reach, FLOOR_EDGE_Y, x + reach, FLOOR_EDGE_Y + REFLECTION_LENGTH * scale};
-            const bool hasIcon = !IsDiscEntry(pin);
-            if (hasIcon && DrawAppIcon(list, pin.File, HERO_CUBE, cube, opacity, isFocused, {FLOOR_EDGE_Y, area})) return;
-
             const CubePose reflection = {centre, turns, scale, true, lift};
+
+            if (IsDiscEntry(pin))
+            {
+                DrawDiscReflection(list, HERO_CUBE, reflection, opacity, area);
+                DrawDisc(list, HERO_CUBE, cube, opacity);
+                return;
+            }
+
+            if (DrawAppIcon(list, pin.File, HERO_CUBE, cube, opacity, isFocused, {FLOOR_EDGE_Y, area})) return;
+
             DrawCubeReflection(list, HERO_CUBE, reflection, colour, opacity, area);
             DrawGlassCube(list, HERO_CUBE, cube, colour, opacity);
         }

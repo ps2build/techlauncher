@@ -24,6 +24,14 @@ namespace Ui
     void DrawCubeReflection(Gs::DrawList& list, const CubeShape& shape, const CubePose& pose, Gs::Color color,
                             float opacity, const ReflectionArea& area);
 
+    // An upright disc with the diameter of the cube edge, in place of a cube. It turns and tilts like a cube with the
+    // same pose. The data side has a rainbow sheen that moves as the disc turns.
+    void DrawDisc(Gs::DrawList& list, const CubeShape& shape, const CubePose& pose, float opacity);
+
+    // The mirror image of a disc. Use a pose that is mirrored.
+    void DrawDiscReflection(Gs::DrawList& list, const CubeShape& shape, const CubePose& pose, float opacity,
+                            const ReflectionArea& area);
+
     // The mirror image of opaque textured triangles about the line `floorY`, in pixels, as strong as the reflection
     // of a glass face of a cube that has `shape` and `pose`. Use a pose that is not mirrored. Changes the positions and the alpha
     // values of `vertices`.

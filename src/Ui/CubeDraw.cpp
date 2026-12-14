@@ -286,19 +286,42 @@ namespace Ui
             return {Sum(Scaled(radial, radius * shape.HalfEdge), basis.Shift), radial, groove};
         }
 
+        struct SliceTurn
+        {
+            float Cos = 1.0f;
+            float Sin = 0.0f;
+        };
+
+        // The frame thread is the only user. The table is filled at the first draw.
+        std::array<SliceTurn, DISC_SLICES> sliceTurns;
+        bool hasSliceTurns = false;
+
+        const std::array<SliceTurn, DISC_SLICES>& SliceTurns()
+        {
+            if (hasSliceTurns) return sliceTurns;
+
+            for (usize slice = 0; slice < DISC_SLICES; slice++)
+            {
+                const float angle = FULL_TURN_RADIANS * static_cast<float>(slice) / static_cast<float>(DISC_SLICES);
+                sliceTurns[slice] = {std::cos(angle), std::sin(angle)};
+            }
+
+            hasSliceTurns = true;
+            return sliceTurns;
+        }
+
         // The hub has no grooves, thus only the radii from the hub edge to the rim get the grating colour.
         void FillGrid(const CubeShape& shape, const CubePose& pose, const CubeBasis& basis, const DiscLook& look,
                       const ReflectionArea* const fade)
         {
+            const std::array<SliceTurn, DISC_SLICES>& turns = SliceTurns();
+
             for (usize slice = 0; slice < DISC_SLICES; slice++)
             {
-                const float angle = FULL_TURN_RADIANS * static_cast<float>(slice) / static_cast<float>(DISC_SLICES);
-                const float c = std::cos(angle);
-                const float s = std::sin(angle);
-
                 for (usize edge = 0; edge < GRID_RADII; edge++)
                 {
-                    const DiscPoint point = DiscPointAt(shape, basis, c, s, RING_EDGES[edge]);
+                    const SliceTurn turn = turns[slice];
+                    const DiscPoint point = DiscPointAt(shape, basis, turn.Cos, turn.Sin, RING_EDGES[edge]);
                     const Vec3 toViewer = Unit(Sum(look.Viewer, Scaled(point.Position, -1.0f)));
                     const bool hasGrooves = edge >= 1 && edge <= GRID_RADII - 2;
 
@@ -320,24 +343,32 @@ namespace Ui
             FillGrid(shape, pose, basis, look, fade);
 
             usize count = 0;
-            const auto vertexAt = [&](const usize ring, const usize edge, const usize slice)
-            {
-                const GridPoint& point = discGrid[edge][slice % DISC_SLICES];
+            std::array<Gs::MeshVertex, DISC_SLICES> inner;
+            std::array<Gs::MeshVertex, DISC_SLICES> outer;
 
-                Gs::MeshVertex vertex;
-                vertex.Position = point.Position;
-                vertex.Tint = DiscColourAt(ring, point, look, weight);
-                return vertex;
+            // A ring shares each vertex between two slices, thus its colour is made once for the row.
+            const auto fillRow = [&](std::array<Gs::MeshVertex, DISC_SLICES>& row, const usize ring, const usize edge)
+            {
+                for (usize slice = 0; slice < DISC_SLICES; slice++)
+                {
+                    const GridPoint& point = discGrid[edge][slice];
+                    row[slice].Position = point.Position;
+                    row[slice].Tint = DiscColourAt(ring, point, look, weight);
+                }
             };
 
             for (usize ring = 0; ring < RING_COUNT; ring++)
             {
+                fillRow(inner, ring, ring);
+                fillRow(outer, ring, ring + 1);
+
                 for (usize slice = 0; slice < DISC_SLICES; slice++)
                 {
-                    const Gs::MeshVertex innerA = vertexAt(ring, ring, slice);
-                    const Gs::MeshVertex innerB = vertexAt(ring, ring, slice + 1);
-                    const Gs::MeshVertex outerA = vertexAt(ring, ring + 1, slice);
-                    const Gs::MeshVertex outerB = vertexAt(ring, ring + 1, slice + 1);
+                    const usize next = (slice + 1) % DISC_SLICES;
+                    const Gs::MeshVertex& innerA = inner[slice];
+                    const Gs::MeshVertex& innerB = inner[next];
+                    const Gs::MeshVertex& outerA = outer[slice];
+                    const Gs::MeshVertex& outerB = outer[next];
 
                     vertices[count++] = innerA;
                     vertices[count++] = outerA;
@@ -356,11 +387,13 @@ namespace Ui
         {
             const CubeBasis basis = MakeBasis(shape, pose);
 
+            static_assert(RIM_POINTS == DISC_SLICES, "the rim uses the slice angles");
+            const std::array<SliceTurn, DISC_SLICES>& turns = SliceTurns();
+
             std::array<Gs::FinePoint, RIM_POINTS> points;
             for (usize i = 0; i < RIM_POINTS; i++)
             {
-                const float angle = FULL_TURN_RADIANS * static_cast<float>(i) / static_cast<float>(RIM_POINTS);
-                const DiscPoint point = DiscPointAt(shape, basis, std::cos(angle), std::sin(angle), 1.0f);
+                const DiscPoint point = DiscPointAt(shape, basis, turns[i].Cos, turns[i].Sin, 1.0f);
                 points[i] = ProjectFine(shape, pose, point.Position);
             }
 

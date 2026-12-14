@@ -5,6 +5,7 @@
 #include "Motion/Loop.h"
 #include "Motion/Tween.h"
 #include "Storage/Pins.h"
+#include "Ui/HomeEntries.h"
 #include "Ui/Layout.h"
 #include "Ui/Palette.h"
 #include "Ui/Widgets.h"
@@ -105,7 +106,7 @@ namespace Ui
             const float shown = Motion::ValueOf(carousel.Pins[i].Shown)[0];
             if (Alpha(shown) == 0) continue;
 
-            const Storage::Pin& pin = Storage::PinAt(static_cast<usize>(ShownIndex(order, static_cast<i32>(i))));
+            const Storage::Pin& pin = HomeEntryAt(static_cast<usize>(ShownIndex(order, static_cast<i32>(i))));
 
             DrawName(list, pin, static_cast<i32>(i) == focus, activeSeconds, shown, fonts);
             DrawDetails(list, pin, shown, fonts);

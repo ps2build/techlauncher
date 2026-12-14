@@ -71,7 +71,7 @@ namespace Ui
 
         u32 IdentityOf(const usize pinIndex)
         {
-            return Core::HashFnv1aLowerCase(Storage::PinAt(pinIndex).File.View());
+            return Core::HashFnv1aLowerCase(HomeEntryAt(pinIndex).File.View());
         }
 
         Gs::FinePoint FineOf(const float x, const float y)
@@ -120,7 +120,8 @@ namespace Ui
 
             const float reach = BOX * scale;
             const ReflectionArea area = {x - reach, FLOOR_EDGE_Y, x + reach, FLOOR_EDGE_Y + REFLECTION_LENGTH * scale};
-            if (DrawAppIcon(list, pin.File, HERO_CUBE, cube, opacity, isFocused, {FLOOR_EDGE_Y, area})) return;
+            const bool hasIcon = !IsDiscEntry(pin);
+            if (hasIcon && DrawAppIcon(list, pin.File, HERO_CUBE, cube, opacity, isFocused, {FLOOR_EDGE_Y, area})) return;
 
             const CubePose reflection = {centre, turns, scale, true, lift};
             DrawCubeReflection(list, HERO_CUBE, reflection, colour, opacity, area);
@@ -134,15 +135,15 @@ namespace Ui
             {
                 if (std::abs(static_cast<i32>(i) - focus) > MAX_STEP + 1) continue;
 
-                const usize pin = static_cast<usize>(ShownIndex(order, static_cast<i32>(i)));
-                WantAppIcon(Storage::PinAt(pin).File, IconNeed::SOON);
+                const Storage::Pin& entry = HomeEntryAt(static_cast<usize>(ShownIndex(order, static_cast<i32>(i))));
+                if (!IsDiscEntry(entry)) WantAppIcon(entry.File, IconNeed::SOON);
             }
         }
     }
 
     void SyncCarousel(PinCarousel& carousel, const usize pinCount, const i32 focus)
     {
-        for (usize i = carousel.Count; i < pinCount && i < Storage::MAX_PINS; i++)
+        for (usize i = carousel.Count; i < pinCount && i < MAX_HOME_ENTRIES; i++)
         {
             const Targets targets = TargetsOf(i, focus);
 
@@ -152,7 +153,7 @@ namespace Ui
             carousel.Pins[i].Identity = IdentityOf(i);
         }
 
-        carousel.Count = std::min(pinCount, Storage::MAX_PINS);
+        carousel.Count = std::min(pinCount, MAX_HOME_ENTRIES);
     }
 
     void RebuildCarousel(PinCarousel& carousel, const usize pinCount, const i32 focus)
@@ -167,8 +168,8 @@ namespace Ui
 
     void RestampCarousel(PinCarousel& carousel)
     {
-        u32 identities[Storage::MAX_PINS];
-        const usize count = std::min(carousel.Count, Storage::PinCount());
+        u32 identities[MAX_HOME_ENTRIES];
+        const usize count = std::min(carousel.Count, HomeEntryCount());
 
         for (usize i = 0; i < count; i++)
         {
@@ -219,7 +220,7 @@ namespace Ui
                 if (StepOf(i, focus) != step) continue;
 
                 const usize pin = static_cast<usize>(ShownIndex(order, static_cast<i32>(i)));
-                DrawPin(list, carousel.Pins[i], Storage::PinAt(pin), held, step == 0);
+                DrawPin(list, carousel.Pins[i], HomeEntryAt(pin), held, step == 0);
             }
         }
     }

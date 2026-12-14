@@ -2,7 +2,7 @@
 
 #include "Gs/DrawList.h"
 #include "Motion/Tween.h"
-#include "Storage/Pins.h"
+#include "Ui/HomeEntries.h"
 #include "Ui/PinMotion.h"
 #include "Ui/PinReorder.h"
 
@@ -10,7 +10,7 @@ namespace Ui
 {
     struct PinCarousel
     {
-        PinMotion Pins[Storage::MAX_PINS];
+        PinMotion Pins[MAX_HOME_ENTRIES];
 
         // The number of pins that have a motion.
         usize Count = 0;

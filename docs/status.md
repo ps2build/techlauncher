@@ -102,6 +102,7 @@ The other folders in `scratch/wt` (`*_run`, `caps`, `shots`, `ht*`, scripts) are
 
 | Finding | Severity | Where | Source |
 |---|---|---|---|
+| The disc reads only sometimes and does not always spin up, except when the launcher starts through FMCB. The launcher probably misses a system init that OSDSYS does. Find the init and do it in the launcher. | High | IOP start, `iop/monitor/Monitor.c` `poll_disc` | Console 2026-12-14 |
 | A slow or failing `SYSTEM.CNF` read on the disc blocks the worker tick, and with it a power-off request, until cdfs gives up (up to 32 retries). Needs a time limit on the read or a skip while power off is pending. | Low | `src/Storage/DiscInfo.cpp`, `src/Storage/LaunchCheck.cpp` | Disc review 2026-12-14 |
 | Large icons: a 6,144-vertex mesh costs about 84 percent of a frame in PCSX2 and drops Home to 57 fps | Medium | Icon draw | c732 |
 | Large icons: Apps draws tiles in order from one shared vertex budget, so after a large focused icon the later tiles fall back to cubes | Medium | Apps | c732 |

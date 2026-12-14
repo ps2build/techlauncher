@@ -224,6 +224,7 @@ static void set_disc_type(const int type)
     if (type < 0 || disc_type == (uint32_t)type) return;
 
     disc_type = (uint32_t)type;
+    devices[MONITOR_DEVICE_DISC].machine.mount_attempts = 0;
     publish_device(MONITOR_DEVICE_DISC);
 }
 
@@ -413,9 +414,102 @@ static void usb_poll_thread(void* const argument)
     }
 }
 
-// The disc has its own thread because the driver "cdfs" waits until the drive is ready. The disc listings use the USB
+// The disc has its own thread because a read of the driver "cdfs" can take seconds while the drive spins up. The disc listings use the USB
 // server. Only the driver "cdfs" checks the tray: the check clears a flag of the drive that the driver needs.
 static struct monitor_disc_watch disc_watch = {MONITOR_DISC_NONE, 0};
+static uint32_t disc_retry_polls = 0;
+
+#define DISC_TEXT_BYTES 64u
+#define DISC_NAME_BYTES 64u
+
+// Lists the disc root. `other` gets the name of a file that is not SYSTEM.CNF, or an empty name. Returns the number of
+// entries, or -1 if the root does not open.
+static int list_disc_root(char* const other)
+{
+    const int fd = dopen(devices[MONITOR_DEVICE_DISC].root, 0);
+    if (fd < 0) return -1;
+
+    io_dirent_t entry __attribute__((aligned(64)));
+    int count = 0;
+    other[0] = '\0';
+
+    while (other[0] == '\0' && dread(fd, &entry) > 0)
+    {
+        count++;
+
+        const int is_file = (entry.stat.mode & FIO_SO_IFMT) == FIO_SO_IFREG;
+        if (!is_file || strncmp(entry.name, "SYSTEM.CNF", 10) == 0 || strlen(entry.name) >= DISC_NAME_BYTES) continue;
+
+        strcpy(other, entry.name);
+    }
+
+    dclose(fd);
+    return count;
+}
+
+// Reads the start of a disc file into `text`. Returns the number of bytes, or -1 if the file does not open.
+static int read_disc_start(const char* const name, char* const text, const uint32_t size)
+{
+    char path[DISC_NAME_BYTES + 8];
+    strcpy(path, devices[MONITOR_DEVICE_DISC].root);
+    strcat(path, name);
+
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0) return -1;
+
+    const int count = read(fd, text, (int)size);
+    close(fd);
+    return count;
+}
+
+// cdfs keeps the last sector that a file read asked for, also if the read failed, and gives it again to the next read
+// of that sector. A read of another file replaces it.
+static void drop_disc_sector(const char* const other)
+{
+    char byte[1];
+
+    if (other[0] != '\0') (void)read_disc_start(other, byte, sizeof(byte));
+}
+
+// A disc opens if its root lists and, for a PS2 disc, SYSTEM.CNF has a boot line.
+static uint8_t probe_disc(const int type)
+{
+    char other[DISC_NAME_BYTES];
+    if (list_disc_root(other) <= 0) return MONITOR_MEDIA_DETECTED;
+
+    if (!monitor_disc_needs_boot_file(type)) return MONITOR_MEDIA_OPENABLE;
+
+    char text[DISC_TEXT_BYTES] __attribute__((aligned(64)));
+    const int count = read_disc_start("SYSTEM.CNF", text, sizeof(text));
+    if (count > 0 && monitor_has_boot_line(text, (unsigned int)count)) return MONITOR_MEDIA_OPENABLE;
+
+    drop_disc_sector(other);
+    printf("launcher_monitor: disc type 0x%x has no readable SYSTEM.CNF (%d)\n", type, count);
+    return MONITOR_MEDIA_DETECTED;
+}
+
+// Returns 1 if the monitor can try to mount the disc. After the last attempt, it waits `MONITOR_DISC_RETRY_POLLS`
+// polls and then starts the count of attempts again.
+static int is_disc_attempt_due(struct device* const disc)
+{
+    if (disc->machine.mount_attempts < MONITOR_MOUNT_ATTEMPT_LIMIT) return 1;
+
+    if (disc->machine.state == MONITOR_STATE_MOUNTING)
+    {
+        apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_DETECTED, 0);
+        return 0;
+    }
+
+    if (disc_retry_polls < MONITOR_DISC_RETRY_POLLS)
+    {
+        disc_retry_polls++;
+        return 0;
+    }
+
+    disc_retry_polls = 0;
+    disc->machine.mount_attempts = 0;
+    return 1;
+}
 
 static void poll_disc(void)
 {
@@ -447,18 +541,18 @@ static void poll_disc(void)
         return;
     }
 
-    // A disc that does not open after the last attempt becomes absent. It is not probed again until the drive is empty.
-    if (disc->machine.mount_attempts >= MONITOR_MOUNT_ATTEMPT_LIMIT)
-    {
-        const int is_mounting = disc->machine.state == MONITOR_STATE_MOUNTING;
-        if (is_mounting) apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_DETECTED, 0);
-        return;
-    }
+    // A disc that does not open after the last attempt is absent until the next round of attempts.
+    if (!is_disc_attempt_due(disc)) return;
     if (sceCdDiskReady(1) != SCECdComplete) return;
 
     sceCdMmode(monitor_disc_media_mode(type));
     begin_probe(MONITOR_DEVICE_DISC);
-    apply_observation(MONITOR_DEVICE_DISC, probe_root(disc->root) ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_DETECTED, 0);
+    const uint8_t media = probe_disc(type);
+
+    // cdfs fails a read at once if the type changes during the read. Such a probe does not count as an attempt.
+    if (sceCdGetDiskType() != type) return;
+
+    apply_observation(MONITOR_DEVICE_DISC, media, 0);
 }
 
 static void disc_poll_thread(void* const argument)

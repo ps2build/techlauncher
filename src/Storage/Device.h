@@ -44,6 +44,12 @@ namespace Storage
         return state == DeviceState::READY || state == DeviceState::SLOW;
     }
 
+    // True if the device opened. An unresponsive device is still mounted: it can answer again.
+    [[nodiscard]] constexpr bool IsMounted(const DeviceState state)
+    {
+        return IsReadable(state) || state == DeviceState::UNRESPONSIVE;
+    }
+
     // True if the device is present and the monitor works to open it.
     [[nodiscard]] constexpr bool IsStartingUp(const DeviceState state)
     {

@@ -172,7 +172,7 @@ PCSX2 does not model IOP reset or module load time, and GS uploads are instant t
 | `cdfs` does not set the time of a directory entry. The monitor sends 0 for disc entries. | PCSX2 | 2026-12-13 |
 | PCSX2 gives a disc type of 0xFF (illegal) when it cannot find `SYSTEM.CNF` in the image, and 0x12 (PS2 CD) for an image with `BOOT2` in `SYSTEM.CNF`. | PCSX2 | 2026-12-13 |
 | `LoadExecPS2` with the `BOOT2` path starts a PS2 disc program. An IOP reset before the call works only if `SifInitRpc` runs again after the reset. Without it, the loader stops after it reads the ELF. | PCSX2 | 2026-12-14 |
-| `LoadExecPS2("rom0:PS1DRV", 1, {BOOT})` starts a PS1 disc from ps2link. From the launcher, with its IOP modules still polling the drive and the SIO2, the same call stopped with the last frame on the screen. The launcher now resets the IOP and waits for the drive first (not yet checked on the console). | Console | 2026-12-14 |
+| `LoadExecPS2("rom0:PS1DRV", 1, {BOOT})` starts a PS1 disc from ps2link. From the launcher, with its IOP modules still polling the drive and the SIO2, the same call stopped with the last frame on the screen. The launcher now resets the IOP and waits for the drive first, and the PS1 game starts from Home. | Console | 2026-12-14 |
 
 ## Save icons (.icn)
 

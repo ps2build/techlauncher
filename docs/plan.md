@@ -136,6 +136,7 @@ Dates are when techwritescode said it. "Agent" in the source column means the ch
 | D72 | MX4SIO waits until after MMCE; the SIO2 module set is chosen so that it fits later. | 2026-12-13 | disc-mmce-plan.md Q7 |
 | D73 | If a disc is inserted while Home shows, the disc becomes the first Home icon and the carousel turns to it. | 2026-12-13 | Owner request |
 | D74 | iomanX loads before the USB and MMCE modules. All devices are read in the ROM ioman layout, which iomanX gives for its own devices. | 2026-12-13 | disc-mmce-plan.md risk 1 |
+| D75 | Settings has a debug mode. It turns on the log file on a memory card, which a small ELF run through ps2link reads. Deferred: the first version is on branch `ps2-264-log-file` (4f01e43) and the reader is `scratch/logpull`. | 2026-12-14 | Owner request |
 
 ## Open questions
 

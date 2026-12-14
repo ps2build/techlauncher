@@ -1,5 +1,7 @@
 #include "Ui/FocusGlide.h"
 
+#include "Core/Round.h"
+
 #include <cmath>
 
 namespace Ui
@@ -34,7 +36,7 @@ namespace Ui
     {
         const Motion::Values<4> value = Motion::ValueOf(glide.Rect);
 
-        return {static_cast<i32>(std::lround(value[0])), static_cast<i32>(std::lround(value[1])),
-                static_cast<i32>(std::lround(value[2])), static_cast<i32>(std::lround(value[3]))};
+        return {Core::RoundToInt(value[0]), Core::RoundToInt(value[1]),
+                Core::RoundToInt(value[2]), Core::RoundToInt(value[3])};
     }
 }

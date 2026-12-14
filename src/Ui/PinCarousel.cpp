@@ -1,6 +1,7 @@
 #include "Ui/PinCarousel.h"
 
 #include "Core/Hash.h"
+#include "Core/Round.h"
 #include "Gs/Display.h"
 #include "Motion/Loop.h"
 #include "Motion/Tween.h"
@@ -78,7 +79,7 @@ namespace Ui
         {
             const float fine = static_cast<float>(Gs::SUBPIXELS);
 
-            return {static_cast<i32>(std::lround(x * fine)), static_cast<i32>(std::lround(y * fine))};
+            return {Core::RoundToInt(x * fine), Core::RoundToInt(y * fine)};
         }
 
         // The y position on the screen of a point that is `y` in the column, before the scale.

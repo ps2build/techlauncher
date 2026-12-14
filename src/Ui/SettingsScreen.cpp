@@ -1,5 +1,6 @@
 #include "Ui/SettingsScreen.h"
 
+#include "Core/Round.h"
 #include "Gs/Display.h"
 #include "Gs/VideoRequest.h"
 #include "Storage/ConsoleInfo.h"
@@ -302,7 +303,7 @@ namespace Ui
 
             const float out = Motion::SwingOf(state.Nudge, Motion::Token::ARROW_NUDGE);
 
-            return static_cast<i32>(std::lround(NUDGE_PIXELS * out)) * side;
+            return Core::RoundToInt(NUDGE_PIXELS * out) * side;
         }
 
         // The ring jumps with the rows. It glides only while the swatch row has the focus.
@@ -400,7 +401,7 @@ namespace Ui
 
             const float ringIndex = Motion::ValueOf(state.RingIndex)[0];
 
-            DrawSwatchRing(list, left + static_cast<i32>(std::lround(ringIndex * (SWATCH_SIZE + SWATCH_GAP))), centreY);
+            DrawSwatchRing(list, left + Core::RoundToInt(ringIndex * (SWATCH_SIZE + SWATCH_GAP)), centreY);
         }
 
         Gs::Color PositionColour(const bool isActive, const SettingsState& state)

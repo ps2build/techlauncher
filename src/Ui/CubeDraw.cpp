@@ -1,5 +1,6 @@
 #include "Ui/CubeDraw.h"
 
+#include "Core/Round.h"
 #include "Ui/CubePanels.h"
 #include "Ui/GlassLook.h"
 
@@ -46,12 +47,12 @@ namespace Ui
 
         Gs::FinePoint ToFine(const ScreenPoint point)
         {
-            return {static_cast<i32>(std::lround(point.X)), static_cast<i32>(std::lround(point.Y))};
+            return {Core::RoundToInt(point.X), Core::RoundToInt(point.Y)};
         }
 
         u8 ToAlpha(const float weight)
         {
-            return static_cast<u8>(std::lround(std::clamp(weight, 0.0f, 1.0f) * ALPHA_OPAQUE));
+            return static_cast<u8>(Core::RoundToInt(std::clamp(weight, 0.0f, 1.0f) * ALPHA_OPAQUE));
         }
 
         void FillPanel(Gs::DrawList& list, const Panel& panel, const float weight, const ReflectionArea* const fade)
@@ -150,8 +151,8 @@ namespace Ui
             const float scale = pose.Scale * shape.Perspective / (shape.Perspective - point.Z) *
                                 static_cast<float>(Gs::SUBPIXELS);
 
-            return {static_cast<i32>(std::lround(static_cast<float>(pose.Centre.X) + point.X * scale)),
-                    static_cast<i32>(std::lround(static_cast<float>(pose.Centre.Y) + point.Y * scale))};
+            return {Core::RoundToInt(static_cast<float>(pose.Centre.X) + point.X * scale),
+                    Core::RoundToInt(static_cast<float>(pose.Centre.Y) + point.Y * scale)};
         }
 
         // The colour of the wavelength, with the amounts from 0 to 1. The ends of the spectrum fade to black.
@@ -270,7 +271,7 @@ namespace Ui
                 const float silver = SILVER[c] * look.Brightness;
                 const float mixed = silver * (1.0f - colourWeight) + light[c] * light[3] * COLOUR_STRENGTH;
 
-                return static_cast<u8>(std::lround(std::clamp(mixed, 0.0f, 1.0f) * WHITE));
+                return static_cast<u8>(Core::RoundToInt(std::clamp(mixed, 0.0f, 1.0f) * WHITE));
             };
 
             return {channel(0), channel(1), channel(2), ToAlpha(alpha * weight * point.Fade)};
@@ -364,7 +365,7 @@ namespace Ui
             }
 
             const float silver = SILVER[2] * WHITE;
-            const u8 tone = static_cast<u8>(std::lround(silver + (WHITE - silver) * GlassLook::EDGE_WHITE));
+            const u8 tone = static_cast<u8>(Core::RoundToInt(silver + (WHITE - silver) * GlassLook::EDGE_WHITE));
             list.DrawOutline(points, {tone, tone, tone, ToAlpha(GlassLook::EDGE_ALPHA * opacity)});
         }
 
@@ -374,7 +375,7 @@ namespace Ui
             {
                 const float mixed = static_cast<float>(value) + (WHITE - static_cast<float>(value)) * GlassLook::EDGE_WHITE;
 
-                return static_cast<u8>(std::lround(mixed));
+                return static_cast<u8>(Core::RoundToInt(mixed));
             };
             for (usize i = 0; i < panels.OutlineCount; i++)
             {
@@ -451,7 +452,7 @@ namespace Ui
         const Gs::Rect clip = FrameRectOf(area);
         if (clip.Width <= 0 || clip.Height <= 0) return;
 
-        const i32 mirrorY = static_cast<i32>(std::lround(2.0f * floorY * static_cast<float>(Gs::SUBPIXELS)));
+        const i32 mirrorY = Core::RoundToInt(2.0f * floorY * static_cast<float>(Gs::SUBPIXELS));
         const float reflectance = FloorReflectance(shape, pose) * GlassLook::OPAQUE_REFLECTION_ALPHA;
 
         for (Gs::MeshVertex& vertex : vertices)

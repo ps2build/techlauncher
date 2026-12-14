@@ -1,5 +1,6 @@
 #include "Ui/PulseSquare.h"
 
+#include "Core/Round.h"
 #include "Motion/Loop.h"
 #include "Ui/Palette.h"
 
@@ -18,7 +19,7 @@ namespace Ui
 
         Gs::FinePoint FinePointAt(const float x, const float y)
         {
-            return {static_cast<i32>(std::lround(x * Gs::SUBPIXELS)), static_cast<i32>(std::lround(y * Gs::SUBPIXELS))};
+            return {Core::RoundToInt(x * Gs::SUBPIXELS), Core::RoundToInt(y * Gs::SUBPIXELS)};
         }
     }
 

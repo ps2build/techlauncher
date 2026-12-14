@@ -1,6 +1,7 @@
 #include "Gs/DrawList.h"
 
 #include "Core/Log.h"
+#include "Core/Round.h"
 #include "Gs/Display.h"
 #include "Gs/GifChannel.h"
 #include "Gs/Vif1Channel.h"
@@ -63,12 +64,12 @@ namespace Gs
 
         i32 ToFine(const float pixels)
         {
-            return static_cast<i32>(std::lround(pixels * static_cast<float>(SUBPIXELS)));
+            return Core::RoundToInt(pixels * static_cast<float>(SUBPIXELS));
         }
 
         u8 ToAlpha(const float alpha)
         {
-            return static_cast<u8>(std::lround(std::clamp(alpha, 0.0f, ALPHA_MAXIMUM)));
+            return static_cast<u8>(Core::RoundToInt(std::clamp(alpha, 0.0f, ALPHA_MAXIMUM)));
         }
 
         // The filter reads one texel beyond the edge of a sprite, and a repeated image would wrap that read to the other

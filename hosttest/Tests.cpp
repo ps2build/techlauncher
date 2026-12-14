@@ -1,5 +1,6 @@
 #include "Core/Crc32.h"
 #include "Core/EditBuffer.h"
+#include "Storage/BlockRead.h"
 #include "Storage/Clipboard.h"
 #include "Storage/ConsoleInfoText.h"
 #include "Storage/CopyResume.h"
@@ -150,6 +151,35 @@ namespace
         CHECK(Ui::CountFittingItems(widths, 18, 0) == 0);
         CHECK(Ui::CountFittingItems(widths, 18, -5) == 0);
         CHECK(Ui::CountFittingItems({}, 18, 100) == 0);
+    }
+
+    void TestBlockRead()
+    {
+        CHECK(Storage::ReadPieceOf("mmce0:/APPS/A.ELF", 64 * 1024) == Storage::READ_PIECE_BYTES);
+        CHECK(Storage::ReadPieceOf("mmce1:/A.ELF", 1024) == 1024);
+        CHECK(Storage::ReadPieceOf("mass:/A.ELF", 64 * 1024) == 64 * 1024);
+        CHECK(Storage::ReadPieceOf("mc0:/A.ELF", 64 * 1024) == 64 * 1024);
+
+        const char* const name = "blockread.tmp";
+        static unsigned char written[3 * Storage::READ_PIECE_BYTES + 5];
+        for (usize i = 0; i < sizeof(written); i++) written[i] = static_cast<unsigned char>(i * 7);
+
+        std::FILE* const out = std::fopen(name, "wb");
+        CHECK(out != nullptr);
+        if (out == nullptr) return;
+
+        std::fwrite(written, 1, sizeof(written), out);
+        std::fclose(out);
+
+        static unsigned char read[sizeof(written) + 10];
+        std::FILE* const in = Storage::OpenStream(name);
+        CHECK(in != nullptr);
+        if (in == nullptr) return;
+
+        CHECK(Storage::ReadStream(in, read, sizeof(read)) == sizeof(written));
+        CHECK(std::memcmp(read, written, sizeof(written)) == 0);
+        std::fclose(in);
+        std::remove(name);
     }
 
     void TestPaths()
@@ -1240,6 +1270,7 @@ int main()
     TestClose();
     TestStripFit();
     TestResetPlan();
+    TestBlockRead();
     TestPaths();
     TestVerdicts();
     TestSourceRules();

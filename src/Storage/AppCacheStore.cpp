@@ -1,6 +1,7 @@
 #include "Storage/AppCacheStore.h"
 
 #include "Core/Log.h"
+#include "Storage/BlockRead.h"
 #include "Storage/FileSize.h"
 #include "Storage/Monitor.h"
 #include "Storage/Path.h"
@@ -83,7 +84,7 @@ namespace Storage
 
         bool FileHasBytes(const char* const path, const u8* const bytes, const usize size)
         {
-            FILE* const handle = std::fopen(path, "rb");
+            FILE* const handle = OpenStream(path);
             if (handle == nullptr) return false;
 
             u8 block[COMPARE_BLOCK_BYTES];
@@ -94,12 +95,12 @@ namespace Storage
             {
                 const usize count = size - position < sizeof(block) ? size - position : sizeof(block);
 
-                isSame = std::fread(block, 1, count, handle) == count && std::memcmp(block, bytes + position, count) == 0;
+                isSame = ReadStream(handle, block, count) == count && std::memcmp(block, bytes + position, count) == 0;
                 position += count;
             }
 
             u8 extra = 0;
-            isSame = isSame && std::fread(&extra, 1, 1, handle) == 0;
+            isSame = isSame && ReadStream(handle, &extra, 1) == 0;
 
             std::fclose(handle);
             return isSame;

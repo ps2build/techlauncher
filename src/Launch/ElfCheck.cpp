@@ -1,5 +1,7 @@
 #include "Launch/ElfCheck.h"
 
+#include "Storage/BlockRead.h"
+
 #include <cstdio>
 #include <memory>
 
@@ -73,7 +75,7 @@ namespace Launch
         {
             if (std::fseek(file, static_cast<long>(offset), SEEK_SET) != 0) return false;
 
-            return std::fread(buffer, 1, size, file) == size;
+            return Storage::ReadStream(file, buffer, size) == size;
         }
 
         ElfCheckResult CheckHeader(const ElfHeader& header)
@@ -147,7 +149,7 @@ namespace Launch
 
     ElfCheckResult CheckElf(const char* const path)
     {
-        const FilePtr file(std::fopen(path, "rb"));
+        const FilePtr file(Storage::OpenStream(path));
         if (!file) return ElfCheckResult::FILE_MISSING;
 
         const i64 fileSize = SizeOfFile(file.get());

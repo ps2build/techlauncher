@@ -219,12 +219,15 @@ static uint8_t probe_root(const char* const root)
 
 // A status request takes no file handle of the card driver. The driver has 3 handles for both cards, and file
 // operations of the EE can hold all of them.
+static uint32_t disc_retry_polls = 0;
+
 static void set_disc_type(const int type)
 {
     if (type < 0 || disc_type == (uint32_t)type) return;
 
     disc_type = (uint32_t)type;
     devices[MONITOR_DEVICE_DISC].machine.mount_attempts = 0;
+    disc_retry_polls = 0;
     publish_device(MONITOR_DEVICE_DISC);
 }
 
@@ -414,16 +417,16 @@ static void usb_poll_thread(void* const argument)
     }
 }
 
-// The disc has its own thread because a read of the driver "cdfs" can take seconds while the drive spins up. The disc listings use the USB
-// server. Only the driver "cdfs" checks the tray: the check clears a flag of the drive that the driver needs.
+// The disc has its own thread because a read of the driver "cdfs" can take seconds while the drive spins up. The
+// disc listings use the USB server. Only the driver "cdfs" checks the tray: the check clears a flag of the drive that
+// the driver needs.
 static struct monitor_disc_watch disc_watch = {MONITOR_DISC_NONE, 0};
-static uint32_t disc_retry_polls = 0;
 
 #define DISC_TEXT_BYTES 64u
 #define DISC_NAME_BYTES 64u
 
-// Lists the disc root. `other` gets the name of a file that is not SYSTEM.CNF, or an empty name. Returns the number of
-// entries, or -1 if the root does not open.
+// Lists the disc root. `other` gets the name of a file that is not SYSTEM.CNF and not empty, or an empty name.
+// Returns the number of entries, or -1 if the root does not open.
 static int list_disc_root(char* const other)
 {
     const int fd = dopen(devices[MONITOR_DEVICE_DISC].root, 0);
@@ -437,7 +440,7 @@ static int list_disc_root(char* const other)
     {
         count++;
 
-        const int is_file = (entry.stat.mode & FIO_SO_IFMT) == FIO_SO_IFREG;
+        const int is_file = (entry.stat.mode & FIO_SO_IFMT) == FIO_SO_IFREG && entry.stat.size > 0;
         if (!is_file || strncmp(entry.name, "SYSTEM.CNF", 10) == 0 || strlen(entry.name) >= DISC_NAME_BYTES) continue;
 
         strcpy(other, entry.name);
@@ -484,7 +487,9 @@ static uint8_t probe_disc(const int type)
     if (count > 0 && monitor_has_boot_line(text, (unsigned int)count)) return MONITOR_MEDIA_OPENABLE;
 
     drop_disc_sector(other);
-    printf("launcher_monitor: disc type 0x%x has no readable SYSTEM.CNF (%d)\n", type, count);
+    if (devices[MONITOR_DEVICE_DISC].machine.mount_attempts == 0)
+        printf("launcher_monitor: disc type 0x%x has no readable SYSTEM.CNF (%d)\n", type, count);
+
     return MONITOR_MEDIA_DETECTED;
 }
 

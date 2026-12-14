@@ -123,6 +123,11 @@ namespace
         CHECK(Storage::IsReadable(Storage::DeviceState::READY));
         CHECK(Storage::IsReadable(Storage::DeviceState::SLOW));
         CHECK(!Storage::IsReadable(Storage::DeviceState::UNRESPONSIVE));
+        CHECK(Storage::IsMounted(Storage::DeviceState::READY));
+        CHECK(Storage::IsMounted(Storage::DeviceState::UNRESPONSIVE));
+        CHECK(!Storage::IsMounted(Storage::DeviceState::MOUNTING));
+        CHECK(!Storage::IsMounted(Storage::DeviceState::REMOVED));
+        CHECK(!Storage::IsMounted(Storage::DeviceState::ABSENT));
         CHECK(Storage::IsStartingUp(Storage::DeviceState::MOUNTING));
     }
 
@@ -729,6 +734,7 @@ namespace
     {
         CHECK(monitor_disc_needs_boot_file(MONITOR_DISC_PS2_CD));
         CHECK(monitor_disc_needs_boot_file(MONITOR_DISC_PS2_DVD));
+        CHECK(monitor_disc_needs_boot_file(MONITOR_DISC_PS2_CD_AUDIO));
         CHECK(!monitor_disc_needs_boot_file(MONITOR_DISC_PS1_CD));
         CHECK(!monitor_disc_needs_boot_file(MONITOR_DISC_DVD_VIDEO));
 

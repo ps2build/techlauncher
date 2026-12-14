@@ -463,7 +463,13 @@ static void poll_disc(void)
         return;
     }
 
-    if (disc->machine.mount_attempts >= MONITOR_MOUNT_ATTEMPT_LIMIT) return;
+    // A disc that does not open after the last attempt becomes absent. It is not probed again until the drive is empty.
+    if (disc->machine.mount_attempts >= MONITOR_MOUNT_ATTEMPT_LIMIT)
+    {
+        const int is_mounting = disc->machine.state == MONITOR_STATE_MOUNTING;
+        if (is_mounting) apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_DETECTED, 0);
+        return;
+    }
     if (sceCdDiskReady(1) != SCECdComplete) return;
 
     sceCdMmode(monitor_disc_media_mode(type));

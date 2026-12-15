@@ -19,8 +19,8 @@ namespace Storage
     [[nodiscard]] bool IsServedByMonitor(DeviceId id);
 
     // The worker thread calls this function about once each second. It logs the state changes. About every 10 s it asks
-    // the IOP monitor to read the free space of the memory cards and waits for the answer. The worker does no device
-    // operation during the wait. The free space of a USB volume is not requested before the IOP has read it once.
+    // the IOP monitor to read the free space of each readable memory card and USB device and waits for the answer. The
+    // worker does no device operation during the wait.
     void ServiceMonitor();
 
     // The worker thread calls this function in each tick, before any device work. If a free space request timed out on

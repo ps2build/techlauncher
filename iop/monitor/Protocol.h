@@ -30,8 +30,8 @@ enum monitor_state
 
 #define MONITOR_FREE_UNKNOWN 0xFFFFFFFFu
 
-// Values of `size_phase`. `MONITOR_SIZE_STARTED` shows that the IOP reads the free space of the card now.
-// `MONITOR_SIZE_DONE` shows that the IOP does not use the card for the request any more.
+// Values of `size_phase`. `MONITOR_SIZE_STARTED` shows that the IOP reads the free space of the device now.
+// `MONITOR_SIZE_DONE` shows that the IOP does not use the device for the request any more.
 #define MONITOR_SIZE_IDLE 0u
 #define MONITOR_SIZE_STARTED 1u
 #define MONITOR_SIZE_DONE 2u

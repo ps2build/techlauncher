@@ -24,7 +24,7 @@ namespace Storage
     // Makes one folder. The parent folder must exist. Logs a failure and returns false.
     [[nodiscard]] bool MakeFolder(const Path& path);
 
-    // Returns false if the device cannot tell how much room it has. A device that the monitor serves gives a new
-    // reading, and the function waits for it.
+    // Returns false if the device cannot tell how much room it has. For a USB device the function asks the monitor for
+    // a new reading and waits for it. The other devices use `statvfs`.
     [[nodiscard]] bool FreeSpaceOf(const Path& path, u64& free);
 }

@@ -11,6 +11,6 @@
 
 // `boot` is the first sector of the volume and `info` is the sector after it. Returns 1 if the file system driver can
 // tell the free space without a long read: a FAT32 volume must have a valid free count in `info`, because the driver
-// scans the whole FAT without it. Returns 0 for a volume that the function does not know, also for
-// a logical drive in an extended partition.
+// scans the whole FAT without it. Returns 0 for a volume that the function does not know, also for a
+// logical drive in an extended partition.
 int monitor_is_free_space_quick(const uint8_t* boot, const uint8_t* info);

@@ -73,8 +73,8 @@ int monitor_is_directory_mode(int is_usb, unsigned int mode);
 // Returns 1 if a request that is `elapsed_ticks` old can still start. The unit is a tick of the system clock.
 int monitor_is_refresh_open(uint64_t elapsed_ticks);
 
-// The request to read the free space of one card and the answer to it. The RPC thread writes the request fields. The
-// card poll thread reads them and writes the other fields. `token` and `phase` go to the slot of the card.
+// The request to read the free space of one device and the answer to it. The RPC thread writes the request fields. The
+// poll thread of the device reads them and writes the other fields. `token` and `phase` go to the slot of the device.
 struct monitor_size
 {
     volatile uint32_t request_token;

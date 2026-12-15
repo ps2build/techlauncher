@@ -6,7 +6,7 @@
 #include <string_view>
 
 // The setting lines of the config file: `colours=steel|ice|gunmetal|cobalt`, `motion=full|reduced` and
-// `confirm=region|swapped`, `video=720p|1080i|480p|480i|576i`, `iconanimation=on|off`,
+// `confirm=region|swapped`, `video=480i|576i|480p|720p|1080i`, `iconanimation=on|off`,
 // `sort=name|changed|size|title` and `position=x,y`. The position has whole numbers from -32 to 32 on each
 // axis. A position that is not valid gives `0,0`. The first line of a key is the one that counts. Other lines
 // are kept as they are.

@@ -35,14 +35,14 @@ namespace Gs
             return type == GS_PRIM_SPRITE || type == GS_PRIM_LINE || type == GS_PRIM_TRIANGLE;
         }
 
-        // A sprite that reads the texture with integer texel coordinates. Text is always blended.
+        // A sprite that reads the texture with UV texel coordinates. Text is always blended.
         constexpr u64 TEXT_PRIMITIVE = GS_SET_PRIM(GS_PRIM_SPRITE, 0, 1, 0, 1, 0, 1, 0, 0);
         constexpr u64 TEXTURE_FUNCTION_MODULATE = 0;
         constexpr u64 TEXTURE_FUNCTION_DECAL = 1;
         constexpr u64 REPEAT = 0;
         constexpr u64 CLAMP_TO_EDGE = 1;
 
-        // A sprite that reads the texture with integer texel coordinates, and replaces the pixels.
+        // A sprite that reads the texture with UV texel coordinates, and replaces the pixels.
         constexpr u64 IMAGE_PRIMITIVE = GS_SET_PRIM(GS_PRIM_SPRITE, 0, 1, 0, 0, 0, 1, 0, 0);
 
         // The GS reads the texels of a scaled picture with a bilinear filter.
@@ -50,6 +50,13 @@ namespace Gs
         constexpr u64 TEXTURE_FILTER_LINEAR = 1;
 
         constexpr float ALPHA_MAXIMUM = 128.0f;
+
+        // The depth test always passes. The alpha test is off.
+        constexpr u64 TEST_DEFAULT = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1);
+
+        // Alpha test: a pixel passes if its alpha value is more than 0. A pixel that fails is not written, also not
+        // with the dither noise.
+        constexpr u64 TEST_ALPHA_ABOVE_ZERO = GS_SET_TEST(1, 6, 0, 0, 0, 0, 1, 1);
 
         constexpr u64 REGISTERS_PER_TRIANGLE = 9;
         constexpr u64 REGISTERS_PER_MESH_CALL = 4;
@@ -98,7 +105,7 @@ namespace Gs
 
         Write(GS_REG_FRAME_1, GS_SET_FRAME(BufferPage(bufferIndex), _mode->BufferPagesAcross(), GS_PSM_16S, 0));
         Write(GS_REG_ZBUF_1, GS_SET_ZBUF(0, 0, 1));
-        Write(GS_REG_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
+        Write(GS_REG_TEST_1, TEST_DEFAULT);
         ClearClip();
         Write(GS_REG_XYOFFSET_1, GS_SET_XYOFFSET(0, 0));
         Write(GS_REG_PRMODECONT, GS_SET_PRMODECONT(1));
@@ -268,6 +275,21 @@ namespace Gs
         WriteTexturedSprite(source, target);
     }
 
+    void DrawList::DrawAlphaMap(const AlphaMap& map, const Rect source, const Rect target, const Color color)
+    {
+        Write(GS_REG_TEX0_1, GS_SET_TEX0(map.Address, map.BufferWidth, GS_PSM_8, map.WidthLog2, map.HeightLog2, 1,
+                                         TEXTURE_FUNCTION_MODULATE, map.ClutAddress, GS_PSM_32, 0, 0, 1));
+        Write(GS_REG_TEX1_1, GS_SET_TEX1(1, 0, TEXTURE_FILTER_LINEAR, TEXTURE_FILTER_LINEAR, 0, 0, 0));
+        Write(GS_REG_CLAMP_1, GS_SET_CLAMP(CLAMP_TO_EDGE, CLAMP_TO_EDGE, 0, 0, 0, 0));
+        Write(GS_REG_TEST_1, TEST_ALPHA_ABOVE_ZERO);
+        WritePrimitive(TEXT_PRIMITIVE);
+        WriteColor(color);
+
+        WriteStretchedSprite(source, target);
+
+        Write(GS_REG_TEST_1, TEST_DEFAULT);
+    }
+
     void DrawList::SetDither(const bool isEnabled)
     {
         _isDithering = isEnabled;
@@ -417,9 +439,30 @@ namespace Gs
         const SpriteSpan across = SnapSpan(target.X, target.X + target.Width, ScaleXOf(*_mode));
         const SpriteSpan down = SnapSpan(target.Y, target.Y + target.Height, ScaleYOf(*_mode));
 
-        WriteTexel(source.X, source.Y);
+        const i32 nudgeU = HalfPixelInTexels(target.Width, across);
+        const i32 nudgeV = HalfPixelInTexels(target.Height, down);
+        const i32 endU = (source.X + target.Width) * SUBPIXELS + nudgeU;
+        const i32 endV = (source.Y + target.Height) * SUBPIXELS + nudgeV;
+
+        WriteFineTexel(source.X * SUBPIXELS + nudgeU, source.Y * SUBPIXELS + nudgeV);
         WriteSnappedCorner(across.Start, down.Start);
-        WriteTexel(source.X + target.Width, source.Y + target.Height);
+        WriteFineTexel(endU, endV);
+        WriteSnappedCorner(across.End, down.End);
+    }
+
+    void DrawList::WriteStretchedSprite(const Rect source, const Rect target)
+    {
+        const SpriteSpan across = SnapSpan(target.X, target.X + target.Width, ScaleXOf(*_mode));
+        const SpriteSpan down = SnapSpan(target.Y, target.Y + target.Height, ScaleYOf(*_mode));
+
+        const i32 nudgeU = HalfPixelInTexels(source.Width, across);
+        const i32 nudgeV = HalfPixelInTexels(source.Height, down);
+        const i32 endU = (source.X + source.Width) * SUBPIXELS + nudgeU;
+        const i32 endV = (source.Y + source.Height) * SUBPIXELS + nudgeV;
+
+        WriteFineTexel(source.X * SUBPIXELS + nudgeU, source.Y * SUBPIXELS + nudgeV);
+        WriteSnappedCorner(across.Start, down.Start);
+        WriteFineTexel(endU, endV);
         WriteSnappedCorner(across.End, down.End);
     }
 
@@ -436,10 +479,5 @@ namespace Gs
     void DrawList::WriteFineTexel(const u32 u, const u32 v)
     {
         Write(GS_REG_UV, GS_SET_UV(u, v));
-    }
-
-    void DrawList::WriteTexel(const i32 u, const i32 v)
-    {
-        Write(GS_REG_UV, GS_SET_UV(u * SUBPIXELS, v * SUBPIXELS));
     }
 }

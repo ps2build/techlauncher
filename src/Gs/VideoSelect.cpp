@@ -47,7 +47,7 @@ namespace Gs
     {
         if ((held & static_cast<u16>(Platform::Button::TRIANGLE)) != 0)
         {
-            id = VideoModeId::ED_480P;
+            id = VideoModeId::SD_480I;
             return true;
         }
 

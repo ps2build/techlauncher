@@ -107,9 +107,10 @@ namespace
     {
         const Gs::VideoMode& mode = Gs::ModeOf(Gs::DEFAULT_VIDEO_MODE);
 
-        CHECK(Gs::DEFAULT_VIDEO_MODE == Gs::VideoModeId::HD_720P);
+        CHECK(Gs::DEFAULT_VIDEO_MODE == Gs::VideoModeId::SD_480I);
         CHECK(static_cast<u8>(Gs::DEFAULT_VIDEO_MODE) == 0);
-        CHECK(mode.BufferWidth == 640 && mode.BufferHeight == 720);
+        CHECK(mode.Name == "480i" && mode.IsInterlaced && !mode.IsDigitalTv());
+        CHECK(mode.BufferWidth == 640 && mode.BufferHeight == 448);
         CHECK(Gs::BUFFER_COUNT == 2);
         CHECK(Gs::IsScaled(mode));
         CHECK(!Gs::IsScaled(Gs::ModeOf(Gs::VideoModeId::HD_1080I)));
@@ -304,6 +305,35 @@ namespace
     constexpr u16 TRIANGLE = static_cast<u16>(Platform::Button::TRIANGLE);
     constexpr u16 SQUARE = static_cast<u16>(Platform::Button::SQUARE);
 
+    void HalfPixelTests()
+    {
+        for (const Gs::VideoMode& mode : Gs::VIDEO_MODES)
+        {
+            for (const i32 texels : {1, 7, 12, 20, 33})
+            {
+                for (const Gs::ScaleAxis axis : {Gs::ScaleXOf(mode), Gs::ScaleYOf(mode)})
+                {
+                    const Gs::SpriteSpan span = Gs::SnapSpan(100, 100 + texels, axis);
+                    const i32 nudge = Gs::HalfPixelInTexels(texels, span);
+                    const i32 length = span.End - span.Start;
+
+                    // The nudge is half of the step of one pixel, rounded to 1/16 texel.
+                    CHECK(nudge >= 0);
+                    CHECK(nudge * 2 * length >= texels * 256 - length);
+                    CHECK(nudge * 2 * length <= texels * 256 + length);
+
+                    if (axis.Numerator == axis.Denominator) CHECK(nudge == 8);
+                }
+            }
+        }
+
+        CHECK(Gs::HalfPixelInTexels(10, {160, 160}) == 0);
+        CHECK(Gs::HalfPixelInTexels(10, {160, 128}) == 0);
+        CHECK(Gs::HalfPixelInTexels(0, {0, 160}) == 0);
+        CHECK(Gs::HalfPixelInTexels(16, {0, 16 * 16}) == 8);
+        CHECK(Gs::HalfPixelInTexels(16, {0, 16 * 24}) == 5);
+    }
+
     void ArgumentTests()
     {
         Gs::VideoModeId id = Gs::VideoModeId::HD_1080I;
@@ -362,11 +392,11 @@ namespace
 
         CHECK(!Gs::ModeOfHeldButtons(0, false, id));
         CHECK(!Gs::ModeOfHeldButtons(static_cast<u16>(Platform::Button::CROSS), true, id));
-        CHECK(Gs::ModeOfHeldButtons(TRIANGLE, false, id) && id == Gs::VideoModeId::ED_480P);
-        CHECK(Gs::ModeOfHeldButtons(TRIANGLE, true, id) && id == Gs::VideoModeId::ED_480P);
+        CHECK(Gs::ModeOfHeldButtons(TRIANGLE, false, id) && id == Gs::VideoModeId::SD_480I);
+        CHECK(Gs::ModeOfHeldButtons(TRIANGLE, true, id) && id == Gs::VideoModeId::SD_480I);
         CHECK(Gs::ModeOfHeldButtons(SQUARE, false, id) && id == Gs::VideoModeId::SD_480I);
         CHECK(Gs::ModeOfHeldButtons(SQUARE, true, id) && id == Gs::VideoModeId::SD_576I);
-        CHECK(Gs::ModeOfHeldButtons(TRIANGLE | SQUARE, true, id) && id == Gs::VideoModeId::ED_480P);
+        CHECK(Gs::ModeOfHeldButtons(TRIANGLE | SQUARE, true, id) && id == Gs::VideoModeId::SD_480I);
         CHECK(Gs::ModeOfHeldButtons(SQUARE | static_cast<u16>(Platform::Button::L1), false, id) &&
               id == Gs::VideoModeId::SD_480I);
     }
@@ -399,7 +429,7 @@ namespace
                 CHECK(!selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id));
             }
 
-            CHECK(selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::ED_480P);
+            CHECK(selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::SD_480I);
             CHECK(!selector.Update(Held(TRIANGLE), Gs::ConsoleRegion::NTSC, id));
         }
 
@@ -415,7 +445,7 @@ namespace
                 CHECK(!selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id));
             }
 
-            CHECK(selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::ED_480P);
+            CHECK(selector.Update(Held(0), Gs::ConsoleRegion::NTSC, id) && id == Gs::VideoModeId::SD_480I);
         }
 
         {
@@ -464,7 +494,7 @@ namespace
             }
 
             CHECK(selector.Update(Held(TRIANGLE | SQUARE), Gs::ConsoleRegion::PENDING, id) &&
-                  id == Gs::VideoModeId::ED_480P);
+                  id == Gs::VideoModeId::SD_480I);
         }
     }
 }
@@ -567,6 +597,7 @@ int main()
     ScaleTests();
     ScissorTests();
     SnapTests();
+    HalfPixelTests();
     ArgumentTests();
     HeldButtonTests();
     SelectorTests();

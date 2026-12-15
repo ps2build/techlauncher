@@ -59,6 +59,7 @@ namespace Storage
             if (!isPauseRequested) return;
 
             StopFileOperationForLaunch();
+            FlushAppCacheForLaunch();
             StopAppCacheForLaunch();
             FlushConfig();
             idleEvent.Signal();

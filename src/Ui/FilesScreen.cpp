@@ -1,12 +1,14 @@
 #include "Ui/FilesScreen.h"
 
 #include "Core/ByteSize.h"
+#include "Core/Log.h"
 #include "Storage/Directory.h"
 #include "Storage/FileOps.h"
 #include "Storage/FileName.h"
 #include "Storage/Pins.h"
 #include "Storage/Monitor.h"
 #include "Storage/Settings.h"
+#include "Storage/TransferRules.h"
 #include "Ui/DeviceRail.h"
 #include "Ui/Layout.h"
 #include "Ui/Palette.h"
@@ -100,6 +102,52 @@ namespace Ui
             Storage::UpdateListing();
 
             FinishCarry(state.Carry, ShownEntries(), state.Focus, state.Marks, IsListingReady());
+        }
+
+        // A rename is done if it finished without a skip. The pins below the old folder do not have a valid path now.
+        void FinishRename(RenameWatch& watch)
+        {
+            if (watch.Phase != RenameWatch::Stage::QUEUED) return;
+            if (Storage::KindOfLastOperation() != Storage::OperationKind::RENAME) return;
+
+            const bool isDone = Storage::ResultOfLastOperation() == Storage::OperationResult::DONE &&
+                                Storage::ReasonOfLastOperation().IsEmpty();
+            watch.Phase = isDone ? RenameWatch::Stage::FOCUS : RenameWatch::Stage::NONE;
+            if (!isDone) return;
+
+            const Storage::Path renamed = Storage::JoinPath(watch.Folder.View(), watch.OldName.View());
+            const usize dropped = Storage::RemovePinsInside(renamed.View());
+            if (dropped == 0) return;
+
+            Core::Log("Files: Removed %u pins inside %s", static_cast<unsigned>(dropped), renamed.CStr());
+        }
+
+        i32 RowOfName(const std::string_view name)
+        {
+            const std::span<const Storage::Entry> rows = ShownEntries();
+
+            for (usize i = 0; i < rows.size(); i++)
+            {
+                if (Storage::CompareNames(rows[i].Name.View(), name) == 0) return static_cast<i32>(i);
+            }
+
+            return -1;
+        }
+
+        // Puts the focus on the new name when the listing that the rename caused is ready.
+        void FocusRenamed(FilesState& state)
+        {
+            RenameWatch& watch = state.Rename;
+            if (watch.Phase != RenameWatch::Stage::FOCUS || !IsListingReady()) return;
+
+            watch.Phase = RenameWatch::Stage::NONE;
+            if (!Storage::IsSamePath(Storage::CurrentListing().Folder.View(), watch.Folder.View())) return;
+
+            const i32 row = RowOfName(watch.NewName.View());
+            if (row < 0) return;
+
+            state.Focus = row;
+            Motion::Restart(state.Active);
         }
 
         void OpenFolder(FilesState& state, const std::string_view folder)
@@ -382,9 +430,20 @@ namespace Ui
         return isRequested;
     }
 
+    void WatchRename(FilesState& state, const std::string_view folder, const std::string_view oldName,
+                     const std::string_view newName)
+    {
+        state.Rename.Phase = RenameWatch::Stage::QUEUED;
+        state.Rename.Folder.Assign(folder);
+        state.Rename.OldName.Assign(oldName);
+        state.Rename.NewName.Assign(newName);
+    }
+
     void RefreshFilesAfterOperation(FilesState& state)
     {
         if (!Storage::TakeFinishedOperation()) return;
+
+        FinishRename(state.Rename);
 
         ClearMarks(state.Marks);
         state.Carry.IsValid = false;
@@ -395,6 +454,7 @@ namespace Ui
     {
         Storage::SetListingSort(FilesSortOf(state));
         CarryThroughUpdate(state);
+        FocusRenamed(state);
 
         if (!IsListingReady()) ClearMarks(state.Marks);
         if (Storage::StateOfListing() == Storage::ListingState::LOADING) return;

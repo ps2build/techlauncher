@@ -53,7 +53,6 @@ namespace Storage
         TOO_WIDE,
         NAME_EMPTY,
         NAME_INVALID,
-        NOT_A_FILE,
     };
 
     struct Placement

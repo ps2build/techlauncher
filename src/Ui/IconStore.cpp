@@ -8,19 +8,20 @@
 #include "Storage/IconRead.h"
 #include "Storage/Monitor.h"
 
-#include <span>
+#include <utility>
 
 namespace Ui
 {
     namespace
     {
-        // The decoded icons in EE memory: 40 slots of `ICON_BUFFER_BYTES` (98,880 bytes), 3.8 MiB in all.
+        // The decoded icons in EE memory: at most 40 icons. Each icon has the memory for its own size. The store drops
+        // the icons that screens do not need, the oldest first, while the icons have more than this many bytes. An
+        // icon of 1000 vertices with a texture has about 55 KiB.
         constexpr usize CACHE_SLOTS = 40;
-        constexpr usize CACHE_STRIDE = (Storage::ICON_BUFFER_BYTES + Storage::ICON_ASSET_ALIGNMENT - 1) /
-                                       Storage::ICON_ASSET_ALIGNMENT * Storage::ICON_ASSET_ALIGNMENT;
+        constexpr usize CACHE_BYTES = 4 * 1024 * 1024;
 
-        // One texture is 128x128 pixels with 16 bits: 4 pages. The VRAM has 159 free pages after the fonts and the
-        // backdrop, so 39 textures fit. The store keeps 3 pages for other users and takes at most 32 textures.
+        // One texture is 128x128 pixels with 16 bits: 4 pages. The VRAM has 157 free pages after the fonts, the
+        // backdrop and the vignette map, so 39 textures fit. The store takes at most 32 textures.
         constexpr usize VRAM_SLOTS = 32;
 
         constexpr usize RECORD_COUNT = 192;
@@ -47,6 +48,7 @@ namespace Ui
             IconNeed Need = IconNeed::NONE;
             i32 CacheSlot = -1;
             i32 VramSlot = -1;
+            Storage::IconBytes Bytes;
             Storage::IconView View;
             u32 LastUse = 0;
             u32 RetryAt = 0;
@@ -57,7 +59,6 @@ namespace Ui
         Record records[RECORD_COUNT];
         Core::SlotPool<CACHE_SLOTS> cachePool;
         Core::SlotPool<VRAM_SLOTS> vramPool(0);
-        alignas(16) u8 cacheBytes[CACHE_SLOTS * CACHE_STRIDE];
         Gs::Image vramImages[VRAM_SLOTS];
         bool isVramFull = false;
         u32 now = 0;
@@ -72,11 +73,6 @@ namespace Ui
             return records[owner - 1];
         }
 
-        u8* BytesOf(const i32 slot)
-        {
-            return cacheBytes + static_cast<usize>(slot) * CACHE_STRIDE;
-        }
-
         void ReleaseSlots(Record& record)
         {
             if (record.CacheSlot >= 0) cachePool.Release(record.CacheSlot);
@@ -85,6 +81,7 @@ namespace Ui
             record.CacheSlot = -1;
             record.VramSlot = -1;
             record.View = {};
+            record.Bytes = {};
             record.State = Phase::UNKNOWN;
         }
 
@@ -139,7 +136,7 @@ namespace Ui
             return record;
         }
 
-        void ApplyResult(const Storage::IconReadResult& result)
+        void ApplyResult(Storage::IconReadResult& result)
         {
             if (result.Ticket == 0 || result.Ticket > RECORD_COUNT) return;
 
@@ -148,9 +145,8 @@ namespace Ui
 
             if (result.Status == Storage::IconReadStatus::OK)
             {
-                const std::span<const u8> bytes(BytesOf(record.CacheSlot), result.Size);
-
-                record.View = Storage::ViewIconAsset(bytes);
+                record.Bytes = std::move(result.Bytes);
+                record.View = Storage::ViewIconAsset(record.Bytes.Span());
                 if (record.View) record.State = Phase::READY;
                 else Core::Log("Ui: The icon in %s is not valid", record.Folder.CStr());
             }
@@ -166,11 +162,48 @@ namespace Ui
             record.RetryAt = now + RETRY_FRAMES;
         }
 
+        usize CachedBytes()
+        {
+            usize total = 0;
+
+            for (const Record& record : records) total += record.Bytes.Size();
+
+            return total;
+        }
+
+        // The oldest icon that no screen needs, or null.
+        Record* FindOldestCached()
+        {
+            Record* oldest = nullptr;
+
+            for (Record& record : records)
+            {
+                if (record.State != Phase::READY || IsNeeded(record)) continue;
+
+                if (oldest == nullptr || now - record.LastUse > now - oldest->LastUse) oldest = &record;
+            }
+
+            return oldest;
+        }
+
+        void TrimCache()
+        {
+            while (CachedBytes() > CACHE_BYTES)
+            {
+                Record* const oldest = FindOldestCached();
+                if (oldest == nullptr) return;
+
+                ReleaseSlots(*oldest);
+            }
+        }
+
         void CollectResults()
         {
             Storage::IconReadResult result;
 
             while (Storage::TakeIconResult(result)) ApplyResult(result);
+
+            TrimCache();
         }
 
         bool IsDeviceReady(const Record& record)
@@ -227,7 +260,7 @@ namespace Ui
         {
             if (!TakeCacheSlot(record, owner)) return true;
 
-            if (Storage::RequestIconRead(owner, record.Folder.View(), BytesOf(record.CacheSlot)))
+            if (Storage::RequestIconRead(owner, record.Folder.View()))
             {
                 record.State = Phase::LOADING;
                 return true;

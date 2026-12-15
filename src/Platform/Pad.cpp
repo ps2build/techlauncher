@@ -29,6 +29,7 @@ namespace Platform
         u16 leftStick = 0;
         RepeatTimer dpadTimer;
         RepeatTimer scrollTimer;
+        ReleaseGate bootGate;
         Button confirmButton = Button::CROSS;
         bool isAnalogRequested = false;
         bool isStarted = false;
@@ -117,6 +118,7 @@ namespace Platform
         confirmButton = button;
         previousHeld = SwapConfirmButtons(previousHeld);
         dpadTimer.Previous = SwapConfirmButtons(dpadTimer.Previous);
+        bootGate.Blocked = SwapConfirmButtons(bootGate.Blocked);
     }
 
     bool IsPadReady()
@@ -156,11 +158,12 @@ namespace Platform
         PadState state;
         state.IsReady = raw.IsReady;
         state.Held = confirmButton == Button::CIRCLE ? SwapConfirmButtons(buttons) : buttons;
-        state.Pressed = static_cast<u16>(state.Held & ~previousHeld);
+        const u16 counted = raw.IsReady ? AdvanceGate(bootGate, state.Held) : state.Held;
+        state.Pressed = static_cast<u16>(state.Held & ~previousHeld & counted);
 
         const u16 dpadRepeat = AdvanceRepeat(dpadTimer, state.Held, REPEAT_DELAY, REPEAT_INTERVAL);
         const u16 scrollRepeat = AdvanceScroll(scrollTimer, RightDirections(raw));
-        state.Repeated = static_cast<u16>(state.Pressed | dpadRepeat | scrollRepeat);
+        state.Repeated = static_cast<u16>((state.Pressed | dpadRepeat | scrollRepeat) & counted);
 
         previousHeld = state.Held;
         return state;

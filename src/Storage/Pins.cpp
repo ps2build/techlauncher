@@ -2,6 +2,7 @@
 
 #include "Core/MoveItem.h"
 #include "Storage/FileName.h"
+#include "Storage/TransferRules.h"
 
 namespace Storage
 {
@@ -65,6 +66,23 @@ namespace Storage
         count--;
         version++;
         return true;
+    }
+
+    usize RemovePinsInside(const std::string_view folder)
+    {
+        usize kept = 0;
+
+        for (usize i = 0; i < count; i++)
+        {
+            if (!IsInsidePath(pins[i].File.View(), folder)) pins[kept++] = pins[i];
+        }
+
+        const usize removed = count - kept;
+        if (removed == 0) return 0;
+
+        count = kept;
+        version++;
+        return removed;
     }
 
     bool MovePin(const usize from, const usize to)

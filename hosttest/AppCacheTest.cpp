@@ -1,5 +1,6 @@
 #include "Core/Crc32.h"
 #include "Storage/AppCacheFormat.h"
+#include "Storage/AppCacheSignature.h"
 #include "Storage/AppList.h"
 #include "Storage/AppMerge.h"
 #include "Storage/FolderStack.h"
@@ -427,6 +428,40 @@ namespace
         CHECK(ContentCrcOf(AppList()) != ContentCrcOf(one));
     }
 
+    void TestContentSignature()
+    {
+        CacheImage image = SampleImage();
+        const u32 saved = ContentSignatureOf(image);
+
+        CHECK(ContentSignatureOf(CacheImage()) == ContentSignatureOf(CacheImage()));
+        CHECK(ContentSignatureOf(CacheImage()) != saved);
+
+        image.Sequence += 5;
+        image.Volumes[0].Generation += 1;
+        image.Volumes[0].LastSeen += 9;
+        CHECK(ContentSignatureOf(image) == saved);
+
+        std::vector<u8> bytes(EncodedCacheSize(image));
+        CHECK(EncodeCache(image, bytes));
+        CacheImage decoded;
+        CHECK(DecodeCache(bytes, decoded) == CacheDecode::OK);
+        CHECK(ContentSignatureOf(decoded) == saved);
+
+        CacheImage moved = image;
+        moved.Volumes[0].Identity.Fingerprint ^= 1;
+        CHECK(ContentSignatureOf(moved) != saved);
+
+        CacheImage edited = image;
+        AppEntry entry = edited.Volumes[0].Apps.At(0);
+        entry.Path = "other/path.elf";
+        edited.Volumes[0].Apps.Replace(0, entry);
+        CHECK(ContentSignatureOf(edited) != saved);
+
+        CacheImage fewer = image;
+        fewer.Count--;
+        CHECK(ContentSignatureOf(fewer) != saved);
+    }
+
     void TestFindInFolder()
     {
         AppList list;
@@ -702,6 +737,7 @@ int main()
     TestFullVolume();
     TestPrune();
     TestContentCrc();
+    TestContentSignature();
     TestAppList();
     TestFindInFolder();
     TestFolderStack();

@@ -34,8 +34,8 @@ namespace Gs
         i32 Height = 0;
     };
 
-    // The GS positions have 4 fraction bits. A position in the frame is in 1/16 pixel. The pixel (x, y) has its
-    // centre at (x + 0.5, y + 0.5).
+    // The GS positions have 4 fraction bits. A position in the frame is in 1/16 pixel. The GS samples a texture at the
+    // top-left corner of the pixel (x, y), at the integer position (x, y).
     inline constexpr i32 SUBPIXELS = 16;
 
     struct FinePoint
@@ -113,6 +113,13 @@ namespace Gs
         // `target` is wider than the image and the width of the image is a power of 2, the image repeats.
         void DrawImage(const Image& image, Point source, Rect target);
 
+        // Draws the part of `map` that starts at `source` (in texels) over `target`. The GS stretches the part to the
+        // size of `target` and reads it with a bilinear filter in each video mode. The edges of `source` are the edges
+        // of `target`. The GS multiplies the colour of the map with `color`, and blends the result with the pixels. The
+        // alpha value of the pixel is the alpha value of the map times `color.A`, over 128. A pixel with the alpha value 0
+        // is not written.
+        void DrawAlphaMap(const AlphaMap& map, Rect source, Rect target, Color color);
+
         // The GS adds a noise to the colour before it rounds the colour to 5 bits for each channel. This call turns
         // the noise on or off for the shapes after it. The noise is on after `Begin`.
         void SetDither(bool isEnabled);
@@ -144,8 +151,8 @@ namespace Gs
         // The only place where the UI space becomes buffer positions.
         void WriteFinePosition(FinePoint point);
         [[nodiscard]] u64 Filter() const;
-        void WriteTexel(i32 u, i32 v);
         void WriteFineTexel(u32 u, u32 v);
+        void WriteStretchedSprite(Rect source, Rect target);
         void WritePrimitive(u64 primitive);
 
         void OpenSegment();

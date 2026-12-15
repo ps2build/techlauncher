@@ -47,6 +47,7 @@ namespace Storage
         OperationProgress progress;
         volatile u32 finishedCount = 0;
         OperationResult result = OperationResult::NONE;
+        OperationKind resultKind = OperationKind::COPY;
         Core::FixedString<48> reason;
 
         // Only the frame thread uses this value.
@@ -231,7 +232,6 @@ namespace Storage
 
             const Verdict sourceVerdict = JudgeSource(source.View(), stats);
             if (sourceVerdict != Verdict::OK || !HasDestination(job.Kind)) return sourceVerdict;
-            if (job.Kind == OperationKind::RENAME && !IsFile(source)) return Verdict::NOT_A_FILE;
 
             const std::string_view name = TargetNameOf(index);
             if (!job.TargetName.IsEmpty() && JudgeNewName(name, false) != Verdict::OK) return JudgeNewName(name, false);
@@ -387,6 +387,7 @@ namespace Storage
 
             progress = OperationProgress();
             result = ResultOf(outcome);
+            resultKind = job.Kind;
             reason = outcome == Outcome::FAILED ? Core::FixedString<48>(failReason) : DescribeSkips(plan.Skipped, firstSkip);
             finishedCount = finishedCount + 1;
         }
@@ -626,6 +627,13 @@ namespace Storage
         const Platform::ScopedLock scope(lock);
 
         return result;
+    }
+
+    OperationKind KindOfLastOperation()
+    {
+        const Platform::ScopedLock scope(lock);
+
+        return resultKind;
     }
 
     Core::FixedString<48> ReasonOfLastOperation()

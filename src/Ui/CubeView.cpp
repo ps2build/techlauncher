@@ -32,6 +32,14 @@ namespace Ui
                 Rotated({0.0f, 0.0f, 1.0f}, turnSin, turnCos), Rotated({0.0f, floorShift, 0.0f}, turnSin, turnCos)};
     }
 
+    CubeBasis MakeTurnBasis(const CubePose& pose)
+    {
+        const float turnSin = std::sin(pose.Turns * FULL_TURN_RADIANS);
+        const float turnCos = std::cos(pose.Turns * FULL_TURN_RADIANS);
+
+        return {{turnCos, 0.0f, -turnSin}, {0.0f, 1.0f, 0.0f}, {turnSin, 0.0f, turnCos}, {0.0f, 0.0f, 0.0f}};
+    }
+
     float FloorIncidenceCosine(const CubeShape& shape, const CubePose& pose, const float x, const float y)
     {
         const float fine = static_cast<float>(Gs::SUBPIXELS);

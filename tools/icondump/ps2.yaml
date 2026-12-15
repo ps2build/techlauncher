@@ -1,0 +1,8 @@
+project: mcdump
+toolchain: llvm
+
+targets:
+  - name: mcdump
+    type: ee
+    sources:
+      - src/*.c

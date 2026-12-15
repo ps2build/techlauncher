@@ -23,6 +23,7 @@
 #include "Ui/HexViewText.h"
 #include "Ui/KeyGrid.h"
 #include "Ui/MarkSet.h"
+#include "Ui/PendingValue.h"
 #include "Ui/SortCarry.h"
 #include "Ui/StripFit.h"
 
@@ -103,7 +104,7 @@ namespace
         static Storage::OperationPlan plan;
 
         plan.Verdicts[0] = Storage::Verdict::EXISTS;
-        plan.Verdicts[Storage::MAX_ITEMS - 1] = Storage::Verdict::NOT_A_FILE;
+        plan.Verdicts[Storage::MAX_ITEMS - 1] = Storage::Verdict::NAME_INVALID;
         plan.Replaces[5] = true;
         plan.Stats[7].Bytes = 99;
         plan.Stats[Storage::MAX_ITEMS - 1].Files = 3;
@@ -699,6 +700,35 @@ namespace
         CHECK(unknown.Kind == "Unknown");
     }
 
+    void TestFolderRenameRules()
+    {
+        using namespace Storage;
+
+        TreeStats stats;
+        stats.Folders = 2;
+        stats.Files = 3;
+        stats.LongestName = 8;
+        stats.LongestRelativePath = 20;
+        stats.Depth = 2;
+
+        CHECK(JudgePlacement(PlacementOf("mc0:/SAVE", "mc0:/", "mc0:/SAVE2", DeviceId::MEMORY_CARD_1, false), stats) ==
+              Verdict::OK);
+        CHECK(JudgePlacement(PlacementOf("mass:/Work", "mass:/", "mass:/Best", DeviceId::USB, true), stats) ==
+              Verdict::EXISTS);
+        CHECK(JudgePlacement(PlacementOf("mass:/Work", "mass:/", "mass:/Best", DeviceId::USB, false), stats) ==
+              Verdict::OK);
+
+        stats.LongestName = 32;
+        CHECK(JudgePlacement(PlacementOf("mc0:/SAVE", "mc0:/", "mc0:/SAVE2", DeviceId::MEMORY_CARD_1, false), stats) ==
+              Verdict::NAME_TOO_LONG);
+
+        CHECK(JudgeName("BESLES-12345GAME", true, DeviceId::MEMORY_CARD_1, false) == Verdict::OK);
+        CHECK(JudgeName("BESLES-12345GAME", true, DeviceId::MEMORY_CARD_1, true) == Verdict::EXISTS);
+        CHECK(JudgeName("My Folder", true, DeviceId::MEMORY_CARD_1, false) == Verdict::OK);
+        CHECK(JudgeName("My Folder.", true, DeviceId::USB, false) == Verdict::NAME_INVALID);
+        CHECK(JudgeName("BA*DATA", true, DeviceId::MEMORY_CARD_1, false) == Verdict::NAME_INVALID);
+    }
+
     void TestNameRules()
     {
         using namespace Storage;
@@ -1124,6 +1154,46 @@ namespace
         CHECK(std::strcmp(Core::FormatByteSize(31025332224ull).CStr(), "28.8 GB") == 0);
         CHECK(std::strcmp(Core::FormatByteSize(4294967296ull).CStr(), "4.0 GB") == 0);
     }
+
+    void TestPendingValue()
+    {
+        using Gs::VideoModeId;
+
+        Ui::PendingValue<VideoModeId> pending;
+        VideoModeId active = VideoModeId::SD_480I;
+        VideoModeId taken = VideoModeId::SD_480I;
+
+        CHECK(!pending.IsPending);
+        CHECK(Ui::ShownValue(pending, active) == VideoModeId::SD_480I);
+        CHECK(!Ui::TakePending(pending, active, taken));
+
+        Ui::ShowPending(pending, VideoModeId::HD_720P, active);
+        CHECK(pending.IsPending);
+        CHECK(Ui::ShownValue(pending, active) == VideoModeId::HD_720P);
+
+        Ui::ShowPending(pending, VideoModeId::HD_1080I, active);
+        CHECK(Ui::ShownValue(pending, active) == VideoModeId::HD_1080I);
+
+        Ui::ShowPending(pending, VideoModeId::SD_480I, active);
+        CHECK(!pending.IsPending);
+        CHECK(!Ui::TakePending(pending, active, taken));
+
+        Ui::ShowPending(pending, VideoModeId::ED_480P, active);
+        Ui::DiscardPending(pending);
+        CHECK(!pending.IsPending);
+        CHECK(Ui::ShownValue(pending, active) == VideoModeId::SD_480I);
+        CHECK(!Ui::TakePending(pending, active, taken));
+
+        Ui::ShowPending(pending, VideoModeId::ED_480P, active);
+        CHECK(Ui::TakePending(pending, active, taken) && taken == VideoModeId::ED_480P);
+        CHECK(!pending.IsPending);
+        CHECK(!Ui::TakePending(pending, active, taken));
+
+        Ui::ShowPending(pending, VideoModeId::HD_720P, active);
+        active = VideoModeId::HD_720P;
+        CHECK(!Ui::TakePending(pending, active, taken));
+        CHECK(!pending.IsPending);
+    }
 }
 
 int main()
@@ -1156,6 +1226,7 @@ int main()
     TestHexText();
     TestRomVersion();
     TestNameRules();
+    TestFolderRenameRules();
     TestEditBuffer();
     TestCrc();
     TestReplaceFlow();
@@ -1172,6 +1243,7 @@ int main()
     TestMissingText();
     TestMissingFileError();
     TestByteSize();
+    TestPendingValue();
 
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

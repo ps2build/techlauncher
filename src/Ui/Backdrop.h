@@ -18,6 +18,6 @@ namespace Ui
     void DrawGround(Gs::DrawList& list);
     void DrawBands(Gs::DrawList& list);
 
-    // The stripes, the scanlines and the dark corners. Draw this after the content.
-    void DrawOverlay(Gs::DrawList& list);
+    // The dark corners. Draw this after the content.
+    void DrawVignette(Gs::DrawList& list);
 }

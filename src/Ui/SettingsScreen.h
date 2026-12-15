@@ -10,6 +10,7 @@
 #include "Ui/ConfirmDialog.h"
 #include "Ui/FocusGlide.h"
 #include "Ui/Fonts.h"
+#include "Ui/PendingValue.h"
 
 namespace Ui
 {
@@ -24,6 +25,10 @@ namespace Ui
 
         // True while the power off question is open. `AnswerSettingsConfirm` clears it.
         bool IsAskingPowerOff = false;
+
+        // The mode that the video row shows before the user applies it. The row shows the active mode if the value is
+        // not pending.
+        PendingValue<Gs::VideoModeId> Video;
 
         // True while the video mode question is open. `PreviousVideo` is the mode that was on screen before, and a decline
         // restores it. `TrialVideo` is the mode on screen, and keeping it stores it.
@@ -53,15 +58,17 @@ namespace Ui
         i32 NudgeSide = 0;
     };
 
-    // Stores the picture position that is not stored yet. Call it when the screen is not shown any more.
+    // Stores the picture position that is not stored yet, and discards the video mode that is not applied. Call it
+    // when the screen is not shown any more.
     void LeaveSettingsScreen(SettingsState& state);
 
     // Right and Cross move the focus from the rail to the rows. Circle moves it back. In the rows, Up and Down move,
     // Left and Right change the value and Triangle sets the default value, in the rows that have a value to change. Cross
     // on the picture position row switches the axis. Cross on the power off row opens the power off question in
-    // `confirm`. A new video mode goes on screen at once and opens a question that declines by itself after 15
-    // seconds. The config file gets the mode only if the user keeps it. The video row steps from the mode on screen.
-    // The picture position goes on screen at once and the config file gets it when the focus leaves the row.
+    // `confirm`. Left, Right and Triangle on the video row change only the mode that the row shows. Cross on the
+    // video row puts that mode on screen and opens a question that declines by itself after 15 seconds. The config
+    // file gets the mode only if the user keeps it. The row shows the mode on screen again if the focus leaves the
+    // row. The picture position goes on screen at once and the config file gets it when the focus leaves the row.
     void UpdateSettingsScreen(SettingsState& state, Platform::PadState pad, ConfirmDialog& confirm);
 
     // Does the power off if the question was the question of Settings and the user accepted. A decline of the video mode

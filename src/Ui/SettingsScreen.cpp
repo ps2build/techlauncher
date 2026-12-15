@@ -30,6 +30,12 @@ namespace Ui
             {"O", "Back"},
         };
 
+        constexpr Hint VIDEO_HINTS[] = {
+            {"X", "Apply"},
+            {"T", "Reset"},
+            {"O", "Back"},
+        };
+
         constexpr Hint BACK_HINTS[] = {{"O", "Back"}};
         constexpr Hint POWER_OFF_HINTS[] = {{"X", "Power off"}, {"O", "Back"}};
         constexpr Hint RAIL_HINTS[] = {{"X", "Open"}};
@@ -136,12 +142,13 @@ namespace Ui
             state.IsAskingPowerOff = true;
         }
 
-        // The settings of the rows. The video row shows the mode on screen, which can differ from the stored mode.
-        Storage::Settings ShownSettings()
+        // The settings of the rows. The video row shows the pending mode, else the mode on screen. That mode can differ
+        // from the stored mode.
+        Storage::Settings ShownSettings(const SettingsState& state)
         {
             Storage::Settings shown = Storage::CurrentSettings();
 
-            shown.Video = Gs::ActiveModeId();
+            shown.Video = ShownValue(state.Video, Gs::ActiveModeId());
             return shown;
         }
 
@@ -196,6 +203,13 @@ namespace Ui
             return state.IsInRows && !rows.empty() && rows[static_cast<usize>(state.Row)].Kind == ValueKind::POSITION;
         }
 
+        bool IsOnVideoRow(const SettingsState& state)
+        {
+            const std::span<const SettingRow> rows = RowsOf(state);
+
+            return state.IsInRows && !rows.empty() && rows[static_cast<usize>(state.Row)].Id == SettingId::VIDEO_MODE;
+        }
+
         void ReleasePosition(SettingsState& state)
         {
             if (state.IsPositionPending) StorePosition(state);
@@ -220,37 +234,51 @@ namespace Ui
             Gs::RequestVideoMode(trial);
         }
 
-        // A new video mode is on screen but not stored until the user keeps it.
-        void ChangeVideo(SettingsState& state, ConfirmDialog& confirm, const Gs::VideoModeId next)
+        // The row shows a new mode. The mode is on screen only after `ApplyVideo`.
+        void ShowVideo(SettingsState& state, const Gs::VideoModeId next)
         {
-            if (next != Gs::ActiveModeId())
+            ShowPending(state.Video, next, Gs::ActiveModeId());
+        }
+
+        // A new mode is on screen but not stored until the user keeps it. A mode that is on screen already, from the
+        // buttons held at the start, is stored at once.
+        void ApplyVideo(SettingsState& state, ConfirmDialog& confirm)
+        {
+            const Gs::VideoModeId active = Gs::ActiveModeId();
+            Gs::VideoModeId next = active;
+
+            if (TakePending(state.Video, active, next))
             {
                 AskToKeepVideo(state, confirm, next);
                 return;
             }
 
-            if (next != Storage::CurrentSettings().Video) StoreVideo(next);
+            if (active != Storage::CurrentSettings().Video) StoreVideo(active);
         }
 
-        void ApplySettings(SettingsState& state, ConfirmDialog& confirm, const SettingRow& row,
-                           const Storage::Settings& next)
+        void DiscardVideo(SettingsState& state)
+        {
+            DiscardPending(state.Video);
+        }
+
+        void ChangeSettings(SettingsState& state, const SettingRow& row, const Storage::Settings& next)
         {
             if (row.Id == SettingId::VIDEO_MODE)
             {
-                ChangeVideo(state, confirm, next.Video);
+                ShowVideo(state, next.Video);
                 return;
             }
 
             Storage::ChangeSettings(next);
         }
 
-        // The settings that a step or a reset starts from. The video row starts from the mode on screen.
-        Storage::Settings StartSettingsOf(const SettingId id)
+        // The settings that a step or a reset starts from. The video row starts from the mode that it shows.
+        Storage::Settings StartSettingsOf(const SettingsState& state, const SettingId id)
         {
-            return id == SettingId::VIDEO_MODE ? ShownSettings() : Storage::CurrentSettings();
+            return id == SettingId::VIDEO_MODE ? ShownSettings(state) : Storage::CurrentSettings();
         }
 
-        void ChangeValue(SettingsState& state, ConfirmDialog& confirm, const SettingRow& row, const i32 direction)
+        void ChangeValue(SettingsState& state, const SettingRow& row, const i32 direction)
         {
             if (row.Kind == ValueKind::POSITION)
             {
@@ -258,7 +286,7 @@ namespace Ui
             }
             else
             {
-                ApplySettings(state, confirm, row, Stepped(StartSettingsOf(row.Id), row.Id, direction));
+                ChangeSettings(state, row, Stepped(StartSettingsOf(state, row.Id), row.Id, direction));
             }
 
             Motion::Settle(state.ValueHidden, Motion::Values<1>{1.0f});
@@ -312,11 +340,12 @@ namespace Ui
 
             if (row.Kind == ValueKind::ACTION && pad.WasPressed(Platform::Button::CROSS)) AskToPowerOff(state, confirm);
             if (row.Kind == ValueKind::POSITION && pad.WasPressed(Platform::Button::CROSS)) SwitchAxis(state);
+            if (row.Id == SettingId::VIDEO_MODE && pad.WasPressed(Platform::Button::CROSS)) ApplyVideo(state, confirm);
 
             if (HasValueToChange(row))
             {
-                if (pad.WasPressed(Platform::Button::LEFT)) ChangeValue(state, confirm, row, -1);
-                if (pad.WasPressed(Platform::Button::RIGHT)) ChangeValue(state, confirm, row, 1);
+                if (pad.WasPressed(Platform::Button::LEFT)) ChangeValue(state, row, -1);
+                if (pad.WasPressed(Platform::Button::RIGHT)) ChangeValue(state, row, 1);
 
                 if (pad.WasPressed(Platform::Button::TRIANGLE) && row.Kind == ValueKind::POSITION)
                 {
@@ -324,7 +353,7 @@ namespace Ui
                 }
                 else if (pad.WasPressed(Platform::Button::TRIANGLE))
                 {
-                    ApplySettings(state, confirm, row, Reset(StartSettingsOf(row.Id), row.Id));
+                    ChangeSettings(state, row, Reset(StartSettingsOf(state, row.Id), row.Id));
                 }
             }
 
@@ -400,7 +429,7 @@ namespace Ui
         void DrawValue(Gs::DrawList& list, const SettingRow& row, const i32 centreY, const RowLook look,
                        const SettingsState& state, const Fonts& fonts)
         {
-            const Storage::Settings settings = ShownSettings();
+            const Storage::Settings settings = ShownSettings(state);
             const bool isFocused = look == RowLook::FOCUSED;
 
             if (row.Kind == ValueKind::ACTION) return;
@@ -421,9 +450,12 @@ namespace Ui
             }
             else
             {
+                const Gs::Color shown = row.Id == SettingId::VIDEO_MODE && state.Video.IsPending ? Palette::FOCUS
+                                                                                                 : Palette::TEXT;
+
                 DrawTextFittedCentred(list, isFocused ? fonts.BodyStrong : fonts.Body, VALUE_CENTRE, centreY,
                                       VALUE_WIDTH, ValueTextOf(settings, row.Id),
-                                      isFocused ? Faded(Palette::TEXT, 1.0f - Motion::ValueOf(state.ValueHidden)[0])
+                                      isFocused ? Faded(shown, 1.0f - Motion::ValueOf(state.ValueHidden)[0])
                                                 : Palette::DIM);
             }
 
@@ -481,11 +513,13 @@ namespace Ui
         MoveSwatchRing(state);
 
         if (!IsOnPositionRow(state)) ReleasePosition(state);
+        if (!IsOnVideoRow(state)) DiscardVideo(state);
     }
 
     void LeaveSettingsScreen(SettingsState& state)
     {
         ReleasePosition(state);
+        DiscardVideo(state);
     }
 
     bool AnswerSettingsConfirm(SettingsState& state, const ConfirmChoice choice)
@@ -525,6 +559,7 @@ namespace Ui
         if (row.Kind == ValueKind::ACTION && CanPowerOff()) return {POWER_OFF_HINTS, {}, true};
         if (row.Kind == ValueKind::ACTION) return {BACK_HINTS, {}, true};
         if (row.Kind == ValueKind::POSITION) return {POSITION_HINTS, {CHANGE_BUTTONS, "Change"}, true};
+        if (row.Id == SettingId::VIDEO_MODE) return {VIDEO_HINTS, {CHANGE_BUTTONS, "Change"}, true};
         if (row.Kind == ValueKind::INFO) return {BACK_HINTS, {}, true};
 
         return {HINTS, {CHANGE_BUTTONS, "Change"}, true};

@@ -53,6 +53,8 @@ namespace Platform
     void StartPad();
     void StopPad();
 
-    // Does not block. If the controller is not ready, no button is held. Call this function one time for each frame.
+    // Does not block. If the controller is not ready, no button is held. A button that is held when the controller
+    // becomes ready stays in `Held`, but gives no `Pressed` and no `Repeated` until it is released once. Call this
+    // function one time for each frame.
     [[nodiscard]] PadState ReadPad();
 }

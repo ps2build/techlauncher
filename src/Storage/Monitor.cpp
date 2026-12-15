@@ -191,14 +191,13 @@ namespace Storage
             if (!IsReadable(ReadState(card)) || IsReadable(ReadState(mmce))) return;
             if (probes.Count >= MMCE_PROBE_LIMIT || lateSize.Token != 0) return;
 
-            probes.Count++;
-
             monitor_request request = {};
             request.command = MONITOR_COMMAND_PROBE_MMCE;
             request.device = static_cast<u32>(Describe(mmce).MonitorSlot);
 
+            // An unavailable broker sends no probe, thus the call does not count.
             static monitor_batch reply;
-            (void)CallMonitor(cardBroker, request, reply);
+            if (CallBroker(cardBroker, request, reply) != Platform::CallResult::UNAVAILABLE) probes.Count++;
         }
 
         Platform::CallResult RequestSize(const DeviceId id, const u32 token)

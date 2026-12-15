@@ -63,10 +63,10 @@ A file that mixes the planes is split into a pure file and a doer file, for exam
 | Card broker | EE | 35 (`WORKER_PRIORITY - 5`, `src/Platform/Broker.cpp:42`) | 16 KiB (`src/Storage/Monitor.cpp:64`) | `StartMonitor`, on the worker | Makes SIF RPC calls to `MONITOR_SERVER_CARDS` one at a time. |
 | USB broker | EE | 35 | 16 KiB | `StartMonitor` | Same for `MONITOR_SERVER_USB`. |
 | Vblank handler | EE interrupt | - | - | `StartVblankSignal` | `INTC_VBLANK_S` handler that signals a semaphore (`src/Platform/Vblank.cpp:38-47`). |
-| Monitor card RPC thread | IOP | 0x28 | 0x2000 | monitor `_start` (`iop/monitor/Monitor.c:615-637`) | Serves the card RPC server. |
-| Monitor USB RPC thread | IOP | 0x28 | 0x2000 | monitor `_start` | Serves the USB RPC server. |
-| Card poll thread | IOP | 0x28 | 0x2000 | monitor `_start` | Probes mc0/mc1 and answers free-space requests. |
-| USB poll thread | IOP | 0x28 | 0x2000 | monitor `_start` | Probes `mass:`. |
+| Monitor card RPC thread | IOP | 48 (below the pad main thread, 46) | 0x2000 | monitor `_start` (`iop/monitor/Monitor.c:615-637`) | Serves the card RPC server. |
+| Monitor USB RPC thread | IOP | 48 (below the pad main thread, 46) | 0x2000 | monitor `_start` | Serves the USB RPC server. |
+| Card poll thread | IOP | 48 (below the pad main thread, 46) | 0x2000 | monitor `_start` | Probes mc0/mc1 and answers free-space requests. |
+| USB poll thread | IOP | 48 (below the pad main thread, 46) | 0x2000 | monitor `_start` | Probes `mass:`. |
 
 Rules between the EE threads:
 
@@ -83,7 +83,7 @@ Worker tick order (`src/Storage/Worker.cpp:72-90`):
 | Step | Function | Frequency |
 |---|---|---|
 | 1 | `ServiceLateSize` (finish a free-space request that timed out) | every tick |
-| 2 | `ServiceMonitor` (log state changes, refresh card free space) | every 50 ticks (1 s) |
+| 2 | `ServiceMonitor` (probe the MMCE slots, log state changes, refresh card free space) | every 50 ticks (1 s) |
 | 3 | `Platform::ReadClock` | every 100 ticks (2 s) |
 | 4 | `ServiceLaunchCheck` | every tick |
 | 5 | `ServiceConfig` | every tick |
@@ -313,7 +313,7 @@ Disc poll (`poll_disc`, `iop/monitor/Monitor.c`), every 250 ms in its own thread
 | `0x4C500001` `MONITOR_SERVER_CARDS` | Table bind, card listings, close, free-space refresh |
 | `0x4C500002` `MONITOR_SERVER_USB` | USB listings, close |
 
-Request: `monitor_request`, 288 bytes (command, device, generation, cursor, table_address, size_token, path of 256 bytes). Reply: `monitor_batch`, 4096 bytes. Commands: `BIND_TABLE` 1, `LIST` 2, `CLOSE` 3, `REFRESH_SIZE` 4. Status: `OK` 0, `OPEN_FAILED` 1, `NOT_BOUND` 2, `BAD_REQUEST` 3.
+Request: `monitor_request`, 288 bytes (command, device, generation, cursor, table_address, size_token, path of 256 bytes). Reply: `monitor_batch`, 4096 bytes. Commands: `BIND_TABLE` 1, `LIST` 2, `CLOSE` 3, `REFRESH_SIZE` 4, `PROBE_MMCE` 5. Status: `OK` 0, `OPEN_FAILED` 1, `NOT_BOUND` 2, `BAD_REQUEST` 3.
 
 `Platform::Broker` (`src/Platform/Broker.h`, `src/Platform/Broker.cpp`): one EE thread per server makes asynchronous `SifCallRpc` calls (`SIF_RPC_M_NOWAIT`) one at a time, with an alarm timeout built from 4 s alarm chunks. The storage code uses a 12 s timeout, longer than the monitor's 8 s `UNRESPONSIVE` limit (`src/Storage/Monitor.cpp:49-50`). A call that times out quarantines the broker: later calls return `UNAVAILABLE` until the late reply arrives.
 

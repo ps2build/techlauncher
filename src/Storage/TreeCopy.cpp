@@ -323,7 +323,7 @@ namespace Storage
                 if (reopened != TreeResult::PENDING) return reopened;
             }
 
-            const int count = ReadPieces(input, block, BLOCK_BYTES, ReadPieceOf(openFile.View(), BLOCK_BYTES));
+            const int count = ReadPieces(input, block, BLOCK_BYTES, ReadPieceOf(openSource.View(), BLOCK_BYTES));
             if (count < 0)
             {
                 Core::Log("Storage: Failed to read for %s", openFile.CStr());

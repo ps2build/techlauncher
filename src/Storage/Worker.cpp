@@ -38,15 +38,17 @@ namespace Storage
         Platform::Event idleEvent;
         Platform::Event resumeEvent;
 
-        // The memory card modules come before the USB modules. The modules stay on the IOP when the worker restarts.
+        // The memory card modules come before the USB modules, and the monitor comes before the USB file system. The
+        // modules stay on the IOP when the worker restarts.
         void LoadDeviceModules()
         {
             if (isBooted) return;
 
             Platform::LoadMemoryCardModules();
 
-            Platform::LoadUsbModules();
+            Platform::LoadUsbBaseModules();
             (void)StartMonitor();
+            Platform::LoadUsbStorageModules();
             isBooted = true;
         }
 

@@ -66,7 +66,7 @@ A file that mixes the planes is split into a pure file and a doer file, for exam
 | Monitor card RPC thread | IOP | 0x28 | 0x2000 | monitor `_start` (`iop/monitor/Monitor.c:615-637`) | Serves the card RPC server. |
 | Monitor USB RPC thread | IOP | 0x28 | 0x2000 | monitor `_start` | Serves the USB RPC server. |
 | Card poll thread | IOP | 0x28 | 0x2000 | monitor `_start` | Probes mc0/mc1 and answers free-space requests. |
-| USB poll thread | IOP | 0x28 | 0x2000 | monitor `_start` | Probes `mass:`. |
+| USB poll thread | IOP | 0x28 | 0x2000 | monitor `_start` | Probes `mass:` and answers free-space requests. |
 
 Rules between the EE threads:
 
@@ -83,7 +83,7 @@ Worker tick order (`src/Storage/Worker.cpp:72-90`):
 | Step | Function | Frequency |
 |---|---|---|
 | 1 | `ServiceLateSize` (finish a free-space request that timed out) | every tick |
-| 2 | `ServiceMonitor` (log state changes, refresh card free space) | every 50 ticks (1 s) |
+| 2 | `ServiceMonitor` (log state changes, refresh card and USB free space) | every 50 ticks (1 s) |
 | 3 | `Platform::ReadClock` | every 100 ticks (2 s) |
 | 4 | `ServiceLaunchCheck` | every tick |
 | 5 | `ServiceConfig` | every tick |
@@ -139,11 +139,13 @@ Held buttons at start choose a mode once (`HeldModeSelector`, `src/Gs/VideoSelec
 | 1 | `SIO2MAN` | `rom0:` | `LoadControllerModules` (`src/Platform/Iop.cpp:106-112`) | frame, before first frame |
 | 2 | `PADMAN` | `rom0:` | same | frame |
 | 3 | `MCMAN` | `rom0:` | `LoadMemoryCardModules` (`src/Platform/Iop.cpp:114-117`) | worker, after first frame |
-| 4 | `usbd` | embedded | `LoadUsbModules` (`src/Platform/Iop.cpp:119-125`) | worker |
+| 4 | `usbd` | embedded | `LoadUsbBaseModules` (`src/Platform/Iop.cpp`) | worker |
 | 5 | `bdm` | embedded | same | worker |
-| 6 | `bdmfs_fatfs` | embedded | same | worker |
-| 7 | `usbmass_bd` | embedded | same | worker |
-| 8 | `monitor` (`launcher_monitor` 1.1) | embedded | `LoadMonitorModule` via `StartMonitor` (`src/Storage/Monitor.cpp:355-383`) | worker |
+| 6 | `monitor` (`launcher_monitor` 1.1) | embedded | `LoadMonitorModule` via `StartMonitor` (`src/Storage/Monitor.cpp`) | worker |
+| 7 | `bdmfs_fatfs` | embedded | `LoadUsbStorageModules` (`src/Platform/Iop.cpp`) | worker |
+| 8 | `usbmass_bd` | embedded | same | worker |
+
+The monitor must load after `bdm` and before `bdmfs_fatfs`. It replaces the exports `AddDrv` of the ROM `ioman` and `bdm_connect_fs` of `bdm`, and `bdmfs_fatfs` links to them when it loads. In another order the USB free space is always unknown.
 
 If the controller modules fail, the pad stays off and the launcher still runs (`src/Main.cpp:59-60`). The modules stay on the IOP when the worker restarts after a failed launch (`src/Storage/Worker.cpp:41-51`).
 
@@ -281,7 +283,7 @@ Poll rates (`iop/monitor/Monitor.c:22-27`): poll tick 250 ms; cards probed every
 | Server id | Serves |
 |---|---|
 | `0x4C500001` `MONITOR_SERVER_CARDS` | Table bind, card listings, close, free-space refresh |
-| `0x4C500002` `MONITOR_SERVER_USB` | USB listings, close |
+| `0x4C500002` `MONITOR_SERVER_USB` | USB listings, close, free-space refresh |
 
 Request: `monitor_request`, 288 bytes (command, device, generation, cursor, table_address, size_token, path of 256 bytes). Reply: `monitor_batch`, 4096 bytes. Commands: `BIND_TABLE` 1, `LIST` 2, `CLOSE` 3, `REFRESH_SIZE` 4. Status: `OK` 0, `OPEN_FAILED` 1, `NOT_BOUND` 2, `BAD_REQUEST` 3.
 
@@ -305,13 +307,25 @@ The card free space comes from two `mcman` exports (ordinals 38 and 39) looked u
 
 | Step | Side | Code |
 |---|---|---|
-| Every 10 `ServiceMonitor` calls (about 10 s) per readable card, or after a state change, the worker sends `REFRESH_SIZE` with a new non-zero token. The call returns at once. | EE | `src/Storage/Monitor.cpp:298-319` |
-| The RPC thread stores the token and time and wakes the card poll thread. | IOP | `iop/monitor/Monitor.c:526-534` |
-| The poll thread drops a request older than 1 s (`MONITOR_REFRESH_WINDOW_MS`). Otherwise it publishes `size_phase = STARTED` with the token, reads the free space if the card is `READY`, then publishes `DONE`. | IOP | `iop/monitor/Monitor.c:259-274`, `iop/monitor/DeviceState.c:98-129` |
-| The worker polls the slot every 20 ms and does no card operation until its token shows `DONE`, the request did not start within 2 s, or a started query exceeds 12 s. | EE | `src/Storage/Monitor.cpp:251-272`, `src/Storage/SizeWait.h:9-14` |
-| If the RPC timed out on the EE, the worker holds all card work until the broker gets the late reply, then waits for the token (`ServiceLateSize`). A launch pause or the 12 s limit ends the hold. | EE | `src/Storage/Monitor.cpp:274-296`, `:407-413` |
+| Every 10 `ServiceMonitor` calls (about 10 s) per readable card and USB device, or after a state change, the worker sends `REFRESH_SIZE` with a new non-zero token. The call returns at once. | EE | `src/Storage/Monitor.cpp:298-319` |
+| The RPC thread stores the token and time and wakes the poll thread of the device. | IOP | `iop/monitor/Monitor.c:526-534` |
+| The poll thread drops a request older than 1 s (`MONITOR_REFRESH_WINDOW_MS`). If the device is `READY` and, for USB, no listing runs, it publishes `size_phase = STARTED` with the token, reads the free space, then publishes `DONE`. If not, it publishes `DONE` at once, and the USB free space becomes unknown. | IOP | `iop/monitor/Monitor.c:259-274`, `iop/monitor/DeviceState.c:98-129` |
+| The worker polls the slot every 20 ms and does no device operation until its token shows `DONE`, the request did not start within 2 s, or a started query exceeds 12 s. | EE | `src/Storage/Monitor.cpp:251-272`, `src/Storage/SizeWait.h:9-14` |
+| If the RPC timed out on the EE, the worker holds all device work until the broker gets the late reply, then waits for the token (`ServiceLateSize`). A launch pause or the 12 s limit ends the hold. | EE | `src/Storage/Monitor.cpp:274-296`, `:407-413` |
 
-`FreeBytesOf` reports `free_kib * 1024` only for a readable card with a known value (`src/Storage/Monitor.cpp:466-480`). USB free space is not reported on `main`. A design that reads it through the mass storage driver's `devctl` and publishes it through this same size protocol is on the unmerged branch `ps2-264-usb-free-space` (C705).
+`FreeBytesOf` reports `free_kib * 1024` only for a readable card or USB device with a known value (`src/Storage/Monitor.cpp:466-480`). A copy to USB asks for a new reading first (`FreshFreeBytesOf`). If the size is unknown, the room check does not refuse the copy.
+
+The USB free space comes from the `devctl` of the `mass` driver (`iop/monitor/UsbSpace.c`). The driver can need a long read for it, under the lock that all file operations use. While `mass0:` has no volume, the monitor reads the first two sectors of a volume before the driver mounts it, and does not ask for the size of a volume that needs a long read (`iop/monitor/UsbVolume.c`).
+
+| Volume | Free space |
+|---|---|
+| FAT12, FAT16 | Shown |
+| FAT32 with a valid free count in FSINFO | Shown |
+| FAT32 without a valid free count | Unknown |
+| exFAT, up to 0x200000 clusters | Shown. The read time at the limit is not measured on a console. |
+| exFAT with more clusters | Unknown |
+| Logical drive in an extended partition | Unknown |
+| Volume that gets `mass0:` because the earlier volume left during its mount | Unknown |
 
 ## Settings, config and cache files
 
@@ -509,7 +523,11 @@ Sections: Home, Apps, Files, Settings (`src/Ui/Shell.h:26-33`). Apps and Files h
 | `DeviceState.h/.c` | State machine, card status classification, size request window. Host-tested. |
 | `BatchPack.h/.c` | Packing entries into a batch. Host-tested. |
 | `CardExports.h/.c` | `mcman` export table check and free-space query. Host-tested. |
-| `CardSpace.h/.c` | Resolves the `mcman` exports through `QueryLibraryEntryTable` and reads free space. |
+| `CardSpace.h/.c` | Resolves the `mcman` exports and reads free space. |
+| `LibraryTable.h/.c` | Finds the export table of a library through `QueryLibraryEntryTable`. |
+| `UsbExports.h/.c` | `ioman` export table check. Host-tested. |
+| `UsbSpace.h/.c` | Wraps `AddDrv` and the mount functions of the FAT driver, and reads the USB free space. |
+| `UsbVolume.h/.c` | Decides from the first sectors if the free space needs a long read. Host-tested. |
 | `imports.lst`, `irx_imports.h` | IRX import tables. |
 
 ## Host tests

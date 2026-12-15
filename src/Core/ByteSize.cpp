@@ -4,10 +4,11 @@
 
 namespace Core
 {
-    FixedString<16> FormatByteSize(const u32 bytes)
+    FixedString<16> FormatByteSize(const u64 bytes)
     {
-        constexpr u32 KILOBYTE = 1024;
-        constexpr u32 MEGABYTE = KILOBYTE * KILOBYTE;
+        constexpr u64 KILOBYTE = 1024;
+        constexpr u64 MEGABYTE = KILOBYTE * KILOBYTE;
+        constexpr u64 GIGABYTE = MEGABYTE * KILOBYTE;
 
         char text[16];
 
@@ -19,10 +20,16 @@ namespace Core
         {
             std::snprintf(text, sizeof(text), "%u KB", static_cast<unsigned>(bytes / KILOBYTE));
         }
+        else if (bytes < GIGABYTE)
+        {
+            const u32 tenths = static_cast<u32>(bytes / (MEGABYTE / 10));
+            std::snprintf(text, sizeof(text), "%u.%u MB", static_cast<unsigned>(tenths / 10),
+                          static_cast<unsigned>(tenths % 10));
+        }
         else
         {
-            const u32 tenths = bytes / (MEGABYTE / 10);
-            std::snprintf(text, sizeof(text), "%u.%u MB", static_cast<unsigned>(tenths / 10),
+            const u32 tenths = static_cast<u32>(bytes / (GIGABYTE / 10));
+            std::snprintf(text, sizeof(text), "%u.%u GB", static_cast<unsigned>(tenths / 10),
                           static_cast<unsigned>(tenths % 10));
         }
 

@@ -14,8 +14,14 @@ namespace Platform
     [[nodiscard]] bool LoadControllerModules();
 
     void LoadMemoryCardModules();
-    void LoadUsbModules();
 
-    // The memory card and USB modules must be on the IOP. Returns false if the module did not start.
+    // The USB driver modules that come before the monitor.
+    void LoadUsbBaseModules();
+
+    // The USB file system modules. The monitor must be on the IOP before these modules start, because it records the
+    // device "mass" when the file system module adds it.
+    void LoadUsbStorageModules();
+
+    // The memory card modules and `LoadUsbBaseModules` must be done. Returns false if the module did not start.
     [[nodiscard]] bool LoadMonitorModule();
 }

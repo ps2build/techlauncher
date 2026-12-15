@@ -10,14 +10,14 @@ namespace Storage
     // request that did not start is not alive on the IOP when the limit ends.
     inline constexpr u32 SIZE_START_LIMIT_MS = 2000;
 
-    // The limit for a started query. It is the limit of a card operation.
+    // The limit for a started query. It is the limit of a device operation.
     inline constexpr u32 SIZE_DONE_LIMIT_MS = 12000;
 
     enum class SizeWaitResult : u8
     {
         WAITING,
 
-        // The IOP ended the query of the request. The card is free.
+        // The IOP ended the query of the request. The device is free.
         DONE,
 
         // The IOP did not start the request in `SIZE_START_LIMIT_MS`. The request is not alive.

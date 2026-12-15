@@ -116,10 +116,14 @@ namespace Platform
         LoadRomModule("rom0:MCMAN");
     }
 
-    void LoadUsbModules()
+    void LoadUsbBaseModules()
     {
         LoadEmbeddedModule("usbd", usbd_irx, size_usbd_irx);
         LoadEmbeddedModule("bdm", bdm_irx, size_bdm_irx);
+    }
+
+    void LoadUsbStorageModules()
+    {
         LoadEmbeddedModule("bdmfs_fatfs", bdmfs_fatfs_irx, size_bdmfs_fatfs_irx);
         LoadEmbeddedModule("usbmass_bd", usbmass_bd_irx, size_usbmass_bd_irx);
     }

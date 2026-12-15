@@ -84,7 +84,7 @@ namespace Ui
             if (kind != RowKind::READY) return Core::FixedString<16>(WordOf(state));
             if (state == Storage::DeviceState::SLOW) return Core::FixedString<16>(WordOf(state));
 
-            u32 bytes = 0;
+            u64 bytes = 0;
             return Storage::FreeBytesOf(id, bytes) ? Core::FormatByteSize(bytes) : Core::FixedString<16>();
         }
 

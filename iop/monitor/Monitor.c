@@ -4,6 +4,7 @@
 #include "CardSpace.h"
 #include "DeviceState.h"
 #include "Protocol.h"
+#include "UsbSpace.h"
 
 #include <errno.h>
 #include <string.h>
@@ -33,7 +34,7 @@ struct device
     uint32_t free_kib;
     uint32_t latency_ms;
 
-    // Only the card poll thread reads the free space of a card, in the same thread as the presence probe, thus the two
+    // Only the poll thread of the device reads the free space, in the same thread as the presence probe, thus the two
     // never run together.
     struct monitor_size size;
 };
@@ -96,8 +97,18 @@ static uint32_t table_sequence = 0;
 
 static volatile int usb_connected = 0;
 
-static volatile int card_poll_thread_id = 0;
-static volatile int is_card_poll_woken = 0;
+// A request wakes the poll thread of the device. `is_woken` is 1 if a request woke the thread.
+struct poll_wake
+{
+    volatile int thread_id;
+    volatile int is_woken;
+};
+
+static struct poll_wake card_wake;
+static struct poll_wake usb_wake;
+
+static uint32_t monitor_start_ticks = 0;
+static int is_usb_probe_open = 0;
 
 static uint32_t now_ticks(void)
 {
@@ -111,6 +122,14 @@ static uint64_t now_clock(void)
     iop_sys_clock_t clock;
     GetSystemTime(&clock);
     return ((uint64_t)clock.hi << 32) | clock.lo;
+}
+
+// The tick is 1/36864 ms and 36864 is 9 times 4096, thus the 64-bit division is a shift and a 32-bit division.
+_Static_assert(MONITOR_TICKS_PER_MS == 4096u * 9u, "ticks");
+
+static uint32_t clock_elapsed_ms(const uint64_t start)
+{
+    return (uint32_t)((now_clock() - start) >> 12) / 9u;
 }
 
 static uint32_t elapsed_ms(const uint32_t start)
@@ -253,9 +272,9 @@ static int poll_card(const uint32_t port, const uint32_t busy_device, const uint
     return probe == MONITOR_PROBE_PRESENT;
 }
 
-// The poll thread calls this function right after the probe of the card. A request that is not open is dropped
-// without an answer. The EE does not wait for it. The EE does no card operation between the start and the end of the
-// query. The listings of the RPC thread wait for the EE.
+// The poll thread of the card calls this function right after the probe. A request that is not open is dropped without
+// an answer. The EE does not wait for it. The EE does no card operation between the start and the end of the query. The
+// listings of the RPC thread wait for the EE.
 static void answer_refresh(const uint32_t port, const int is_present)
 {
     struct device* const device = &devices[port];
@@ -281,12 +300,12 @@ static unsigned int wake_thread_alarm(void* const thread)
 
 // Returns 1 if the time of one tick ended. Returns 0 if a request woke the thread. A wake-up that arrives while the
 // thread runs stays counted, thus the thread does not sleep after it.
-static int sleep_until_tick_or_request(void)
+static int sleep_until_tick_or_request(struct poll_wake* const wake)
 {
     iop_sys_clock_t interval;
     USec2SysClock(POLL_MICROSECONDS, &interval);
 
-    const int thread = card_poll_thread_id;
+    const int thread = wake->thread_id;
     if (SetAlarm(&interval, wake_thread_alarm, (void*)thread) < 0)
     {
         DelayThread(POLL_MICROSECONDS);
@@ -296,8 +315,8 @@ static int sleep_until_tick_or_request(void)
     SleepThread();
     CancelAlarm(wake_thread_alarm, (void*)thread);
 
-    const int is_request = is_card_poll_woken;
-    is_card_poll_woken = 0;
+    const int is_request = wake->is_woken;
+    wake->is_woken = 0;
 
     return !is_request;
 }
@@ -306,7 +325,7 @@ static void card_poll_thread_main(void* const argument)
 {
     (void)argument;
 
-    card_poll_thread_id = GetThreadId();
+    card_wake.thread_id = GetThreadId();
 
     for (uint32_t tick = 0;;)
     {
@@ -324,7 +343,7 @@ static void card_poll_thread_main(void* const argument)
             if (is_requested) answer_refresh(port, is_present);
         }
 
-        tick += sleep_until_tick_or_request();
+        tick += sleep_until_tick_or_request(&card_wake);
     }
 }
 
@@ -335,33 +354,80 @@ static void usb_callback(const int event)
 
 static uint8_t usb_media(void)
 {
+    if (!is_usb_probe_open)
+    {
+        is_usb_probe_open = monitor_may_probe_usb(usb_space_is_registered(), elapsed_ms(monitor_start_ticks));
+        if (!is_usb_probe_open) return MONITOR_MEDIA_NONE;
+    }
+
     if (probe_root(devices[MONITOR_DEVICE_USB].root)) return MONITOR_MEDIA_OPENABLE;
 
     return usb_connected ? MONITOR_MEDIA_DETECTED : MONITOR_MEDIA_NONE;
+}
+
+static uint32_t read_usb_free_kib(void)
+{
+    const uint64_t start = now_clock();
+    const uint32_t kib = usb_space_read();
+
+    if (kib == MONITOR_FREE_UNKNOWN) return kib;
+
+    printf("launcher_monitor: USB free space %u KiB read in %u ms\n", (unsigned int)kib,
+           (unsigned int)clock_elapsed_ms(start));
+    return kib;
+}
+
+// A request that arrives while a listing runs, or while the volume is not ready, gets the answer at once. The free
+// space is not known after such an answer, thus the EE does not use an old figure.
+static void answer_usb_request(const int is_busy)
+{
+    struct device* const device = &devices[MONITOR_DEVICE_USB];
+    if (!monitor_size_take(&device->size, now_clock())) return;
+
+    const int is_read = monitor_may_read_for_request(device->machine.state, is_busy);
+    if (is_read)
+    {
+        monitor_size_start(&device->size);
+        publish_device(MONITOR_DEVICE_USB);
+    }
+
+    device->free_kib = is_read ? read_usb_free_kib() : MONITOR_FREE_UNKNOWN;
+
+    monitor_size_finish(&device->size);
+    publish_device(MONITOR_DEVICE_USB);
+}
+
+static void probe_usb(const uint32_t tick)
+{
+    const int is_busy = usb_server.operation_device != NO_DEVICE;
+    const uint32_t age = is_busy ? operation_age_ms(&usb_server) : 0;
+    const int is_connecting = devices[MONITOR_DEVICE_USB].machine.state == MONITOR_STATE_MOUNTING;
+    const int is_due = tick % USB_PROBE_TICKS == 0 || is_connecting || usb_connected != 0;
+
+    if (is_busy)
+    {
+        apply_observation(MONITOR_DEVICE_USB, MONITOR_MEDIA_OPENABLE, age);
+    }
+    else if (is_due)
+    {
+        begin_probe(MONITOR_DEVICE_USB);
+        apply_observation(MONITOR_DEVICE_USB, usb_media(), 0);
+    }
 }
 
 static void usb_poll_thread(void* const argument)
 {
     (void)argument;
 
-    for (uint32_t tick = 0;; tick++)
+    usb_wake.thread_id = GetThreadId();
+
+    for (uint32_t tick = 0, is_tick = 1;; tick += is_tick)
     {
-        const int is_busy = usb_server.operation_device != NO_DEVICE;
-        const uint32_t age = is_busy ? operation_age_ms(&usb_server) : 0;
-        const int is_connecting = devices[MONITOR_DEVICE_USB].machine.state == MONITOR_STATE_MOUNTING;
-        const int is_due = tick % USB_PROBE_TICKS == 0 || is_connecting || usb_connected != 0;
+        if (is_tick) probe_usb(tick);
 
-        if (is_busy)
-        {
-            apply_observation(MONITOR_DEVICE_USB, MONITOR_MEDIA_OPENABLE, age);
-        }
-        else if (is_due)
-        {
-            begin_probe(MONITOR_DEVICE_USB);
-            apply_observation(MONITOR_DEVICE_USB, usb_media(), 0);
-        }
+        answer_usb_request(usb_server.operation_device != NO_DEVICE);
 
-        DelayThread(POLL_MICROSECONDS);
+        is_tick = (uint32_t)sleep_until_tick_or_request(&usb_wake);
     }
 }
 
@@ -525,12 +591,13 @@ static void list_folder(struct server* const server)
 
 static void request_refresh(const uint32_t device, const uint32_t token)
 {
-    if (device >= MONITOR_DEVICE_USB) return;
+    if (device >= MONITOR_DEVICE_COUNT) return;
 
     monitor_size_accept(&devices[device].size, token, now_clock());
 
-    is_card_poll_woken = 1;
-    if (card_poll_thread_id > 0) WakeupThread(card_poll_thread_id);
+    struct poll_wake* const wake = device == MONITOR_DEVICE_USB ? &usb_wake : &card_wake;
+    wake->is_woken = 1;
+    if (wake->thread_id > 0) WakeupThread(wake->thread_id);
 }
 
 static void* serve(const int command, void* const data, const int size)
@@ -624,13 +691,21 @@ int _start(const int argc, char* argv[])
 
     if (!create_lock()) return MODULE_NO_RESIDENT_END;
 
+    monitor_start_ticks = now_ticks();
+
     if (!card_space_resolve()) printf("launcher_monitor: card free space is not available\n");
+
+    if (!usb_space_install()) printf("launcher_monitor: USB free space is not available\n");
 
     bdm_RegisterCallback(usb_callback);
 
     const int isStarted = start_thread(rpc_thread, &card_server) && start_thread(rpc_thread, &usb_server) &&
                           start_thread(card_poll_thread_main, NULL) && start_thread(usb_poll_thread, NULL);
-    if (!isStarted) return MODULE_NO_RESIDENT_END;
+    if (!isStarted)
+    {
+        usb_space_uninstall();
+        return MODULE_NO_RESIDENT_END;
+    }
 
     printf("launcher_monitor: started\n");
     return MODULE_RESIDENT_END;

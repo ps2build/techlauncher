@@ -11,6 +11,8 @@ extern "C"
 #include "BatchPack.h"
 #include "CardExports.h"
 #include "DeviceState.h"
+#include "UsbExports.h"
+#include "UsbVolume.h"
 }
 
 #include <cstdio>
@@ -353,6 +355,150 @@ namespace
         FillMcmanTable(table);
         table[20] = 0;
         CHECK(!monitor_check_card_exports(MONITOR_MCMAN_VERSION, table, &clusters, &type));
+    }
+
+    void TestIomanExports()
+    {
+        u32 table[22] = {};
+        table[MONITOR_IOMAN_ORDINAL_ADD_DRV] = 0x300;
+        table[MONITOR_IOMAN_ORDINAL_DEL_DRV] = 0x340;
+
+        CHECK(monitor_check_ioman_exports(0x101, table));
+        CHECK(monitor_check_ioman_exports(0x102, table));
+        CHECK(!monitor_check_ioman_exports(0x201, table));
+        CHECK(!monitor_check_ioman_exports(0, table));
+
+        table[MONITOR_IOMAN_ORDINAL_ADD_DRV] = 0;
+        CHECK(!monitor_check_ioman_exports(0x101, table));
+
+        table[MONITOR_IOMAN_ORDINAL_ADD_DRV] = 0x300;
+        table[MONITOR_IOMAN_ORDINAL_DEL_DRV] = 0;
+        CHECK(!monitor_check_ioman_exports(0x101, table));
+
+        table[MONITOR_IOMAN_ORDINAL_DEL_DRV] = 0x300;
+        CHECK(!monitor_check_ioman_exports(0x101, table));
+    }
+
+    void TestReadForRequest()
+    {
+        CHECK(monitor_may_read_for_request(MONITOR_STATE_READY, 0));
+        CHECK(!monitor_may_read_for_request(MONITOR_STATE_READY, 1));
+        CHECK(!monitor_may_read_for_request(MONITOR_STATE_SLOW, 0));
+        CHECK(!monitor_may_read_for_request(MONITOR_STATE_REMOVED, 0));
+    }
+
+    struct Volume
+    {
+        u8 Boot[MONITOR_SECTOR_BYTES] = {};
+        u8 Info[MONITOR_SECTOR_BYTES] = {};
+    };
+
+    void Store(u8* const bytes, const u32 value, const u32 count)
+    {
+        for (u32 i = 0; i < count; i++) bytes[i] = static_cast<u8>(value >> (8 * i));
+    }
+
+    // A FAT32 volume of 1000000 clusters with 32 KiB each.
+    Volume Fat32Volume(const u32 freeClusters)
+    {
+        Volume volume;
+        Store(volume.Boot + 11, 512, 2);
+        volume.Boot[13] = 64;
+        Store(volume.Boot + 14, 32, 2);
+        volume.Boot[16] = 2;
+        Store(volume.Boot + 32, 32 + 2 * 7813 + 64 * 1000000, 4);
+        Store(volume.Boot + 36, 7813, 4);
+        Store(volume.Boot + 48, 1, 2);
+        Store(volume.Boot + 510, 0xAA55, 2);
+
+        Store(volume.Info, 0x41615252, 4);
+        Store(volume.Info + 484, 0x61417272, 4);
+        Store(volume.Info + 488, freeClusters, 4);
+        Store(volume.Info + 508, 0xAA550000, 4);
+        return volume;
+    }
+
+    bool IsQuick(const Volume& volume)
+    {
+        return monitor_is_free_space_quick(volume.Boot, volume.Info) != 0;
+    }
+
+    void TestFat32FreeCount()
+    {
+        CHECK(IsQuick(Fat32Volume(0)));
+        CHECK(IsQuick(Fat32Volume(1000000)));
+        CHECK(!IsQuick(Fat32Volume(1000001)));
+        CHECK(!IsQuick(Fat32Volume(0xFFFFFFFF)));
+
+        for (const u32 offset : {0u, 484u, 508u})
+        {
+            Volume volume = Fat32Volume(500);
+            volume.Info[offset + 3] ^= 0xFF;
+            CHECK(!IsQuick(volume));
+        }
+
+        Volume moved = Fat32Volume(500);
+        Store(moved.Boot + 48, 2, 2);
+        CHECK(!IsQuick(moved));
+    }
+
+    void TestOtherVolumes()
+    {
+        Volume fat16;
+        Store(fat16.Boot + 11, 512, 2);
+        fat16.Boot[13] = 4;
+        Store(fat16.Boot + 14, 1, 2);
+        fat16.Boot[16] = 2;
+        Store(fat16.Boot + 17, 512, 2);
+        Store(fat16.Boot + 22, 200, 2);
+        Store(fat16.Boot + 32, 1 + 32 + 400 + 4 * 50000, 4);
+        Store(fat16.Boot + 510, 0xAA55, 2);
+        CHECK(IsQuick(fat16));
+
+        Volume exfat;
+        std::memcpy(exfat.Boot + 3, "EXFAT   ", 8);
+        Store(exfat.Boot + 92, MONITOR_EXFAT_CLUSTER_LIMIT, 4);
+        Store(exfat.Boot + 510, 0xAA55, 2);
+        CHECK(IsQuick(exfat));
+        Store(exfat.Boot + 92, MONITOR_EXFAT_CLUSTER_LIMIT + 1, 4);
+        CHECK(!IsQuick(exfat));
+
+        CHECK(!IsQuick(Volume{}));
+
+        Volume noClusterSize = Fat32Volume(500);
+        noClusterSize.Boot[13] = 0;
+        CHECK(!IsQuick(noClusterSize));
+
+        Volume largeFat = Fat32Volume(500);
+        Store(largeFat.Boot + 36, 0xFFFFFFFF, 4);
+        CHECK(!IsQuick(largeFat));
+
+        Volume unsignedBoot = Fat32Volume(500);
+        unsignedBoot.Boot[510] = 0;
+        CHECK(!IsQuick(unsignedBoot));
+    }
+
+    void TestProbeUsb()
+    {
+        CHECK(monitor_may_probe_usb(1, 0));
+        CHECK(!monitor_may_probe_usb(0, 0));
+        CHECK(!monitor_may_probe_usb(0, MONITOR_USB_REGISTER_WAIT_MS - 1));
+        CHECK(monitor_may_probe_usb(0, MONITOR_USB_REGISTER_WAIT_MS));
+    }
+
+    void TestKibOfBytes()
+    {
+        CHECK(monitor_kib_of_bytes(0, 0) == 0);
+        CHECK(monitor_kib_of_bytes(0, 1023) == 0);
+        CHECK(monitor_kib_of_bytes(0, 1024) == 1);
+        CHECK(monitor_kib_of_bytes(0, 30ull * 1024 * 1024 * 1024) == 30u * 1024 * 1024);
+        CHECK(monitor_kib_of_bytes(-6, 4096) == MONITOR_FREE_UNKNOWN);
+        CHECK(monitor_kib_of_bytes(-1, 0) == MONITOR_FREE_UNKNOWN);
+
+        const u64 limit = static_cast<u64>(MONITOR_FREE_UNKNOWN) * 1024;
+        CHECK(monitor_kib_of_bytes(0, limit - 1024) == MONITOR_FREE_UNKNOWN - 1);
+        CHECK(monitor_kib_of_bytes(0, limit) == MONITOR_FREE_UNKNOWN - 1);
+        CHECK(monitor_kib_of_bytes(0, ~0ull) == MONITOR_FREE_UNKNOWN - 1);
     }
 
     int typeCalls = 0;
@@ -728,6 +874,12 @@ int main()
     TestFreeSize();
     TestRefreshWindow();
     TestCardExports();
+    TestIomanExports();
+    TestKibOfBytes();
+    TestFat32FreeCount();
+    TestOtherVolumes();
+    TestReadForRequest();
+    TestProbeUsb();
     TestQueryOrder();
     TestFreeAfterMedia();
     TestSizeWindow();

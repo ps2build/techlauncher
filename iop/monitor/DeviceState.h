@@ -7,6 +7,11 @@
 #define MONITOR_MOUNT_ATTEMPT_LIMIT 5u
 #define MONITOR_REFRESH_WINDOW_MS 1000u
 
+// The USB poll thread does not call "mass:" before the driver adds the device. It calls the device after this time
+// also if the driver did not add it.
+#define MONITOR_USB_REGISTER_WAIT_MS 10000u
+
+
 // The system clock of the IOP runs at 36.864 MHz.
 #define MONITOR_TICKS_PER_MS 36864u
 
@@ -68,8 +73,8 @@ int monitor_is_directory_mode(int is_usb, unsigned int mode);
 // Returns 1 if a request that is `elapsed_ticks` old can still start. The unit is a tick of the system clock.
 int monitor_is_refresh_open(uint64_t elapsed_ticks);
 
-// The request to read the free space of one card and the answer to it. The RPC thread writes the request fields. The
-// card poll thread reads them and writes the other fields. `token` and `phase` go to the slot of the card.
+// The request to read the free space of one device and the answer to it. The RPC thread writes the request fields. The
+// poll thread of the device reads them and writes the other fields. `token` and `phase` go to the slot of the device.
 struct monitor_size
 {
     volatile uint32_t request_token;
@@ -96,6 +101,10 @@ void monitor_size_finish(struct monitor_size* size);
 // or if `free_clusters` is an error code.
 uint32_t monitor_free_kib(int card_type, int free_clusters);
 
+// The free space in KiB of a size in bytes. `result` is the result of the device call that wrote `bytes`. Returns
+// `MONITOR_FREE_UNKNOWN` if `result` is negative. A size that does not fit is `MONITOR_FREE_UNKNOWN` minus 1.
+uint32_t monitor_kib_of_bytes(int result, uint64_t bytes);
+
 // The free space that stays after an observation. Only a card that opens keeps its free space.
 uint32_t monitor_free_after_media(uint8_t media, uint32_t free_kib);
 
@@ -106,3 +115,10 @@ int monitor_machine_begin_probe(struct monitor_machine* machine);
 
 // Returns 1 if the state or the generation changed.
 int monitor_machine_observe(struct monitor_machine* machine, const struct monitor_observation* observation);
+
+// Returns 1 if the answer to a request of the EE can read the free space of the USB volume. The volume must be ready
+// without operation.
+int monitor_may_read_for_request(uint8_t state, int is_busy);
+
+// Returns 1 if the poll thread can call "mass:". `is_registered` is 1 if the driver added the device.
+int monitor_may_probe_usb(int is_registered, uint32_t elapsed_ms);

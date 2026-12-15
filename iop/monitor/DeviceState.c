@@ -90,6 +90,14 @@ uint32_t monitor_free_kib(const int card_type, const int free_clusters)
     return (uint32_t)free_clusters;
 }
 
+uint32_t monitor_kib_of_bytes(const int result, const uint64_t bytes)
+{
+    if (result < 0) return MONITOR_FREE_UNKNOWN;
+
+    const uint64_t kib = bytes >> 10;
+    return kib >= MONITOR_FREE_UNKNOWN ? MONITOR_FREE_UNKNOWN - 1u : (uint32_t)kib;
+}
+
 uint32_t monitor_free_after_media(const uint8_t media, const uint32_t free_kib)
 {
     return media == MONITOR_MEDIA_OPENABLE ? free_kib : MONITOR_FREE_UNKNOWN;
@@ -126,4 +134,14 @@ void monitor_size_start(struct monitor_size* const size)
 void monitor_size_finish(struct monitor_size* const size)
 {
     size->phase = MONITOR_SIZE_DONE;
+}
+
+int monitor_may_read_for_request(const uint8_t state, const int is_busy)
+{
+    return state == MONITOR_STATE_READY && !is_busy;
+}
+
+int monitor_may_probe_usb(const int is_registered, const uint32_t elapsed_ms)
+{
+    return is_registered || elapsed_ms >= MONITOR_USB_REGISTER_WAIT_MS;
 }

@@ -243,12 +243,13 @@ namespace Storage
             request.size_token = token;
 
             static monitor_batch reply;
-            return CallBroker(cardBroker, request, reply);
+            return CallBroker(BrokerOf(id), request, reply);
         }
 
-        // The IOP reads the free space in its card poll thread. The worker does no card operation until the IOP has
-        // ended the query of this request, or the request is not alive on the IOP.
-        void WaitForSize(const DeviceId id, const u32 token)
+        // The IOP reads the free space in the poll thread of the device. The worker does no operation on the device
+        // until the IOP has ended the query of this request, or the request is not alive on the IOP. Returns true if
+        // the IOP ended the query.
+        bool WaitForSize(const DeviceId id, const u32 token)
         {
             SizeWait wait;
             wait.Token = token;
@@ -259,32 +260,33 @@ namespace Storage
             {
                 const u32 waitedMs = static_cast<u32>(clock.ElapsedMilliseconds());
                 const SizeWaitResult result = StepSizeWait(wait, ReadSlot(id), waitedMs);
-                if (result == SizeWaitResult::DONE) return;
+                if (result == SizeWaitResult::DONE) return true;
 
                 if (result != SizeWaitResult::WAITING)
                 {
                     Core::Log("Storage: %s did not answer the free space request", Describe(id).Label);
-                    return;
+                    return false;
                 }
 
                 Platform::SleepMilliseconds(SIZE_POLL_MILLISECONDS);
             }
         }
 
-        // A request that timed out on the EE can still reach the IOP. The worker does no card operation until the
+        // A request that timed out on the EE can still reach the IOP. The worker does no device operation until the
         // broker has the late reply, and then it waits for the request. A launch or the hold limit ends the hold early.
         // Returns true if the hold is over.
         bool HoldForLateReply()
         {
             Platform::Stopwatch clock;
 
-            while (cardBroker.IsQuarantined())
+            while (BrokerOf(lateSize.Id).IsQuarantined())
             {
                 if (IsWorkerPauseRequested()) return false;
 
                 if (clock.ElapsedMilliseconds() >= SIZE_DONE_LIMIT_MS)
                 {
-                    Core::Log("Storage: The card broker did not return the late free space reply");
+                    Core::Log("Storage: The broker of %s did not return the late free space reply",
+                              Describe(lateSize.Id).Label);
                     lateSize.Token = 0;
                     return false;
                 }
@@ -297,9 +299,8 @@ namespace Storage
 
         void RefreshSize(const DeviceId id)
         {
-            const DeviceInfo& device = Describe(id);
             const usize index = static_cast<usize>(id);
-            if (device.CardPort < 0 || !IsReadable(logged[index])) return;
+            if (!IsMonitored(id) || !IsReadable(logged[index])) return;
 
             callsSinceSize[index]++;
             if (callsSinceSize[index] < SIZE_REFRESH_CALLS) return;
@@ -463,23 +464,43 @@ namespace Storage
 
 
 
-    bool FreeBytesOf(const DeviceId id, u32& bytes)
+    bool FreeBytesOf(const DeviceId id, u64& bytes)
 
     {
 
-        if (!IsMonitored(id) || Describe(id).CardPort < 0) return false;
+        if (!IsMonitored(id)) return false;
 
         const monitor_slot slot = ReadSlot(id);
         const bool isKnown = slot.free_kib != MONITOR_FREE_UNKNOWN && slot.state < static_cast<u8>(DeviceState::COUNT) &&
                              IsReadable(static_cast<DeviceState>(slot.state));
         if (!isKnown) return false;
 
-        bytes = slot.free_kib * BYTES_PER_KIB;
+        bytes = static_cast<u64>(slot.free_kib) * BYTES_PER_KIB;
         return true;
 
     }
 
 
+
+    bool FreshFreeBytesOf(const DeviceId id, u64& bytes)
+    {
+        if (!IsServedByMonitor(id) || lateSize.Token != 0) return false;
+
+        sizeToken = NextSizeToken(sizeToken);
+
+        const Platform::CallResult result = RequestSize(id, sizeToken);
+        if (result == Platform::CallResult::TIMED_OUT) lateSize = {id, sizeToken};
+        if (result != Platform::CallResult::OK || !WaitForSize(id, sizeToken)) return false;
+
+        return FreeBytesOf(id, bytes);
+    }
+
+    void RequestFreeSpaceRefresh(const DeviceId id)
+    {
+        if (!IsMonitored(id)) return;
+
+        callsSinceSize[static_cast<usize>(id)] = SIZE_REFRESH_CALLS;
+    }
 
     BatchResult ReadBatch(const DeviceId id, const std::string_view folder, const u32 generation, const u32 cursor,
 

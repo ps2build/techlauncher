@@ -243,7 +243,7 @@ namespace Storage
             request.size_token = token;
 
             static monitor_batch reply;
-            return CallBroker(cardBroker, request, reply);
+            return CallBroker(BrokerOf(id), request, reply);
         }
 
         // The IOP reads the free space in the poll thread of the device. The worker does no operation on the device
@@ -279,13 +279,14 @@ namespace Storage
         {
             Platform::Stopwatch clock;
 
-            while (cardBroker.IsQuarantined())
+            while (BrokerOf(lateSize.Id).IsQuarantined())
             {
                 if (IsWorkerPauseRequested()) return false;
 
                 if (clock.ElapsedMilliseconds() >= SIZE_DONE_LIMIT_MS)
                 {
-                    Core::Log("Storage: The card broker did not return the late free space reply");
+                    Core::Log("Storage: The broker of %s did not return the late free space reply",
+                              Describe(lateSize.Id).Label);
                     lateSize.Token = 0;
                     return false;
                 }

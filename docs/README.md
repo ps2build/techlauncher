@@ -27,6 +27,7 @@ techlauncher is a PS2 launcher and file manager (C++20, LLVM toolchain, built wi
 | `console-testing.md` | Running on the real PS2 through ps2rig and ps2link: addresses, launch arguments, video modes, power cycles, what can be read back. |
 | `hardware-findings.md` | Facts measured on the real console and in PCSX2 that differ from documentation or from the emulator. |
 | `status.md` | Merged work on `main`, in-flight branches, open findings and the next steps. |
+| `reversible-decisions.md` | Decisions about the branches and pull requests of 2026-12-14 and 2026-12-15, who made them and how to reverse each one. |
 | `conventions.md` | Working rules, approvals, code style, branch and commit naming, writing style. |
 | `code-style.md` | The owner's general code style guide (engineering rules, C++ and C sections, STE100 writing rules, checklist). |
 | `design/README.md` | Board list with every owner override per board. |

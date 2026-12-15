@@ -7,16 +7,10 @@
 #define MONITOR_MOUNT_ATTEMPT_LIMIT 5u
 #define MONITOR_REFRESH_WINDOW_MS 1000u
 
-// The first read of the free space of the USB volume can scan the whole FAT. It starts only after the volume was ready
-// and without operation for this time.
-#define MONITOR_FIRST_READ_IDLE_MS 2000u
-
 // The USB poll thread does not call "mass:" before the driver adds the device. It calls the device after this time
 // also if the driver did not add it.
 #define MONITOR_USB_REGISTER_WAIT_MS 10000u
 
-// The value of `attempted_generation` for a volume that had no first read.
-#define MONITOR_NO_GENERATION 0xFFFFFFFFu
 
 // The system clock of the IOP runs at 36.864 MHz.
 #define MONITOR_TICKS_PER_MS 36864u
@@ -122,16 +116,9 @@ int monitor_machine_begin_probe(struct monitor_machine* machine);
 // Returns 1 if the state or the generation changed.
 int monitor_machine_observe(struct monitor_machine* machine, const struct monitor_observation* observation);
 
-// Returns 1 if the poll thread must start the first read of the free space of the USB volume now. The volume must be
-// ready, the free space must be unknown, the read must not have run for this `generation` of the volume, and the
-// volume must have had no operation for `MONITOR_FIRST_READ_IDLE_MS`.
-int monitor_is_first_read_due(uint8_t state, uint32_t free_kib, uint32_t attempted_generation, uint16_t generation,
-                              uint32_t idle_ms);
-
 // Returns 1 if the answer to a request of the EE can read the free space of the USB volume. The volume must be ready
-// without operation, and the free space must be known: a request never starts the first read, because the first read
-// can scan the whole FAT.
-int monitor_may_read_for_request(uint8_t state, int is_busy, uint32_t free_kib);
+// without operation.
+int monitor_may_read_for_request(uint8_t state, int is_busy);
 
 // Returns 1 if the poll thread can call "mass:". `is_registered` is 1 if the driver added the device.
 int monitor_may_probe_usb(int is_registered, uint32_t elapsed_ms);

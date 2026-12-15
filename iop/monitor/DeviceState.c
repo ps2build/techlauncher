@@ -136,18 +136,9 @@ void monitor_size_finish(struct monitor_size* const size)
     size->phase = MONITOR_SIZE_DONE;
 }
 
-int monitor_is_first_read_due(const uint8_t state, const uint32_t free_kib, const uint32_t attempted_generation,
-                              const uint16_t generation, const uint32_t idle_ms)
+int monitor_may_read_for_request(const uint8_t state, const int is_busy)
 {
-    if (state != MONITOR_STATE_READY || free_kib != MONITOR_FREE_UNKNOWN) return 0;
-    if (attempted_generation == generation) return 0; // the read ran for this volume
-
-    return idle_ms >= MONITOR_FIRST_READ_IDLE_MS;
-}
-
-int monitor_may_read_for_request(const uint8_t state, const int is_busy, const uint32_t free_kib)
-{
-    return state == MONITOR_STATE_READY && !is_busy && free_kib != MONITOR_FREE_UNKNOWN;
+    return state == MONITOR_STATE_READY && !is_busy;
 }
 
 int monitor_may_probe_usb(const int is_registered, const uint32_t elapsed_ms)

@@ -296,16 +296,6 @@ namespace Storage
             return true;
         }
 
-        // The free space of a USB volume is first read by the IOP, after the volume was idle. A request before that
-        // gets no figure, and the worker does not wait for it.
-        bool IsSizeRequestUseful(const DeviceId id)
-        {
-            if (Describe(id).CardPort >= 0) return true;
-
-            u64 bytes = 0;
-            return FreeBytesOf(id, bytes);
-        }
-
         void RefreshSize(const DeviceId id)
         {
             const usize index = static_cast<usize>(id);
@@ -315,7 +305,6 @@ namespace Storage
             if (callsSinceSize[index] < SIZE_REFRESH_CALLS) return;
 
             callsSinceSize[index] = 0;
-            if (!IsSizeRequestUseful(id)) return;
 
             lateSize.Token = 0;
             sizeToken = NextSizeToken(sizeToken);
@@ -494,10 +483,7 @@ namespace Storage
 
     bool FreshFreeBytesOf(const DeviceId id, u64& bytes)
     {
-        u64 known = 0;
-        if (!IsServedByMonitor(id) || !FreeBytesOf(id, known)) return false;
-
-        if (lateSize.Token != 0) return false;
+        if (!IsServedByMonitor(id) || lateSize.Token != 0) return false;
 
         sizeToken = NextSizeToken(sizeToken);
 

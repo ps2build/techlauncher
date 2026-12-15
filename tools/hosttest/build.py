@@ -24,7 +24,7 @@ for t in tests:
     cpps=closure(tp)
     bad=('Deadline','Pad','Lock','Thread','Event','Iop','Exec','Power','Broker','Vblank','Clock','Demangle','BootTimer','IopFile')
     cpps=[c for c in cpps if '/Gs/' not in c.replace('\\','/') and not ('/Platform/' in c.replace('\\','/') and os.path.basename(c)[:-4] in bad)]
-    if 'Monitor' in t: cpps+=[root+'/iop/monitor/BatchPack.c',root+'/iop/monitor/DeviceState.c',root+'/iop/monitor/CardExports.c']
+    if 'Monitor' in t: cpps+=[root+'/iop/monitor/BatchPack.c',root+'/iop/monitor/DeviceState.c',root+'/iop/monitor/CardExports.c',root+'/iop/monitor/UsbVolume.c',root+'/iop/monitor/UsbExports.c']
     exe=out+'/'+t[:-4]+'.exe'
     cmd=['clang++','-std=c++20','-Wall','-Wextra','-D_CRT_SECURE_NO_WARNINGS','-I',src,'-I',root+'/iop/monitor',tp]+[c for c in cpps if c.endswith('.cpp')]+[here+'/stub_deadline.cpp','-o',exe]
     objs=[]

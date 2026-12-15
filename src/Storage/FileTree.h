@@ -25,6 +25,6 @@ namespace Storage
     [[nodiscard]] bool MakeFolder(const Path& path);
 
     // Returns false if the device cannot tell how much room it has. A device that the monitor serves gives a new
-    // reading, and the function waits for it. It does not start the first reading of a USB volume.
+    // reading, and the function waits for it.
     [[nodiscard]] bool FreeSpaceOf(const Path& path, u64& free);
 }

@@ -50,8 +50,7 @@ namespace Storage
 
     // The worker thread calls this function. It asks the IOP for a new reading of the free space and waits for the
     // answer, thus the result is not older than the call. Returns false if the monitor does not serve the device, if
-    // the IOP has no first reading, or if the answer did not come in time. The function never starts the first
-    // reading, because the first reading of a USB volume can scan the whole FAT.
+    // the IOP cannot read the free space, or if the answer did not come in time.
     [[nodiscard]] bool FreshFreeBytesOf(DeviceId id, u64& bytes);
 
     // The worker thread calls this function after an operation changed the device. The next call of `ServiceMonitor`

@@ -108,8 +108,6 @@ static struct poll_wake card_wake;
 static struct poll_wake usb_wake;
 
 static uint32_t monitor_start_ticks = 0;
-static volatile uint32_t usb_activity_ticks = 0;
-static uint32_t usb_attempted_generation = MONITOR_NO_GENERATION;
 static int is_usb_probe_open = 0;
 
 static uint32_t now_ticks(void)
@@ -148,7 +146,6 @@ static void operation_begin(struct server* const server, const uint32_t device)
 static void operation_end(struct server* const server)
 {
     server->operation_device = NO_DEVICE;
-    if (server->is_usb) usb_activity_ticks = now_ticks();
 }
 
 static uint32_t operation_age_ms(const struct server* const server)
@@ -373,6 +370,8 @@ static uint32_t read_usb_free_kib(void)
     const uint64_t start = now_clock();
     const uint32_t kib = usb_space_read();
 
+    if (kib == MONITOR_FREE_UNKNOWN) return kib;
+
     printf("launcher_monitor: USB free space %u KiB read in %u ms\n", (unsigned int)kib,
            (unsigned int)clock_elapsed_ms(start));
     return kib;
@@ -385,7 +384,7 @@ static void answer_usb_request(const int is_busy)
     struct device* const device = &devices[MONITOR_DEVICE_USB];
     if (!monitor_size_take(&device->size, now_clock())) return;
 
-    const int is_read = monitor_may_read_for_request(device->machine.state, is_busy, device->free_kib);
+    const int is_read = monitor_may_read_for_request(device->machine.state, is_busy);
     if (is_read)
     {
         monitor_size_start(&device->size);
@@ -396,36 +395,6 @@ static void answer_usb_request(const int is_busy)
 
     monitor_size_finish(&device->size);
     publish_device(MONITOR_DEVICE_USB);
-}
-
-// The first read can scan the whole FAT while the driver holds its lock. A listing of the EE waits for the scan.
-static void read_first_usb_size(void)
-{
-    struct device* const device = &devices[MONITOR_DEVICE_USB];
-
-    usb_attempted_generation = device->machine.generation;
-    device->free_kib = read_usb_free_kib();
-    publish_device(MONITOR_DEVICE_USB);
-}
-
-static void serve_usb_size(const int is_busy)
-{
-    struct device* const device = &devices[MONITOR_DEVICE_USB];
-
-    if (is_busy || device->machine.state != MONITOR_STATE_READY) usb_activity_ticks = now_ticks();
-
-    if (device->size.is_pending)
-    {
-        answer_usb_request(is_busy);
-        return;
-    }
-
-    if (is_busy) return;
-
-    const uint32_t idle_ms = elapsed_ms(usb_activity_ticks);
-    const int is_due = monitor_is_first_read_due(device->machine.state, device->free_kib, usb_attempted_generation,
-                                                 device->machine.generation, idle_ms);
-    if (is_due) read_first_usb_size();
 }
 
 static void probe_usb(const uint32_t tick)
@@ -456,7 +425,7 @@ static void usb_poll_thread(void* const argument)
     {
         if (is_tick) probe_usb(tick);
 
-        serve_usb_size(usb_server.operation_device != NO_DEVICE);
+        answer_usb_request(usb_server.operation_device != NO_DEVICE);
 
         is_tick = (uint32_t)sleep_until_tick_or_request(&usb_wake);
     }
@@ -723,7 +692,6 @@ int _start(const int argc, char* argv[])
     if (!create_lock()) return MODULE_NO_RESIDENT_END;
 
     monitor_start_ticks = now_ticks();
-    usb_activity_ticks = monitor_start_ticks;
 
     if (!card_space_resolve()) printf("launcher_monitor: card free space is not available\n");
 

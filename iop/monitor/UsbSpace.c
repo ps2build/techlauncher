@@ -45,7 +45,7 @@ static uint32_t* bdm_table = NULL;
 
 // The block device of "mass0:". The file system driver gives the unit 0 to the first volume that it mounts while the
 // unit has no volume.
-static struct block_device* unit_device = NULL;
+static struct block_device* volatile unit_device = NULL;
 static volatile int is_free_space_quick = 0;
 
 static uint8_t boot_sector[MONITOR_SECTOR_BYTES] __attribute__((aligned(64)));
@@ -66,10 +66,20 @@ static int inspect_volume(struct block_device* const bd)
     return monitor_is_free_space_quick(boot_sector, info_sector);
 }
 
+// The unit 0 can lose its volume while the driver mounts this one. Then this volume can have the unit 0, and no thread
+// read it before the mount, thus its free space stays unknown.
+static int connect_other_volume(struct block_device* const bd)
+{
+    const int result = original_connect_bd(bd);
+    if (result == 0 && unit_device == NULL) unit_device = bd;
+
+    return result;
+}
+
 // The volume is read here because no other thread uses the block device before the mount. The block device has no lock.
 static int connect_bd_hook(struct block_device* const bd)
 {
-    if (unit_device != NULL) return original_connect_bd(bd);
+    if (unit_device != NULL) return connect_other_volume(bd);
 
     is_free_space_quick = inspect_volume(bd);
 
@@ -88,11 +98,14 @@ static int connect_bd_hook(struct block_device* const bd)
 
 static void disconnect_bd_hook(struct block_device* const bd)
 {
-    if (bd == unit_device) is_free_space_quick = 0;
+    // The driver can wait for its lock, and a volume that mounts after that gets the unit 0.
+    if (bd == unit_device)
+    {
+        is_free_space_quick = 0;
+        unit_device = NULL;
+    }
 
     original_disconnect_bd(bd);
-
-    if (bd == unit_device) unit_device = NULL;
 }
 
 static void connect_fs_hook(struct file_system* const fs)

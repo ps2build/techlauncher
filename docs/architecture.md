@@ -309,13 +309,13 @@ The card free space comes from two `mcman` exports (ordinals 38 and 39) looked u
 |---|---|---|
 | Every 10 `ServiceMonitor` calls (about 10 s) per readable card and USB device, or after a state change, the worker sends `REFRESH_SIZE` with a new non-zero token. The call returns at once. | EE | `src/Storage/Monitor.cpp:298-319` |
 | The RPC thread stores the token and time and wakes the poll thread of the device. | IOP | `iop/monitor/Monitor.c:526-534` |
-| The poll thread drops a request older than 1 s (`MONITOR_REFRESH_WINDOW_MS`). Otherwise it publishes `size_phase = STARTED` with the token, reads the free space if the device is `READY`, then publishes `DONE`. | IOP | `iop/monitor/Monitor.c:259-274`, `iop/monitor/DeviceState.c:98-129` |
+| The poll thread drops a request older than 1 s (`MONITOR_REFRESH_WINDOW_MS`). If the device is `READY` and, for USB, no listing runs, it publishes `size_phase = STARTED` with the token, reads the free space, then publishes `DONE`. If not, it publishes `DONE` at once, and the USB free space becomes unknown. | IOP | `iop/monitor/Monitor.c:259-274`, `iop/monitor/DeviceState.c:98-129` |
 | The worker polls the slot every 20 ms and does no device operation until its token shows `DONE`, the request did not start within 2 s, or a started query exceeds 12 s. | EE | `src/Storage/Monitor.cpp:251-272`, `src/Storage/SizeWait.h:9-14` |
 | If the RPC timed out on the EE, the worker holds all device work until the broker gets the late reply, then waits for the token (`ServiceLateSize`). A launch pause or the 12 s limit ends the hold. | EE | `src/Storage/Monitor.cpp:274-296`, `:407-413` |
 
 `FreeBytesOf` reports `free_kib * 1024` only for a readable card or USB device with a known value (`src/Storage/Monitor.cpp:466-480`). A copy to USB asks for a new reading first (`FreshFreeBytesOf`). If the size is unknown, the room check does not refuse the copy.
 
-The USB free space comes from the `devctl` of the `mass` driver (`iop/monitor/UsbSpace.c`). The driver can need a long read for it, under the lock that all file operations use. The monitor reads the first two sectors of each volume before the driver mounts it, and does not ask for the size of a volume that needs a long read (`iop/monitor/UsbVolume.c`).
+The USB free space comes from the `devctl` of the `mass` driver (`iop/monitor/UsbSpace.c`). The driver can need a long read for it, under the lock that all file operations use. While `mass0:` has no volume, the monitor reads the first two sectors of a volume before the driver mounts it, and does not ask for the size of a volume that needs a long read (`iop/monitor/UsbVolume.c`).
 
 | Volume | Free space |
 |---|---|
@@ -325,6 +325,7 @@ The USB free space comes from the `devctl` of the `mass` driver (`iop/monitor/Us
 | exFAT, up to 0x200000 clusters | Shown. The read time at the limit is not measured on a console. |
 | exFAT with more clusters | Unknown |
 | Logical drive in an extended partition | Unknown |
+| Volume that gets `mass0:` because the earlier volume left during its mount | Unknown |
 
 ## Settings, config and cache files
 

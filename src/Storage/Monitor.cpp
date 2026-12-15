@@ -9,6 +9,7 @@
 #include "Platform/Lock.h"
 #include "Platform/Thread.h"
 
+#include "Storage/DiscInfo.h"
 #include "Storage/MonitorTable.h"
 #include "Storage/SizeWait.h"
 #include "Storage/Worker.h"
@@ -16,6 +17,7 @@
 #include "Storage/Path.h"
 
 #include <array>
+#include <cstdio>
 #include <cstring>
 
 #include <sifcmd.h>
@@ -430,5 +432,17 @@ namespace Storage
         static monitor_batch reply;
 
         (void)CallMonitor(BrokerOf(id), request, reply);
+    }
+
+    Core::FixedString<64> DiscTraceText()
+    {
+        const Platform::ScopedLock scope(snapshotLock);
+        const auto& trace = snapshot.reserved;
+
+        char text[64];
+        std::snprintf(text, sizeof text, "S%u T%02X R%u L%d C%d E%02X", static_cast<unsigned>(trace[0]),
+                      static_cast<unsigned>(trace[1] & 0xFF), static_cast<unsigned>((trace[1] >> 8) & 0xFF),
+                      static_cast<int>(trace[2]), static_cast<int>(trace[3]), static_cast<unsigned>(trace[4] & 0xFF));
+        return Core::FixedString<64>(text);
     }
 }

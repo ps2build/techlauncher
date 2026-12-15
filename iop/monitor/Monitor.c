@@ -422,6 +422,21 @@ static void usb_poll_thread(void* const argument)
 // the driver needs.
 static struct monitor_disc_watch disc_watch = {MONITOR_DISC_NONE, 0};
 
+// The steps of the disc probe for the screen: step, type and ready result, root entries, SYSTEM.CNF bytes, drive error.
+static uint32_t disc_trace[5];
+
+static void trace_step(const uint32_t step)
+{
+    disc_trace[0] = step;
+}
+
+static void publish_trace(void)
+{
+    disc_trace[4] = (uint32_t)sceCdGetError();
+    for (uint32_t i = 0; i < 5; i++) table_image.reserved[i] = disc_trace[i];
+    publish_device(MONITOR_DEVICE_DISC);
+}
+
 #define DISC_TEXT_BYTES 64u
 #define DISC_NAME_BYTES 64u
 
@@ -478,12 +493,16 @@ static void drop_disc_sector(const char* const other)
 static uint8_t probe_disc(const int type)
 {
     char other[DISC_NAME_BYTES];
-    if (list_disc_root(other) <= 0) return MONITOR_MEDIA_DETECTED;
+    const int entries = list_disc_root(other);
+    disc_trace[2] = (uint32_t)entries;
+    disc_trace[3] = (uint32_t)-9;
+    if (entries <= 0) return MONITOR_MEDIA_DETECTED;
 
     if (!monitor_disc_needs_boot_file(type)) return MONITOR_MEDIA_OPENABLE;
 
     char text[DISC_TEXT_BYTES] __attribute__((aligned(64)));
     const int count = read_disc_start("SYSTEM.CNF", text, sizeof(text));
+    disc_trace[3] = (uint32_t)count;
     if (count > 0 && monitor_has_boot_line(text, (unsigned int)count)) return MONITOR_MEDIA_OPENABLE;
 
     drop_disc_sector(other);
@@ -527,12 +546,17 @@ static void poll_disc(void)
     }
 
     const int type = sceCdGetDiskType();
+    disc_trace[1] = (disc_trace[1] & 0xFF00u) | ((uint32_t)type & 0xFFu);
+    trace_step(1);
     if (!monitor_watch_disc(&disc_watch, type)) return;
 
     set_disc_type(type);
 
     const enum monitor_disc_class disc_class = monitor_classify_disc(type);
+    trace_step(2);
     if (disc_class == MONITOR_DISC_SPINNING) return;
+
+    trace_step(3);
 
     if (disc_class != MONITOR_DISC_READABLE)
     {
@@ -540,6 +564,7 @@ static void poll_disc(void)
         return;
     }
 
+    trace_step(8);
     if (is_online_state(disc->machine.state))
     {
         apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_OPENABLE, 0);
@@ -547,12 +572,20 @@ static void poll_disc(void)
     }
 
     // A disc that does not open after the last attempt is absent until the next round of attempts.
+    trace_step(4);
     if (!is_disc_attempt_due(disc)) return;
-    if (sceCdDiskReady(1) != SCECdComplete) return;
+
+    const int ready = sceCdDiskReady(1);
+    disc_trace[1] = ((uint32_t)type & 0xFFu) | (((uint32_t)ready & 0xFFu) << 8);
+    trace_step(5);
+    if (ready != SCECdComplete) return;
 
     sceCdMmode(monitor_disc_media_mode(type));
     begin_probe(MONITOR_DEVICE_DISC);
+    trace_step(6);
+    publish_trace();
     const uint8_t media = probe_disc(type);
+    trace_step(media == MONITOR_MEDIA_OPENABLE ? 8 : 7);
 
     // cdfs fails a read at once if the type changes during the read. Such a probe does not count as an attempt.
     if (sceCdGetDiskType() != type) return;
@@ -567,6 +600,7 @@ static void disc_poll_thread(void* const argument)
     for (;;)
     {
         poll_disc();
+        publish_trace();
         DelayThread(POLL_MICROSECONDS);
     }
 }

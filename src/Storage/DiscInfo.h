@@ -16,4 +16,7 @@ namespace Storage
 
     // The title ID of the readable disc, or an empty ID if it is not known yet. Any thread can call this function.
     [[nodiscard]] Launch::TitleId PublishedDiscTitle();
+
+    // The last steps of the disc probe on the IOP, as short text for the screen.
+    [[nodiscard]] Core::FixedString<64> DiscTraceText();
 }

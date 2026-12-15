@@ -23,10 +23,10 @@ namespace Ui
 
     void SyncHomeEntries()
     {
-        isDiscShown = Storage::IsReadable(Storage::StateOf(Storage::DeviceId::DISC));
+        isDiscShown = true;
 
-        const Launch::TitleId title = Storage::PublishedDiscTitle();
-        discEntry.Name.Assign(title.IsEmpty() ? "Disc" : title.View());
+        (void)Storage::StateOf(Storage::DeviceId::DISC);
+        discEntry.Name.Assign(Storage::DiscTraceText().View());
     }
 
     bool HasDiscEntry()

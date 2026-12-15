@@ -123,6 +123,11 @@ namespace
         CHECK(Storage::IsReadable(Storage::DeviceState::READY));
         CHECK(Storage::IsReadable(Storage::DeviceState::SLOW));
         CHECK(!Storage::IsReadable(Storage::DeviceState::UNRESPONSIVE));
+        CHECK(Storage::IsMounted(Storage::DeviceState::READY));
+        CHECK(Storage::IsMounted(Storage::DeviceState::UNRESPONSIVE));
+        CHECK(!Storage::IsMounted(Storage::DeviceState::MOUNTING));
+        CHECK(!Storage::IsMounted(Storage::DeviceState::REMOVED));
+        CHECK(!Storage::IsMounted(Storage::DeviceState::ABSENT));
         CHECK(Storage::IsStartingUp(Storage::DeviceState::MOUNTING));
     }
 
@@ -725,6 +730,24 @@ namespace
         CHECK(monitor_disc_media_mode(MONITOR_DISC_PS1_CD_AUDIO) == MONITOR_MEDIA_MODE_CD);
     }
 
+    void TestDiscBootFile()
+    {
+        CHECK(monitor_disc_needs_boot_file(MONITOR_DISC_PS2_CD));
+        CHECK(monitor_disc_needs_boot_file(MONITOR_DISC_PS2_DVD));
+        CHECK(monitor_disc_needs_boot_file(MONITOR_DISC_PS2_CD_AUDIO));
+        CHECK(!monitor_disc_needs_boot_file(MONITOR_DISC_PS1_CD));
+        CHECK(!monitor_disc_needs_boot_file(MONITOR_DISC_DVD_VIDEO));
+
+        const char boot[] = "BOOT2 = cdrom0:\\SLUS_200.62;1";
+        CHECK(monitor_has_boot_line(boot, sizeof(boot) - 1));
+        CHECK(monitor_has_boot_line("\nBOOT", 5));
+        CHECK(!monitor_has_boot_line("BOO", 3));
+        CHECK(!monitor_has_boot_line("BOOT", 3));
+
+        const char zeros[16] = {};
+        CHECK(!monitor_has_boot_line(zeros, sizeof(zeros)));
+    }
+
     void TestDiscWatch()
     {
         monitor_disc_watch watch = {MONITOR_DISC_NONE, 0};
@@ -757,6 +780,7 @@ int main()
     TestCardStatus();
     TestDirectoryMode();
     TestDiscClass();
+    TestDiscBootFile();
     TestDiscWatch();
     TestReadStamp();
     TestAddMinutes();

@@ -107,6 +107,21 @@ int monitor_watch_disc(struct monitor_disc_watch* const watch, const int type)
     return watch->repeats >= MONITOR_DISC_STEADY_POLLS;
 }
 
+int monitor_disc_needs_boot_file(const int type)
+{
+    return type == MONITOR_DISC_PS2_CD || type == MONITOR_DISC_PS2_CD_AUDIO || type == MONITOR_DISC_PS2_DVD;
+}
+
+int monitor_has_boot_line(const char* const text, const unsigned int size)
+{
+    for (unsigned int i = 0; i + 4 <= size; i++)
+    {
+        if (text[i] == 'B' && text[i + 1] == 'O' && text[i + 2] == 'O' && text[i + 3] == 'T') return 1;
+    }
+
+    return 0;
+}
+
 int monitor_is_refresh_open(const uint64_t elapsed_ticks)
 {
     return elapsed_ticks < (uint64_t)MONITOR_REFRESH_WINDOW_MS * MONITOR_TICKS_PER_MS;

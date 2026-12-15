@@ -92,6 +92,16 @@ struct monitor_disc_watch
 // request and does not change the count.
 int monitor_watch_disc(struct monitor_disc_watch* watch, int type);
 
+// After the last mount attempt fails, the monitor waits this many polls and then tries again. A disc that the drive
+// still settles stays out of the list only for this time.
+#define MONITOR_DISC_RETRY_POLLS 12u
+
+// The types of a disc that must have a SYSTEM.CNF with a boot line.
+int monitor_disc_needs_boot_file(int type);
+
+// Returns 1 if the start of SYSTEM.CNF in `text` has a boot line ("BOOT2" or "BOOT"). `size` is the number of bytes.
+int monitor_has_boot_line(const char* text, unsigned int size);
+
 // Returns 1 if a request that is `elapsed_ticks` old can still start. The unit is a tick of the system clock.
 int monitor_is_refresh_open(uint64_t elapsed_ticks);
 

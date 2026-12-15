@@ -52,4 +52,7 @@ namespace Ui::GlassLook
 
     // The weight of the mirror image: the floor reflectance at the viewing angle times this gain.
     inline constexpr float FLOOR_REFLECTION_GAIN = 1.1f;
+
+    // The alpha of the reflection of an opaque icon, before the reflectance of the floor. It matches a glass face.
+    inline constexpr float OPAQUE_REFLECTION_ALPHA = 0.30f;
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Launch/ElfCheck.h"
+#include "Launch/SystemCnf.h"
 
 #include <string_view>
 
@@ -15,9 +16,15 @@ namespace Storage
 
     // The frame thread calls these functions.
 
-    // Asks the worker to open the ELF file at `path` and check its headers. A request replaces the result of the last
-    // check.
+    // Asks the worker to open the ELF file at `path` and check its headers. For the root of the disc, the worker reads
+    // the program from SYSTEM.CNF. A request replaces the result of the last check.
     void RequestLaunchCheck(std::string_view path);
+
+    // True if `path` starts the disc.
+    [[nodiscard]] bool IsDiscLaunch(std::string_view path);
+
+    // The program of the disc from the last check of the disc root. It stays after `ClearLaunchCheck`.
+    [[nodiscard]] Launch::DiscBoot CheckedDiscBoot();
 
     [[nodiscard]] LaunchCheckState StateOfLaunchCheck();
 

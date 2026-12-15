@@ -10,7 +10,19 @@ namespace Storage
         MEMORY_CARD_2,
         USB,
         HOST,
+        DISC,
+        MMCE_1,
+        MMCE_2,
         COUNT,
+    };
+
+    enum class DeviceKind : u8
+    {
+        MEMORY_CARD,
+        USB_DRIVE,
+        HOST,
+        DISC,
+        MMCE,
     };
 
     // The values match `monitor_state` of the IOP monitor.
@@ -38,25 +50,30 @@ namespace Storage
         return state == DeviceState::PROBING || state == DeviceState::MOUNTING;
     }
 
-    // True if the IOP monitor watches the device. The device "host:" is not watched. Its files use the C library.
-    [[nodiscard]] constexpr bool IsMonitored(const DeviceId id)
-    {
-        return id != DeviceId::HOST;
-    }
-
     inline constexpr usize DEVICE_COUNT = static_cast<usize>(DeviceId::COUNT);
 
     struct DeviceInfo
     {
         const char* Label;
         const char* Root;
+        DeviceKind Kind;
 
         // The memory card port, or -1 if the device is not a memory card.
         i8 CardPort;
 
+        // The slot of the device in the table of the IOP monitor, or -1 if the monitor does not watch the device.
+        i8 MonitorSlot;
+
         // True if the rail lists the device only while it is ready.
         bool IsOptional;
+        bool IsWritable;
     };
 
     [[nodiscard]] const DeviceInfo& Describe(DeviceId id);
+
+    // True if the IOP monitor watches the device. The device "host:" is not watched. Its files use the C library.
+    [[nodiscard]] bool IsMonitored(DeviceId id);
+
+    // True if app discovery walks the device. A disc is one app: the disc itself.
+    [[nodiscard]] bool HasAppFiles(DeviceId id);
 }

@@ -1,6 +1,7 @@
 #include "Ui/PinCarousel.h"
 
 #include "Core/Hash.h"
+#include "Core/Round.h"
 #include "Gs/Display.h"
 #include "Motion/Loop.h"
 #include "Motion/Tween.h"
@@ -71,14 +72,14 @@ namespace Ui
 
         u32 IdentityOf(const usize pinIndex)
         {
-            return Core::HashFnv1aLowerCase(Storage::PinAt(pinIndex).File.View());
+            return Core::HashFnv1aLowerCase(HomeEntryAt(pinIndex).File.View());
         }
 
         Gs::FinePoint FineOf(const float x, const float y)
         {
             const float fine = static_cast<float>(Gs::SUBPIXELS);
 
-            return {static_cast<i32>(std::lround(x * fine)), static_cast<i32>(std::lround(y * fine))};
+            return {Core::RoundToInt(x * fine), Core::RoundToInt(y * fine)};
         }
 
         // The y position on the screen of a point that is `y` in the column, before the scale.
@@ -117,12 +118,19 @@ namespace Ui
             const float lift = LiftOf(scale) + HELD_LIFT * held * shown;
             const Gs::FinePoint centre = FineOf(x, ScaledY(CUBE_CENTRE_Y - lift, scale));
             const CubePose cube = {centre, turns, scale};
-            if (DrawAppIcon(list, pin.File, HERO_CUBE, cube, opacity, isFocused)) return;
-
-            const CubePose reflection = {centre, turns, scale, true, lift};
 
             const float reach = BOX * scale;
             const ReflectionArea area = {x - reach, FLOOR_EDGE_Y, x + reach, FLOOR_EDGE_Y + REFLECTION_LENGTH * scale};
+            const CubePose reflection = {centre, turns, scale, true, lift};
+
+            if (IsDiscEntry(pin))
+            {
+                DrawDiscReflection(list, HERO_CUBE, reflection, opacity, area);
+                DrawDisc(list, HERO_CUBE, cube, opacity);
+                return;
+            }
+
+            if (DrawAppIcon(list, pin.File, HERO_CUBE, cube, opacity, isFocused, {FLOOR_EDGE_Y, area})) return;
 
             DrawCubeReflection(list, HERO_CUBE, reflection, colour, opacity, area);
             DrawGlassCube(list, HERO_CUBE, cube, colour, opacity);
@@ -135,15 +143,15 @@ namespace Ui
             {
                 if (std::abs(static_cast<i32>(i) - focus) > MAX_STEP + 1) continue;
 
-                const usize pin = static_cast<usize>(ShownIndex(order, static_cast<i32>(i)));
-                WantAppIcon(Storage::PinAt(pin).File, IconNeed::SOON);
+                const Storage::Pin& entry = HomeEntryAt(static_cast<usize>(ShownIndex(order, static_cast<i32>(i))));
+                if (!IsDiscEntry(entry)) WantAppIcon(entry.File, IconNeed::SOON);
             }
         }
     }
 
     void SyncCarousel(PinCarousel& carousel, const usize pinCount, const i32 focus)
     {
-        for (usize i = carousel.Count; i < pinCount && i < Storage::MAX_PINS; i++)
+        for (usize i = carousel.Count; i < pinCount && i < MAX_HOME_ENTRIES; i++)
         {
             const Targets targets = TargetsOf(i, focus);
 
@@ -153,7 +161,7 @@ namespace Ui
             carousel.Pins[i].Identity = IdentityOf(i);
         }
 
-        carousel.Count = std::min(pinCount, Storage::MAX_PINS);
+        carousel.Count = std::min(pinCount, MAX_HOME_ENTRIES);
     }
 
     void RebuildCarousel(PinCarousel& carousel, const usize pinCount, const i32 focus)
@@ -168,8 +176,8 @@ namespace Ui
 
     void RestampCarousel(PinCarousel& carousel)
     {
-        u32 identities[Storage::MAX_PINS];
-        const usize count = std::min(carousel.Count, Storage::PinCount());
+        u32 identities[MAX_HOME_ENTRIES];
+        const usize count = std::min(carousel.Count, HomeEntryCount());
 
         for (usize i = 0; i < count; i++)
         {
@@ -220,7 +228,7 @@ namespace Ui
                 if (StepOf(i, focus) != step) continue;
 
                 const usize pin = static_cast<usize>(ShownIndex(order, static_cast<i32>(i)));
-                DrawPin(list, carousel.Pins[i], Storage::PinAt(pin), held, step == 0);
+                DrawPin(list, carousel.Pins[i], HomeEntryAt(pin), held, step == 0);
             }
         }
     }

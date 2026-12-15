@@ -1,5 +1,7 @@
 #include "Core/Crc32.h"
+#include "Core/Sort.h"
 #include "Core/EditBuffer.h"
+#include "Storage/BlockRead.h"
 #include "Storage/Clipboard.h"
 #include "Storage/ConsoleInfoText.h"
 #include "Storage/CopyResume.h"
@@ -7,6 +9,8 @@
 #include "Storage/HexWindow.h"
 #include "Storage/ItemList.h"
 #include "Storage/OperationPlan.h"
+#include "Protocol.h"
+#include "Storage/Device.h"
 #include "Storage/Path.h"
 #include "Storage/ReplaceFlow.h"
 #include "Storage/SettingsMerge.h"
@@ -85,6 +89,16 @@ namespace
         CHECK(Storage::ReplaceRoomNeeded(1000, 100) == 1900);
         CHECK(Storage::ReplaceRoomNeeded(1000000, 100000) == 1900000);
         CHECK(Storage::ReplaceRoomNeeded(0, 50) == 0);
+
+        Storage::TreeStats oneFile;
+        oneFile.Bytes = 1;
+        oneFile.Files = 1;
+        CHECK(Storage::CardRoomNeeded(1, oneFile) == 1 + 1023 + 512 + 1024);
+
+        Storage::TreeStats folder;
+        folder.Files = 2;
+        folder.Folders = 1;
+        CHECK(Storage::CardRoomNeeded(2048, folder) == 2048 + 2 * 1023 + 5 * 512 + 1024);
         CHECK(Storage::HasRoom(Storage::ReplaceRoomNeeded(1000000, 100000), true, 1900000));
         CHECK(!Storage::HasRoom(Storage::ReplaceRoomNeeded(1000000, 100000), true, 1500000));
     }
@@ -138,6 +152,60 @@ namespace
         CHECK(Ui::CountFittingItems(widths, 18, 0) == 0);
         CHECK(Ui::CountFittingItems(widths, 18, -5) == 0);
         CHECK(Ui::CountFittingItems({}, 18, 100) == 0);
+    }
+
+    void TestSort()
+    {
+        u16 none[1] = {7};
+        Core::Sort(none, 0, [](const u16 left, const u16 right) { return left < right; });
+        CHECK(none[0] == 7);
+
+        u32 values[97];
+        u32 seed = 12345;
+        for (u32& value : values)
+        {
+            seed = seed * 1103515245u + 12345u;
+            value = (seed >> 16) % 50;
+        }
+
+        Core::Sort(values, 97, [](const u32 left, const u32 right) { return left < right; });
+
+        bool isOrdered = true;
+        for (usize i = 1; i < 97; i++) isOrdered = isOrdered && values[i - 1] <= values[i];
+        CHECK(isOrdered);
+
+        u8 falling[5] = {1, 2, 3, 4, 5};
+        Core::Sort(falling, 5, [](const u8 left, const u8 right) { return left > right; });
+        CHECK(falling[0] == 5 && falling[4] == 1);
+    }
+
+    void TestBlockRead()
+    {
+        CHECK(Storage::ReadPieceOf("mmce0:/APPS/A.ELF", 64 * 1024) == Storage::READ_PIECE_BYTES);
+        CHECK(Storage::ReadPieceOf("mmce1:/A.ELF", 1024) == 1024);
+        CHECK(Storage::ReadPieceOf("mass:/A.ELF", 64 * 1024) == 64 * 1024);
+        CHECK(Storage::ReadPieceOf("mc0:/A.ELF", 64 * 1024) == 64 * 1024);
+
+        const char* const name = "blockread.tmp";
+        static unsigned char written[3 * Storage::READ_PIECE_BYTES + 5];
+        for (usize i = 0; i < sizeof(written); i++) written[i] = static_cast<unsigned char>(i * 7);
+
+        std::FILE* const out = std::fopen(name, "wb");
+        CHECK(out != nullptr);
+        if (out == nullptr) return;
+
+        std::fwrite(written, 1, sizeof(written), out);
+        std::fclose(out);
+
+        static unsigned char read[sizeof(written) + 10];
+        std::FILE* const in = Storage::OpenStream(name);
+        CHECK(in != nullptr);
+        if (in == nullptr) return;
+
+        CHECK(Storage::ReadStream(in, read, sizeof(read)) == sizeof(written));
+        CHECK(std::memcmp(read, written, sizeof(written)) == 0);
+        std::fclose(in);
+        std::remove(name);
     }
 
     void TestPaths()
@@ -599,6 +667,43 @@ namespace
         CHECK(Storage::IsMemoryCardPath("mc1:/"));
         CHECK(!Storage::IsMemoryCardPath("mass:/APPS"));
         CHECK(!Storage::IsMemoryCardPath("host:/x"));
+    }
+
+    void TestDeviceTable()
+    {
+        Storage::DeviceId id = Storage::DeviceId::USB;
+        bool isSlotUsed[MONITOR_DEVICE_COUNT] = {};
+
+        for (usize i = 0; i < Storage::DEVICE_COUNT; i++)
+        {
+            const Storage::DeviceInfo& info = Storage::Describe(static_cast<Storage::DeviceId>(i));
+            if (info.MonitorSlot < 0) continue;
+
+            CHECK(static_cast<u32>(info.MonitorSlot) < MONITOR_DEVICE_COUNT);
+            CHECK(!isSlotUsed[info.MonitorSlot]);
+            isSlotUsed[info.MonitorSlot] = true;
+        }
+
+        CHECK(Storage::IsMonitored(Storage::DeviceId::MEMORY_CARD_2));
+        CHECK(!Storage::IsMonitored(Storage::DeviceId::HOST));
+        CHECK(Storage::IsMonitored(Storage::DeviceId::DISC));
+        CHECK(Storage::Describe(Storage::DeviceId::DISC).MonitorSlot == MONITOR_DEVICE_DISC);
+        CHECK(!Storage::Describe(Storage::DeviceId::DISC).IsWritable);
+        CHECK(!Storage::HasAppFiles(Storage::DeviceId::DISC));
+        CHECK(Storage::HasAppFiles(Storage::DeviceId::MMCE_1));
+        CHECK(Storage::Describe(Storage::DeviceId::DISC).IsOptional);
+        CHECK(Storage::Describe(Storage::DeviceId::MMCE_1).IsOptional);
+
+        CHECK(Storage::FindDevice("mmce0:/APPS", id) && id == Storage::DeviceId::MMCE_1);
+        CHECK(Storage::FindDevice("mmce1:/", id) && id == Storage::DeviceId::MMCE_2);
+        CHECK(Storage::FindDevice("mc0:/APPS", id) && id == Storage::DeviceId::MEMORY_CARD_1);
+        CHECK(Storage::FindDevice("cdfs:/SYSTEM.CNF", id) && id == Storage::DeviceId::DISC);
+        CHECK(!Storage::IsMemoryCardPath("mmce0:/APPS"));
+
+        CHECK(!Storage::IsWritablePath("cdfs:/DATA"));
+        CHECK(Storage::IsWritablePath("mmce0:/APPS"));
+        CHECK(Storage::IsWritablePath("mass:/"));
+        CHECK(Storage::IsWritablePath("unknown:/a"));
     }
 
     void TestHostPath()
@@ -1191,6 +1296,8 @@ int main()
     TestClose();
     TestStripFit();
     TestResetPlan();
+    TestSort();
+    TestBlockRead();
     TestPaths();
     TestVerdicts();
     TestSourceRules();
@@ -1208,6 +1315,7 @@ int main()
     TestFolderResume();
     TestMemoryCardPath();
     TestHostPath();
+    TestDeviceTable();
     TestTooWide();
     TestCopyPlanMatch();
     TestHexWindow();

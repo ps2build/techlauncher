@@ -9,7 +9,7 @@ Defined in `ps2.yaml` (built with ps2build, LLVM toolchain).
 | Target | Type | Sources | Notes |
 |---|---|---|---|
 | `monitor` | IOP module (IRX) | `iop/monitor/*.c` | Imports listed in `iop/monitor/imports.lst`; links `bdm` for `bdm_RegisterCallback`. |
-| `launcher` | EE program, packed (`pack: true`) | `src/*.cpp`, `src/{Assets,Core,Launch,Motion,Platform,Gs,Storage,Ui}/*.cpp` | C++20, `-fno-exceptions -fno-rtti -Wall -Wextra -fdata-sections -fno-threadsafe-statics`. Libraries: `cdvd`, `pad`, `patches`, `elf-loader2`. Embedded IRX: `usbd`, `bdm`, `bdmfs_fatfs`, `usbmass_bd`, `monitor`. |
+| `launcher` | EE program, packed (`pack: true`) | `src/*.cpp`, `src/{Assets,Core,Launch,Motion,Platform,Gs,Storage,Ui}/*.cpp` | C++20, `-fno-exceptions -fno-rtti -Wall -Wextra -fdata-sections -fno-threadsafe-statics`. Libraries: `cdvd`, `pad`, `patches`, `elf-loader2`. Embedded IRX: see [IOP module loading order](#iop-module-loading-order). |
 
 `iop/monitor` is also on the EE include path so that `src/` shares `Protocol.h` with the IOP module.
 
@@ -63,10 +63,10 @@ A file that mixes the planes is split into a pure file and a doer file, for exam
 | Card broker | EE | 35 (`WORKER_PRIORITY - 5`, `src/Platform/Broker.cpp:42`) | 16 KiB (`src/Storage/Monitor.cpp:64`) | `StartMonitor`, on the worker | Makes SIF RPC calls to `MONITOR_SERVER_CARDS` one at a time. |
 | USB broker | EE | 35 | 16 KiB | `StartMonitor` | Same for `MONITOR_SERVER_USB`. |
 | Vblank handler | EE interrupt | - | - | `StartVblankSignal` | `INTC_VBLANK_S` handler that signals a semaphore (`src/Platform/Vblank.cpp:38-47`). |
-| Monitor card RPC thread | IOP | 0x28 | 0x2000 | monitor `_start` (`iop/monitor/Monitor.c:615-637`) | Serves the card RPC server. |
-| Monitor USB RPC thread | IOP | 0x28 | 0x2000 | monitor `_start` | Serves the USB RPC server. |
-| Card poll thread | IOP | 0x28 | 0x2000 | monitor `_start` | Probes mc0/mc1 and answers free-space requests. |
-| USB poll thread | IOP | 0x28 | 0x2000 | monitor `_start` | Probes `mass:`. |
+| Monitor card RPC thread | IOP | 48 (below the pad main thread, 46) | 0x2000 | monitor `_start` (`iop/monitor/Monitor.c:615-637`) | Serves the card RPC server. |
+| Monitor USB RPC thread | IOP | 48 (below the pad main thread, 46) | 0x2000 | monitor `_start` | Serves the USB RPC server. |
+| Card poll thread | IOP | 48 (below the pad main thread, 46) | 0x2000 | monitor `_start` | Probes mc0/mc1 and answers free-space requests. |
+| USB poll thread | IOP | 48 (below the pad main thread, 46) | 0x2000 | monitor `_start` | Probes `mass:`. |
 
 Rules between the EE threads:
 
@@ -83,7 +83,7 @@ Worker tick order (`src/Storage/Worker.cpp:72-90`):
 | Step | Function | Frequency |
 |---|---|---|
 | 1 | `ServiceLateSize` (finish a free-space request that timed out) | every tick |
-| 2 | `ServiceMonitor` (log state changes, refresh card free space) | every 50 ticks (1 s) |
+| 2 | `ServiceMonitor` (probe the MMCE slots, log state changes, refresh card free space) | every 50 ticks (1 s) |
 | 3 | `Platform::ReadClock` | every 100 ticks (2 s) |
 | 4 | `ServiceLaunchCheck` | every tick |
 | 5 | `ServiceConfig` | every tick |
@@ -136,14 +136,18 @@ Held buttons at start choose a mode once (`HeldModeSelector`, `src/Gs/VideoSelec
 
 | Order | Module | Source | Loaded by | Thread |
 |---|---|---|---|---|
-| 1 | `SIO2MAN` | `rom0:` | `LoadControllerModules` (`src/Platform/Iop.cpp:106-112`) | frame, before first frame |
-| 2 | `PADMAN` | `rom0:` | same | frame |
-| 3 | `MCMAN` | `rom0:` | `LoadMemoryCardModules` (`src/Platform/Iop.cpp:114-117`) | worker, after first frame |
-| 4 | `usbd` | embedded | `LoadUsbModules` (`src/Platform/Iop.cpp:119-125`) | worker |
-| 5 | `bdm` | embedded | same | worker |
-| 6 | `bdmfs_fatfs` | embedded | same | worker |
-| 7 | `usbmass_bd` | embedded | same | worker |
-| 8 | `monitor` (`launcher_monitor` 1.1) | embedded | `LoadMonitorModule` via `StartMonitor` (`src/Storage/Monitor.cpp:355-383`) | worker |
+| 1 | `sio2man` | embedded (SDK) | `LoadControllerModules` (`src/Platform/Iop.cpp:101-107`) | frame, before first frame |
+| 2 | `padman` | embedded (SDK) | same | frame |
+| 3 | `poweroff` | embedded | `LoadPowerModule`, from `LoadDeviceModules` (`src/Storage/Worker.cpp:44-59`) | worker, after first frame |
+| 4 | `mcman` | embedded (SDK) | `LoadMemoryCardModules` | worker |
+| 5 | `iomanx` | embedded | `LoadFileManagerModule`. Loads before the USB and MMCE modules (D74). | worker |
+| 6 | `mmceman` | embedded (sdk-world) | `LoadMmceModule` | worker |
+| 7 | `cdfs` | embedded | `LoadDiscModule` | worker |
+| 8 | `usbd` | embedded | `LoadUsbModules` (`src/Platform/Iop.cpp:134-140`) | worker |
+| 9 | `bdm` | embedded | same | worker |
+| 10 | `bdmfs_fatfs` | embedded | same | worker |
+| 11 | `usbmass_bd` | embedded | same | worker |
+| 12 | `monitor` (`launcher_monitor`) | embedded | `LoadMonitorModule` via `StartMonitor` (`src/Storage/Monitor.cpp:362`) | worker |
 
 If the controller modules fail, the pad stays off and the launcher still runs (`src/Main.cpp:59-60`). The modules stay on the IOP when the worker restarts after a failed launch (`src/Storage/Worker.cpp:41-51`).
 
@@ -246,7 +250,19 @@ A colour-set change recomputes the chrome (`ReloadBackdrop`), which takes a part
 | The user chooses a program; `BeginLaunch` covers the veil and asks the worker to check the ELF headers | `src/Ui/Shell.cpp:354-370`, `Storage::RequestLaunchCheck`, `Launch::CheckElf` |
 | `FinishLaunch` waits for the veil and the check; a missing file shows the launch notice and marks the app missing | `src/Ui/Shell.cpp:372-394` |
 | `Launch::StartProgram`: `PauseWorker` (worker stops file operations, cache write, flushes the config), read `<path>.arg`, stop pad, vblank and worker, show black, call `LoadELFFromFile` (elf-loader2) | `src/Launch/Launch.cpp:31-46` |
-| If the loader returns, services restart and the shell resumes | `src/Launch/Launch.cpp:23-28`, `src/Main.cpp:110-115` |
+| If the loader returns, services restart and the shell resumes | `src/Launch/Launch.cpp`, `src/Main.cpp` |
+
+Disc start. The path is the disc root `cdfs:/` (Home disc entry, or Cross on `SYSTEM.CNF` at the disc root in Files):
+
+| Step | Code |
+|---|---|
+| The launch check reads `cdfs:/SYSTEM.CNF` (at most 1024 bytes). `BOOT2` gives a PS2 program; else `BOOT` gives a PS1 program. No program gives the notice `NO_DISC_PROGRAM`. | `src/Storage/LaunchCheck.cpp`, `src/Storage/DiscInfo.cpp`, `src/Launch/SystemCnf.cpp` |
+| `StartDisc` stops the services as for an ELF. | `src/Launch/Launch.cpp` |
+| `StartDiscProgram` resets the IOP to the ROM modules, calls `SifInitRpc` again, waits for the drive, then calls `LoadExecPS2(program)` for PS2 or `LoadExecPS2("rom0:PS1DRV", 1, {program})` for PS1. There is no way back. | `src/Platform/Exec.cpp` |
+
+Do not start a disc while the launcher modules are on the IOP. With the disc and MMCE polls active, a PS1 start stopped on the console. Do not omit `SifInitRpc` after the reset: without it, the PS2 loader stops after it reads the ELF (`hardware-findings.md`).
+
+Disc name. After the disc becomes readable, the worker reads `SYSTEM.CNF` once (`ServiceDiscInfo`) and Home shows the title ID, for example `SLUS-20062` from `cdrom0:\SLUS_200.62;1` (`TitleIdOf`). The disc does not contain the game name.
 
 `.arg` sidecar: one argument per line, at most 12 arguments of 255 characters, file at most 4096 bytes; path plus arguments must fit the loader's 256-byte payload (`src/Launch/LaunchArgs.h:9-56`).
 
@@ -261,11 +277,25 @@ Shared header: `iop/monitor/Protocol.h`. Both sides check sizes with static asse
 | 0 | Memory card 1 | `mc0:/` | yes |
 | 1 | Memory card 2 | `mc1:/` | yes |
 | 2 | USB drive | `mass:/` | yes |
-| 3 (EE only) | Host | `host:/` | no; ready if the program came from `host:` and `host:` still answers (`src/Storage/Monitor.cpp:164-170`) |
+| 3 | MMCE 1 (SD card of an MMCE in slot 1) | `mmce0:/` | yes, probed only while memory card 1 is online |
+| 4 | MMCE 2 | `mmce1:/` | yes, probed only while memory card 2 is online |
+| 5 | Disc | `cdfs:/` | yes, in its own IOP thread; read only (`IsWritablePath` is false) |
+| EE only | Host | `host:/` | no; ready if the program came from `host:` and `host:` still answers |
+
+The device table is `src/Storage/Device.cpp`. The disc, MMCE and host rows show in the rail only while the device is ready.
 
 `monitor_state`, shared with `Storage::DeviceState`: `ABSENT`, `PROBING`, `MOUNTING`, `READY`, `SLOW`, `UNRESPONSIVE`, `REMOVED`. `READY`, `SLOW` and `UNRESPONSIVE` are online; the slot `generation` increments on each online/offline change. An operation older than 2 s makes the device `SLOW`, older than 8 s `UNRESPONSIVE`; a detected but not openable USB device is retried 5 times in `MOUNTING` (`iop/monitor/DeviceState.h:5-7`, `iop/monitor/DeviceState.c:19-62`). Card probes use `getstat` on the root so they take no card file handle; status 0 or ENOENT means present, ENXIO/ENODEV/EFORMAT/11 mean missing, anything else is no observation (`iop/monitor/DeviceState.c:64-72`).
 
-Poll rates (`iop/monitor/Monitor.c:22-27`): poll tick 250 ms; cards probed every 4 ticks (1 s) or at once on a size request; USB probed every 8 ticks (2 s), every tick while mounting or after a bdm connect callback. A device that has an operation running is not probed; the operation age is the observation instead.
+Poll rates (`iop/monitor/Monitor.c:29-33`): poll tick 250 ms; cards probed every 4 ticks (1 s) or at once on a size request; USB probed every 8 ticks (2 s), every tick while mounting or after a bdm connect callback. An MMCE root is probed at most 3 times after each arrival of its memory card. A device that has an operation running is not probed; the operation age is the observation instead.
+
+Disc poll (`poll_disc`, `iop/monitor/Monitor.c`), every 250 ms in its own thread:
+
+| Step | Rule |
+| --- | --- |
+| Steady type | `sceCdGetDiskType` must give the same type 4 polls in a row (about 1 s) before the monitor acts on it (`monitor_watch_disc`, `iop/monitor/DeviceState.c`). A spin-up can give another type for single polls. |
+| Class | The type is published in the slot. A detecting type is ignored. A type that is not PS1 CD, PS2 CD or PS2 DVD makes the disc absent; DVD video shows but does not open (D70). |
+| Ready | The monitor waits for `sceCdDiskReady(1)`, sets the media mode (`sceCdMmode`, CD or DVD), then probes `cdfs:/`. |
+| Listings | Disc listings use the USB RPC server. |
 
 ### Status table
 
@@ -283,7 +313,7 @@ Poll rates (`iop/monitor/Monitor.c:22-27`): poll tick 250 ms; cards probed every
 | `0x4C500001` `MONITOR_SERVER_CARDS` | Table bind, card listings, close, free-space refresh |
 | `0x4C500002` `MONITOR_SERVER_USB` | USB listings, close |
 
-Request: `monitor_request`, 288 bytes (command, device, generation, cursor, table_address, size_token, path of 256 bytes). Reply: `monitor_batch`, 4096 bytes. Commands: `BIND_TABLE` 1, `LIST` 2, `CLOSE` 3, `REFRESH_SIZE` 4. Status: `OK` 0, `OPEN_FAILED` 1, `NOT_BOUND` 2, `BAD_REQUEST` 3.
+Request: `monitor_request`, 288 bytes (command, device, generation, cursor, table_address, size_token, path of 256 bytes). Reply: `monitor_batch`, 4096 bytes. Commands: `BIND_TABLE` 1, `LIST` 2, `CLOSE` 3, `REFRESH_SIZE` 4, `PROBE_MMCE` 5. Status: `OK` 0, `OPEN_FAILED` 1, `NOT_BOUND` 2, `BAD_REQUEST` 3.
 
 `Platform::Broker` (`src/Platform/Broker.h`, `src/Platform/Broker.cpp`): one EE thread per server makes asynchronous `SifCallRpc` calls (`SIF_RPC_M_NOWAIT`) one at a time, with an alarm timeout built from 4 s alarm chunks. The storage code uses a 12 s timeout, longer than the monitor's 8 s `UNRESPONSIVE` limit (`src/Storage/Monitor.cpp:49-50`). A call that times out quarantines the broker: later calls return `UNAVAILABLE` until the late reply arrives.
 
@@ -458,7 +488,7 @@ Budgets:
 
 | Group | Files |
 |---|---|
-| Worker and devices | `Worker`, `Device` (device table), `Monitor` (EE side of the IOP monitor), `MonitorTable`, `SizeWait`, `BatchReader`, `Retry` |
+| Worker and devices | `Worker`, `Device` (device table), `Monitor` (EE side of the IOP monitor), `MonitorTable`, `SizeWait`, `BatchReader`, `Retry`, `DiscInfo` (reads `SYSTEM.CNF` once per disc, publishes the title ID) |
 | Listings and Files | `Directory`, `EntryKind`, `EntryOrder`, `SortMode`, `FileDate`, `CardClock`, `FileName`, `FileSize`, `FolderAccess`, `Path` |
 | File operations | `FileOps` (copy, move, delete, rename by copy, new folder, paste), `OperationPlan`, `TreeCopy`, `TreeDelete`, `TreeSupport`, `CopyResume`, `ReplaceItem`, `ReplaceFlow`, `TransferRules`, `Clipboard`, `ItemList`, `TextFile` |
 | Apps | `AppDiscovery`, `AppCatalogue`, `AppList`, `AppMerge`, `AppCacheFormat`, `AppCacheStore`, `VolumeWalk`, `WalkRules`, `FolderStack`, `VolumeIdentity`, `VolumeIdentityRead` |
@@ -486,8 +516,8 @@ No device on this program can rename a file; rename and replace are implemented 
 | Shell and frame | `Shell`, `FrameDirty`, `Veil`, `ContentDim`, `Appearance`, `ButtonMap`, `Layout` (5% safe area) |
 | Screens | `HomeScreen`, `HomeScene`, `AppsScreen`, `AppsFilter`, `AppsMenu`, `FilesScreen`, `FilesActions`, `HexView`, `HexViewText`, `SettingsScreen`, `SettingsRows`, `DeviceRail`, `TopBar` |
 | Overlays | `OptionsMenu`, `PinMenu`, `HelpOverlay`, `HelpRows`, `ConfirmDialog`, `ConfirmQuestion`, `ConfirmBody`, `TextEntry`, `KeyGrid`, `LaunchNotice`, `LaunchText`, `OperationReadout`, `ButtonStrip`, `StripFit` |
-| Home pins | `PinCarousel`, `PinMotion`, `PinReorder`, `PinCaption` |
-| Cubes and icons | `CubeView`, `CubeDraw`, `CubePanels`, `GlassLook`, `AppColour`, `AppIcon`, `IconStore`, `IconMesh` |
+| Home pins | `HomeEntries` (the disc entry first while a disc is readable, then the pins), `PinCarousel`, `PinMotion`, `PinReorder`, `PinCaption` |
+| Cubes and icons | `CubeView`, `CubeDraw` (also the glass disc with groove diffraction colour), `CubePanels`, `GlassLook`, `AppColour`, `AppIcon`, `IconStore`, `IconMesh` |
 | Chrome and primitives | `Backdrop`, `ChromeBake`, `Palette`, `Widgets` (shared primitives; screens do not call `DrawList` for a shape a widget can draw), `RoundedRect` (2 px corners), `Swatch`, `StepperArrow`, `ProgressBar`, `PulseSquare`, `EmptyState`, `ClockLabel`, `FocusGlide`, `PanelRise`, `PendingValue`, `MarkSet`, `SortCarry`, `Fonts` |
 
 Sections: Home, Apps, Files, Settings (`src/Ui/Shell.h:26-33`). Apps and Files have a device rail on the left; Left and Right move between rail and main pane.
@@ -499,6 +529,7 @@ Sections: Home, Apps, Files, Settings (`src/Ui/Shell.h:26-33`). Apps and Files h
 | `Launch` | Launch sequence and service restore. |
 | `ElfCheck` | Header-only ELF check with a result per failure (`FILE_MISSING`, `NOT_ELF`, `NOT_MIPS`, ...). |
 | `LaunchArgs`, `LaunchArgsFile` | Parse and read the `.arg` sidecar. |
+| `SystemCnf` | Parse `SYSTEM.CNF` (`BOOT2` before `BOOT`, keys not case-sensitive) and make the title ID from the boot path. |
 
 ### `iop/monitor`
 

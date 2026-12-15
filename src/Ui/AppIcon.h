@@ -2,6 +2,7 @@
 
 #include "Gs/DrawList.h"
 #include "Storage/Path.h"
+#include "Ui/CubeDraw.h"
 #include "Ui/CubeView.h"
 #include "Ui/IconStore.h"
 
@@ -24,4 +25,16 @@ namespace Ui
     // more of the budget of the frame. The pose must not be mirrored.
     [[nodiscard]] bool DrawAppIcon(Gs::DrawList& list, const Storage::Path& program, const CubeShape& shape,
                                    const CubePose& pose, float opacity, bool isFocused);
+
+    // The floor under an icon: the line of the floor in pixels, and the area that shows the reflection.
+    struct IconFloor
+    {
+        float Y;
+        ReflectionArea Area;
+    };
+
+    // Draws the icon as `DrawAppIcon` does, and its mirror image in `floor` if the budget of the frame has room for
+    // it.
+    [[nodiscard]] bool DrawAppIcon(Gs::DrawList& list, const Storage::Path& program, const CubeShape& shape,
+                                   const CubePose& pose, float opacity, bool isFocused, const IconFloor& floor);
 }

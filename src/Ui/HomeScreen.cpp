@@ -3,6 +3,7 @@
 #include "Motion/Timeline.h"
 #include "Storage/Pins.h"
 #include "Ui/EmptyState.h"
+#include "Ui/HomeEntries.h"
 #include "Ui/Layout.h"
 #include "Ui/Palette.h"
 #include "Ui/PinCaption.h"
@@ -25,6 +26,10 @@ namespace Ui
             {"S", "Reorder"},
         };
 
+        constexpr Hint DISC_HINTS[] = {
+            {"X", "Start"},
+        };
+
         constexpr Hint HELD_HINTS[] = {
             {"X", "Drop"},
             {"O", "Cancel"},
@@ -35,32 +40,51 @@ namespace Ui
 
         constexpr std::string_view EMPTY_TEXT = "Nothing pinned yet";
 
-        // Keeps the focus on a pin that exists and gives new pins their motion. The cubes start again at rest if a pin
-        // was added or removed, and the cubes that stay keep their turn.
+        // The focus stays on the same pin when the disc entry comes or goes in front of the pins.
+        i32 FocusAfterDiscChange(const i32 focus, const bool hasDisc)
+        {
+            return hasDisc ? focus + 1 : std::max(0, focus - 1);
+        }
+
+        // Keeps the focus on an entry that exists and gives new entries their motion. The cubes start again at rest if
+        // an entry was added or removed, and the cubes that stay keep their turn. A disc that arrives gets the focus,
+        // and the carousel turns to it from the pin that had the focus.
         void SyncHome(HomeState& state)
         {
-            const bool isChanged = state.SeenPinVersion != Storage::PinVersion();
+            SyncHomeEntries();
+
+            const bool isDiscChanged = state.HasSeenDisc != HasDiscEntry();
+            const bool isChanged = state.SeenPinVersion != Storage::PinVersion() || isDiscChanged;
 
             if (isChanged)
             {
                 Release(state.Reorder);
                 state.SeenPinVersion = Storage::PinVersion();
+                state.HasSeenDisc = HasDiscEntry();
                 Motion::Restart(state.Active);
             }
 
-            const i32 count = static_cast<i32>(Storage::PinCount());
+            if (isDiscChanged) state.Focus = FocusAfterDiscChange(state.Focus, HasDiscEntry());
+
+            const i32 count = static_cast<i32>(HomeEntryCount());
 
             state.Focus = std::clamp(state.Focus, 0, std::max(0, count - 1));
-            if (isChanged) RebuildCarousel(state.Carousel, Storage::PinCount(), state.Focus);
-            SyncCarousel(state.Carousel, Storage::PinCount(), state.Focus);
+            if (isChanged) RebuildCarousel(state.Carousel, HomeEntryCount(), state.Focus);
+            SyncCarousel(state.Carousel, HomeEntryCount(), state.Focus);
+
+            if (!isDiscChanged || !HasDiscEntry()) return;
+
+            state.Focus = 0;
+            FocusCarousel(state.Carousel, state.Focus);
         }
 
         void MoveFocus(HomeState& state, const Platform::PadState pad)
         {
-            const i32 last = static_cast<i32>(Storage::PinCount()) - 1;
+            const i32 last = static_cast<i32>(HomeEntryCount()) - 1;
+            const i32 first = state.Reorder.IsHeld ? static_cast<i32>(FirstPinEntry()) : 0;
             const i32 focusBefore = state.Focus;
 
-            if (pad.DidRepeat(Platform::Button::LEFT)) state.Focus = std::max(0, state.Focus - 1);
+            if (pad.DidRepeat(Platform::Button::LEFT)) state.Focus = std::max(first, state.Focus - 1);
             if (pad.DidRepeat(Platform::Button::RIGHT)) state.Focus = std::min(last, state.Focus + 1);
 
             if (state.Focus == focusBefore)
@@ -77,7 +101,9 @@ namespace Ui
         {
             if (IsMoved(state.Reorder))
             {
-                Storage::MovePin(static_cast<usize>(state.Reorder.Origin), static_cast<usize>(state.Reorder.Target));
+                const i32 first = static_cast<i32>(FirstPinEntry());
+                Storage::MovePin(static_cast<usize>(state.Reorder.Origin - first),
+                                 static_cast<usize>(state.Reorder.Target - first));
                 RestampCarousel(state.Carousel);
             }
 
@@ -100,7 +126,9 @@ namespace Ui
         {
             if (!state.Reorder.IsHeld) return false;
 
-            MoveHeld(state.Reorder, state.Focus, static_cast<i32>(Storage::PinCount()));
+            // A pin does not move in front of the disc entry.
+            state.Focus = std::max(state.Focus, static_cast<i32>(FirstPinEntry()));
+            MoveHeld(state.Reorder, state.Focus, static_cast<i32>(HomeEntryCount()));
 
             if (pad.WasPressed(Platform::Button::SQUARE) || pad.WasPressed(Platform::Button::CROSS)) DropPin(state);
             if (pad.WasPressed(Platform::Button::CIRCLE)) CancelPin(state);
@@ -110,7 +138,7 @@ namespace Ui
 
         void PickUpPin(HomeState& state)
         {
-            if (Storage::PinCount() < 2) return;
+            if (Storage::PinCount() < 2 || state.Focus < static_cast<i32>(FirstPinEntry())) return;
 
             PickUp(state.Reorder, state.Focus);
             HoldCarousel(state.Carousel, true);
@@ -125,7 +153,7 @@ namespace Ui
     void UpdateHome(HomeState& state, const Platform::PadState pad, Storage::Path& launch, Storage::Pin& options)
     {
         SyncHome(state);
-        if (Storage::PinCount() == 0) return;
+        if (HomeEntryCount() == 0) return;
 
         MoveFocus(state, pad);
         TurnCarousel(state.Carousel, state.Focus);
@@ -133,8 +161,11 @@ namespace Ui
         if (UpdateHeldPin(state, pad)) return;
 
         if (pad.WasPressed(Platform::Button::SQUARE)) PickUpPin(state);
-        if (pad.WasPressed(Platform::Button::CROSS)) launch = Storage::PinAt(static_cast<usize>(state.Focus)).File;
-        if (pad.WasPressed(Platform::Button::TRIANGLE)) options = Storage::PinAt(static_cast<usize>(state.Focus));
+
+        const Storage::Pin& entry = HomeEntryAt(static_cast<usize>(state.Focus));
+
+        if (pad.WasPressed(Platform::Button::CROSS)) launch = entry.File;
+        if (pad.WasPressed(Platform::Button::TRIANGLE) && !IsDiscEntry(entry)) options = entry;
     }
 
     void DrawHome(Gs::DrawList& list, const HomeState& state, const Fonts& fonts)
@@ -151,13 +182,14 @@ namespace Ui
 
     bool HasHomeScene()
     {
-        return Storage::PinCount() > 0;
+        return HomeEntryCount() > 0;
     }
 
     Strip HomeStrip(const HomeState& state)
     {
         if (!HasHomeScene()) return {{}, {HELP_BUTTONS, "Help"}, false};
         if (state.Reorder.IsHeld) return {HELD_HINTS, {BROWSE_BUTTONS, "Move"}, false};
+        if (HasDiscEntry() && state.Focus == 0) return {DISC_HINTS, {BROWSE_BUTTONS, "Browse"}, false};
 
         return {Storage::PinCount() > 1 ? std::span<const Hint>(REORDER_HINTS) : std::span<const Hint>(HINTS),
                 {BROWSE_BUTTONS, "Browse"}, false};

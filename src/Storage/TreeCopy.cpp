@@ -2,6 +2,7 @@
 
 #include "Core/FixedString.h"
 #include "Core/Log.h"
+#include "Storage/BlockRead.h"
 #include "Storage/CopyResume.h"
 #include "Storage/FileTree.h"
 #include "Storage/TransferRules.h"
@@ -322,7 +323,7 @@ namespace Storage
                 if (reopened != TreeResult::PENDING) return reopened;
             }
 
-            const int count = static_cast<int>(read(input, block, BLOCK_BYTES));
+            const int count = ReadPieces(input, block, BLOCK_BYTES, ReadPieceOf(openSource.View(), BLOCK_BYTES));
             if (count < 0)
             {
                 Core::Log("Storage: Failed to read for %s", openFile.CStr());

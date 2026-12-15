@@ -1,5 +1,6 @@
 #include "Ui/ConfirmDialog.h"
 
+#include "Core/Round.h"
 #include "Gs/Display.h"
 #include "Gs/Font.h"
 #include "Ui/Layout.h"
@@ -133,7 +134,7 @@ namespace Ui
         {
             const auto mix = [position](const i32 from, const i32 to)
             {
-                return from + static_cast<i32>(std::lround(static_cast<float>(to - from) * position));
+                return from + Core::RoundToInt(static_cast<float>(to - from) * position);
             };
 
             return {mix(first.X, second.X), mix(first.Y, second.Y), mix(first.Width, second.Width),

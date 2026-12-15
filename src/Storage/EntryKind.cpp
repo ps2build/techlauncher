@@ -13,9 +13,9 @@ namespace Storage
         constexpr u32 EXTENDED_TYPE_FOLDER = 0x1000;
     }
 
-    DriverStyle StyleOf(const DeviceId id)
+    DriverStyle StyleOf(const DeviceId)
     {
-        return id == DeviceId::USB ? DriverStyle::EXTENDED : DriverStyle::BASIC;
+        return DriverStyle::BASIC;
     }
 
     Platform::IopFolderLayout FolderLayoutOf(const DriverStyle style)

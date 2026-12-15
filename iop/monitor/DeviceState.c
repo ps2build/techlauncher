@@ -71,11 +71,40 @@ int monitor_classify_card_status(const int status)
     return is_missing ? MONITOR_PROBE_MISSING : MONITOR_PROBE_UNKNOWN;
 }
 
-int monitor_is_directory_mode(const int is_usb, const unsigned int mode)
+int monitor_is_directory_mode(const unsigned int mode)
 {
-    if (is_usb) return (mode & MONITOR_MODE_USB_TYPE_MASK) == MONITOR_MODE_USB_DIRECTORY;
-
     return (mode & MONITOR_MODE_CARD_DIRECTORY) != 0;
+}
+
+enum monitor_disc_class monitor_classify_disc(const int type)
+{
+    if (type == MONITOR_DISC_NONE) return MONITOR_DISC_EMPTY;
+    if (type < 0 || (type >= MONITOR_DISC_DETECTING && type <= MONITOR_DISC_DETECTING_DVD_DUAL))
+        return MONITOR_DISC_SPINNING;
+
+    const int is_game = type >= MONITOR_DISC_PS1_CD && type <= MONITOR_DISC_PS2_DVD;
+    return is_game || type == MONITOR_DISC_DVD_VIDEO ? MONITOR_DISC_READABLE : MONITOR_DISC_OTHER;
+}
+
+int monitor_disc_media_mode(const int type)
+{
+    return type == MONITOR_DISC_PS2_DVD || type == MONITOR_DISC_DVD_VIDEO ? MONITOR_MEDIA_MODE_DVD
+                                                                           : MONITOR_MEDIA_MODE_CD;
+}
+
+int monitor_watch_disc(struct monitor_disc_watch* const watch, const int type)
+{
+    if (type < 0) return 0;
+
+    if (type != watch->type)
+    {
+        watch->type = type;
+        watch->repeats = 0;
+    }
+
+    if (watch->repeats < MONITOR_DISC_STEADY_POLLS) watch->repeats++;
+
+    return watch->repeats >= MONITOR_DISC_STEADY_POLLS;
 }
 
 int monitor_is_refresh_open(const uint64_t elapsed_ticks)

@@ -1,5 +1,7 @@
 #include "Ui/VignetteBake.h"
 
+#include "Core/Round.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -77,7 +79,7 @@ namespace Ui
             {
                 const float opacity = VignetteOpacityAt(CellCentre(column, VIGNETTE_CELL_X), y);
 
-                levels[row * VIGNETTE_MAP_WIDTH + column] = static_cast<u8>(std::lround(opacity * 128.0f));
+                levels[row * VIGNETTE_MAP_WIDTH + column] = static_cast<u8>(Core::RoundToInt(opacity * 128.0f));
             }
         }
     }

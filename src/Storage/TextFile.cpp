@@ -1,5 +1,6 @@
 #include "Storage/TextFile.h"
 
+#include "Storage/BlockRead.h"
 #include "Storage/Path.h"
 
 #include <cerrno>
@@ -55,7 +56,7 @@ namespace Storage
 
             // Without a size, one more byte than `capacity` shows that the file is too large.
             const usize wanted = isMeasured ? fileSize : capacity + 1;
-            size = std::fread(buffer, 1, wanted, file);
+            size = ReadStream(file, buffer, wanted);
 
             if (std::ferror(file) != 0) return ReadResult::FAILED;
             if (isMeasured && size != fileSize) return ReadResult::FAILED;
@@ -88,7 +89,7 @@ namespace Storage
         error = 0;
         errno = 0;
 
-        FILE* const file = std::fopen(path, "rb");
+        FILE* const file = OpenStream(path);
         if (file == nullptr)
         {
             error = errno;

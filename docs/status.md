@@ -1,6 +1,6 @@
 # Status
 
-State of the techlauncher work on 2026-12-13. This file is the canonical list of merged work, in-flight branches, open findings, open questions and remaining plan items.
+State of the techlauncher work on 2026-12-14. This file is the canonical list of merged work, in-flight branches, open findings, open questions and remaining plan items.
 Decisions are in the plan. Hardware facts are in [hardware-findings.md](hardware-findings.md). `cNNN` is comment NNN on Windshift ticket PS2-264.
 
 ## Repository
@@ -48,6 +48,7 @@ Decisions are in the plan. Hardware facts are in [hardware-findings.md](hardware
 | 0b3cdcf | Merge ps2-264-console-feedback | 480i default, Triangle fallback 480i, stripes removed, Video row applies on Cross | c709, c722, c724 |
 | 09817ce | Merge ps2-264-text-on-hardware | Half-pixel UV offset on textured sprites | c710, c730 |
 | 950808d | Merge ps2-264-large-icons | Vertex limit 6,144, per-icon memory, icons over 2,048 vertices draw only when focused | c732 |
+| see `git log --first-parent main` | Merge ps2-264-disc-mmce | Disc device, Home disc entry with title ID, PS2 and PS1 disc start, MMCE SD browse; also all ps2-264-icon-culling commits (icon culling, floor reflections). Independent check 2026-12-14: 9 findings, 5 fixed, 2 were no-ops, 1 deferred (below), 1 not applicable. Independent check of the bus, cache, speed and size commits 2026-12-15: 4 findings fixed (copy read size came from the destination device, MMCE probe count, stale docs, self include); these fixes have no console run. Console: steady disc, title ID, PS2 and PS1 start. | D66 to D78 |
 
 Host tests on 950808d: Icon 33,678, IconRender 172, AppCache 10,333, Tests 2,991, VideoMode 0 failures, all others pass (c732). Build has zero warnings.
 
@@ -59,9 +60,7 @@ All worktrees belong to the `launcher` repository. Show the commits a branch add
 
 | Branch | Worktree | Base | Last commit | Purpose | Verification | Left to do | Source |
 |---|---|---|---|---|---|---|---|
-| ps2-264-usb-free-space | `scratch/wt/usbspace` | ff15d03 | 174b541 "Defer first USB size read" (8 commits) | USB free space on the rail and in the room check, without iomanX: the monitor wraps ROM ioman AddDrv and calls the mass device's devctl | Round 1 (178c1fb): "not safe to merge", 2 medium (stale size refuses a valid copy for 10 s; first read scans the whole FAT under the driver lock). Fix round committed (5e162a1, 459fcd1, 174b541): fresh size before the room check, first read deferred until idle, EE never waits, large unknown-FSINFO volumes skipped, read duration logged. Round 2 verifier result: not recorded (run folder `scratch/wt/verify_usbspace_run`). | Independent verify of the fix round; merge main (branch is behind 0b3cdcf..950808d); console run with the 123 GB stick to measure the read time | c705, c723 |
-| ps2-264-folder-rename | `scratch/wt/renamecache` | 0b3cdcf | 09e7514 "Wrap long comments" (6 commits) | Rename for folders on cards and USB (pins inside a renamed folder are dropped); launcher.cache written on launch only when changed; buttons held at boot gated until release | Implementer plus independent verifier started (c724). Result: not recorded. | Verify, merge main, console look | c717, c718, c724 |
-| ps2-264-smooth-vignette | `scratch/wt/vignette` | 0b3cdcf | b4c166b "Draw vignette from alpha map" (3 commits) | Same vignette look drawn from a baked, dithered alpha-map texture with bilinear filtering, in place of the 16x9 quad grid | Verifier checkouts exist (`scratch/wt/vverify-base` at 0b3cdcf, `scratch/wt/vverify-new` at b4c166b, `scratch/wt/vig_verify`). Result: not recorded. | Verify, console look before merge (owner's rule for this change) | c727, c729 |
+| ps2-264-usb-free-space | `scratch/wt/usbspace` | ff15d03 | 174b541 "Defer first USB size read" (8 commits) | USB free space on the rail and in the room check, without iomanX: the monitor wraps ROM ioman AddDrv and calls the mass device's devctl | Round 1 (178c1fb): "not safe to merge", 2 medium (stale size refuses a valid copy for 10 s; first read scans the whole FAT under the driver lock). Fix round committed (5e162a1, 459fcd1, 174b541): fresh size before the room check, first read deferred until idle, read duration logged. Round 2 (2026-12-15): 3 medium, fixed. The monitor now checks the free count when a volume mounts and never starts a long read; a failed request is repeated after about 10 s. Three later reviews found low findings only, fixed. Not run: console, exFAT, two sticks, a copy that the room check refuses. | Conflicts with `ps2-264-disc-mmce` in `Monitor.c`, `Protocol.h`, `Iop.h`, `Monitor.cpp` and `Worker.cpp`: merge that branch first, then make sure that the `AddDrv` hook still works after `iomanx` loads; console run with the 123 GB stick to measure the read time | c705, c723 |
 | ps2-264-remove-vignette | `scratch/wt/novignette` | 0b3cdcf | b52cb0d "Remove backdrop vignette" | Remove the vignette | Builds, zero warnings | Set aside by the owner ("I like the vignette"). Do not merge unless the smooth vignette fails. | c727, c729 |
 
 ### Other in-flight work outside branches
@@ -103,6 +102,9 @@ The other folders in `scratch/wt` (`*_run`, `caps`, `shots`, `ht*`, scripts) are
 
 | Finding | Severity | Where | Source |
 |---|---|---|---|
+| The disc retry work (back-off after 5 failed mounts, content check of the root and `SYSTEM.CNF`, title read retry) is on `ps2-264-disc-retry`, on top of `ps2-264-disc-mmce`. Do not merge it before a console test is good: on the console the disc did not read with its first commit (PCSX2 is good), and the second commit has no console result. For that test, use the branch `ps2-264-disc-probe-screen` (test build, do not merge): it shows the probe steps on Home, see `docs/disc-probe-screen.md` there. Resume with a build that shows the probe steps on the screen, because the IOP reset cuts the ps2link log. | High | `iop/monitor/Monitor.c` `probe_disc`, `src/Storage/DiscInfo.cpp` | Console 2026-12-14 |
+| Started as a memory card system update, the disc reads only sometimes and does not always spin up (FMCB and ps2link are good). The launcher misses a drive init that the console menu does. Deferred until the memory card update release. | Medium | IOP start, `iop/monitor/Monitor.c` `poll_disc` | Console 2026-12-14 |
+| A slow or failing `SYSTEM.CNF` read on the disc blocks the worker tick, and with it a power-off request, until cdfs gives up (up to 32 retries). Needs a time limit on the read or a skip while power off is pending. | Low | `src/Storage/DiscInfo.cpp`, `src/Storage/LaunchCheck.cpp` | Disc review 2026-12-14 |
 | Large icons: a 6,144-vertex mesh costs about 84 percent of a frame in PCSX2 and drops Home to 57 fps | Medium | Icon draw | c732 |
 | Large icons: Apps draws tiles in order from one shared vertex budget, so after a large focused icon the later tiles fall back to cubes | Medium | Apps | c732 |
 | Large icons, lows: 6,144 is a guess; fixed 526 KB retry buffer although the size is known; no slack for oversized compressed textures; moved-from IconBytes keeps stale fields; stale comment; nothrow new costs about 2.5 ms on failure; ViewIconAsset offset alignment unchecked; negative light value cast to u8 (IconMesh.cpp:218) | Low | Icons | c732 |
@@ -116,7 +118,7 @@ The other folders in `scratch/wt` (`*_run`, `caps`, `shots`, `ht*`, scripts) are
 | Home light shafts and floor glow band in the 16-bit frame on the console | Medium | HomeScene | c728 |
 | Real save icons draw wrong (see in-flight table) | High | Icons | c728, c730 |
 | Real save icons (icon.sys/.icn) draw upside down on the console; the placeholder cube is correct. Icon Y is negative upward, so screen Y must follow icon Y directly; the launcher transform likely negates Y | High | Icons | c734, c735 |
-| BOOT settings icon (`BOOT.icn`, 1,320 vertices): parts of the geometry flicker in and out as it turns, on the console. The mesh is not closed (4 edges used once, the other 658 shared by 2 triangles with opposite winding), so `OrientationOf` returns 0, no triangle is culled, and back faces are drawn and ordered only by the 256-bin painter sort (`src/Ui/IconMesh.cpp` SelectTriangles/BinStarts), so back and front faces trade places. DKWDRV is closed (162 edges, all pairs) and is culled. Proposed fix: when every shared edge has opposite winding, take the orientation from the signed volume even with a few open edges, so back faces are culled; else consider a depth test. Not started (no new agents after c740) | High | Icons | console report 2026-12-13 |
+| Launching ps2link from the launcher on the console fails since one of the 2026-12-13 merges (owner suspects a video mode conflict). Suspects: launch-time cache flush (folder-rename merge), GS state from the vignette alpha test. Not investigated | High | Launch | console report 2026-12-13 |
 | Folder rename: the rename watch is a single slot; a second rename queued while the first runs overwrites it, so the first folder keeps a stale pin and the second loses its pins before its rename ends (reproduced in PCSX2). Fix: one watch per queued job (`src/Ui/FilesScreen.cpp` WatchRename/FinishRename) | Medium | Files | verifier of ps2-264-folder-rename |
 | Cache: a failed cache write still marks the cache clean (`savedSignature` set before `BeginAppCacheWrite`, result never reported), so later checks in the session skip the write; the next boot corrects it (`src/Storage/AppDiscovery.cpp:364`) | Medium | Storage | same |
 | Held-button gate arms once per boot only; a button held when the pad becomes ready again (re-plug, failed launch with Cross held) still gives a press (`src/Platform/Pad.cpp`, `PadMapping.h`) | Medium | Input | same |
@@ -150,7 +152,7 @@ The other folders in `scratch/wt` (`*_run`, `caps`, `shots`, `ht*`, scripts) are
 
 | Item | State | Source |
 |---|---|---|
-| MX4SIO and MMCE as native devices (SIO2 exclusion in the inventory; mmceman/mmcedrv, mx4sio_bd) | Not built. MMCE works today only as an ordinary memory card through rom0:MCMAN. | c657, c713 |
+| MX4SIO and MMCE as native devices (SIO2 exclusion in the inventory; mmceman/mmcedrv, mx4sio_bd) | MMCE SD card browse is on `ps2-264-disc-mmce` (rail rows MMCE 1 and MMCE 2). Open: an app on the SD card does not start, because the IOP reset before a launch removes `mmce0:`; pad and Apps lag while an MMCE is scanned. MX4SIO not built (D72). | c657, c713 |
 | HDD (ATA FAT/exFAT, APA/PFS) and hard disk manager | After the prototype; no console to test | c657, c662 |
 | NTFS | Later, as a full read/write driver; not in the prototype | c659 |
 | Network | Out for now | c657, c663 |
@@ -164,10 +166,11 @@ The other folders in `scratch/wt` (`*_run`, `caps`, `shots`, `ht*`, scripts) are
 | Home scene gradients for the 16-bit frame | Rework or remove; not started | c728 |
 | Text editor (opened from the Files menu) | After the prototype | c662, c670 |
 | Launch keys (held at boot, LAUNCHELF.CNF import) | On hold | c667 |
-| Start disc | No home after Tools removal; not built | c670 |
+| Start disc | Built on `ps2-264-disc-mmce`: Home disc entry with the title ID, Files `SYSTEM.CNF`. PS2 and PS1 starts pass on the console (2026-12-14). DVD video does not start (D70). | D68, D76 to D78 |
 | MechaCon version and model rows in About this console | Not built: no verified safe call | c652 |
 | Sidecar IRX bundle | After the prototype | c663 |
 | VU1 geometry and partial redraw | Not built; VU1 cube program was dropped (EE clipping) | c645, c648 |
 | Edge anti-aliasing (AA1) | Off; needs a console test | c613 |
+| Memory card update release: a build that installs as the system update on a memory card and starts at power on. Needs the drive init of the console menu (see open findings). | Wanted, not started | 2026-12-14 |
 | Own ELF loader with arguments and an option to keep the IOP state | Open | c599 |
 | Error screen for a failed launch | Not designed | c599 |

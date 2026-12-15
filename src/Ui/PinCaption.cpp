@@ -5,6 +5,7 @@
 #include "Motion/Loop.h"
 #include "Motion/Tween.h"
 #include "Storage/Pins.h"
+#include "Ui/HomeEntries.h"
 #include "Ui/Layout.h"
 #include "Ui/Palette.h"
 #include "Ui/Widgets.h"
@@ -60,8 +61,8 @@ namespace Ui
             DrawTextFittedCentred(list, fonts.Headline, CENTRE_X, NAME_CENTRE_Y, NAME_WIDTH, pin.Name.View(), color);
         }
 
-        // The line has the device, the size and a third item for the boot key. The third item is empty and keeps its
-        // gap. The device is left out if it has no name. The size is left out if it is 0.
+        // The line has the device and the size, centred as a group. The device is left out if it has no name. The size
+        // is left out if it is 0.
         void DrawDetails(Gs::DrawList& list, const Storage::Pin& pin, const float shown, const Fonts& fonts)
         {
             const Gs::Color color = WithShown(Palette::DIM, shown);
@@ -69,12 +70,13 @@ namespace Ui
             const Core::FixedString<16> size = Core::FormatByteSize(pin.Size);
             const std::string_view sizeText = pin.Size > 0 ? size.View() : "";
 
-            const i32 deviceWidth = pin.HasDevice ? Gs::MeasureText(*fonts.Body.Data, device) + LINE_ITEM_GAP : 0;
-            const i32 sizeWidth = pin.Size > 0 ? Gs::MeasureText(*fonts.Body.Data, sizeText) + LINE_ITEM_GAP : 0;
-            const i32 left = CENTRE_X - (deviceWidth + sizeWidth + LINE_ITEM_GAP) / 2;
+            const i32 deviceWidth = device.empty() ? 0 : Gs::MeasureText(*fonts.Body.Data, device);
+            const i32 sizeWidth = sizeText.empty() ? 0 : Gs::MeasureText(*fonts.Body.Data, sizeText);
+            const i32 gap = deviceWidth > 0 && sizeWidth > 0 ? LINE_ITEM_GAP : 0;
+            const i32 left = CENTRE_X - (deviceWidth + gap + sizeWidth) / 2;
 
             DrawTextMiddle(list, fonts.Body, left, LINE_CENTRE_Y, device, color);
-            DrawTextMiddle(list, fonts.Body, left + deviceWidth, LINE_CENTRE_Y, sizeText, color);
+            DrawTextMiddle(list, fonts.Body, left + deviceWidth + gap, LINE_CENTRE_Y, sizeText, color);
         }
 
         void DrawTicks(Gs::DrawList& list, const usize count, const i32 focus)
@@ -105,7 +107,7 @@ namespace Ui
             const float shown = Motion::ValueOf(carousel.Pins[i].Shown)[0];
             if (Alpha(shown) == 0) continue;
 
-            const Storage::Pin& pin = Storage::PinAt(static_cast<usize>(ShownIndex(order, static_cast<i32>(i))));
+            const Storage::Pin& pin = HomeEntryAt(static_cast<usize>(ShownIndex(order, static_cast<i32>(i))));
 
             DrawName(list, pin, static_cast<i32>(i) == focus, activeSeconds, shown, fonts);
             DrawDetails(list, pin, shown, fonts);

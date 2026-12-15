@@ -42,6 +42,12 @@ I_WaitSema
 I_SignalSema
 thsemap_IMPORTS_end
 
+cdvdman_IMPORTS_start
+I_sceCdGetDiskType
+I_sceCdDiskReady
+I_sceCdMmode
+cdvdman_IMPORTS_end
+
 ioman_IMPORTS_start
 I_getstat
 I_dopen

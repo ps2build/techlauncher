@@ -14,7 +14,14 @@
 
 #include "bdm_irx.h"
 #include "bdmfs_fatfs_irx.h"
+#include "cdfs_irx.h"
+#include "iomanx_irx.h"
+#include "mcman_irx.h"
+#include "mmceman_irx.h"
 #include "monitor_irx.h"
+#include "padman_irx.h"
+#include "poweroff_irx.h"
+#include "sio2man_irx.h"
 #include "usbd_irx.h"
 #include "usbmass_bd_irx.h"
 
@@ -22,18 +29,6 @@ namespace Platform
 {
     namespace
     {
-        bool LoadRomModule(const char* const path)
-        {
-            const i32 id = SifLoadModule(path, 0, nullptr);
-            if (id < 0)
-            {
-                Core::Log("Iop: Failed to load %s (%d)", path, static_cast<int>(id));
-                return false;
-            }
-
-            return true;
-        }
-
         bool LoadEmbeddedModule(const char* const name, unsigned char* const image, const u32 size)
         {
             i32 result = 0;
@@ -105,15 +100,35 @@ namespace Platform
 
     bool LoadControllerModules()
     {
-        const bool isManagerLoaded = LoadRomModule("rom0:SIO2MAN");
-        const bool isPadLoaded = LoadRomModule("rom0:PADMAN");
+        const bool isManagerLoaded = LoadEmbeddedModule("sio2man", sio2man_irx, size_sio2man_irx);
+        const bool isPadLoaded = LoadEmbeddedModule("padman", padman_irx, size_padman_irx);
 
         return isManagerLoaded && isPadLoaded;
     }
 
     void LoadMemoryCardModules()
     {
-        LoadRomModule("rom0:MCMAN");
+        LoadEmbeddedModule("mcman", mcman_irx, size_mcman_irx);
+    }
+
+    void LoadPowerModule()
+    {
+        LoadEmbeddedModule("poweroff", poweroff_irx, size_poweroff_irx);
+    }
+
+    void LoadFileManagerModule()
+    {
+        LoadEmbeddedModule("iomanx", iomanx_irx, size_iomanx_irx);
+    }
+
+    void LoadMmceModule()
+    {
+        LoadEmbeddedModule("mmceman", mmceman_irx, size_mmceman_irx);
+    }
+
+    void LoadDiscModule()
+    {
+        LoadEmbeddedModule("cdfs", cdfs_irx, size_cdfs_irx);
     }
 
     void LoadUsbModules()

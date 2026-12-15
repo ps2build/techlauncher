@@ -185,6 +185,34 @@ namespace Storage
             }
         }
 
+        bool IsLowerLetter(const u32 codePoint)
+        {
+            const char ascii = AsciiOfCodePoint(codePoint);
+            return ascii >= 'a' && ascii <= 'z';
+        }
+
+        u32 LastCodePointOf(const std::string_view text)
+        {
+            usize start = text.size() - 1;
+            while (start > 0 && (static_cast<u8>(text[start]) & 0xC0u) == 0x80u) start--;
+
+            usize used = 1;
+            return DecodeUtf8(text.substr(start), used);
+        }
+
+        // Some cards have a line break inside a word, and a space there would split the word. The break is inside a
+        // word if it has a lowercase letter on each side.
+        bool NeedsSpaceAtBreak(const std::string_view first, const std::string_view second)
+        {
+            usize used = 1;
+            const u32 before = LastCodePointOf(first);
+            const u32 after = DecodeUtf8(second, used);
+
+            if (AsciiOfCodePoint(before) == ' ' || AsciiOfCodePoint(after) == ' ') return false;
+
+            return !(IsLowerLetter(before) && IsLowerLetter(after));
+        }
+
         bool IsNameCharacter(const u8 byte)
         {
             return byte >= 0x20 && byte < 0x7F && byte != '/' && byte != '\\' && byte != ':';
@@ -234,9 +262,12 @@ namespace Storage
 
         if (!icon.HasLineBreak) return Core::FixedString<128>(title);
 
-        line.Append(title.substr(0, icon.LineBreak));
-        line.Append(" ");
-        line.Append(title.substr(icon.LineBreak));
+        const std::string_view first = title.substr(0, icon.LineBreak);
+        const std::string_view second = title.substr(icon.LineBreak);
+
+        line.Append(first);
+        if (NeedsSpaceAtBreak(first, second)) line.Append(" ");
+        line.Append(second);
         return line;
     }
 

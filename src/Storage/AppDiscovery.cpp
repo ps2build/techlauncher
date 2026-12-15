@@ -215,7 +215,11 @@ namespace Storage
 
         void UpdateVolumes()
         {
-            for (usize i = 0; i < DEVICE_COUNT; i++) UpdateVolume(static_cast<DeviceId>(i));
+            for (usize i = 0; i < DEVICE_COUNT; i++)
+            {
+                const DeviceId device = static_cast<DeviceId>(i);
+                if (HasAppFiles(device)) UpdateVolume(device);
+            }
         }
 
         usize OldestBlock()

@@ -1,5 +1,6 @@
 #include "Ui/Widgets.h"
 
+#include "Core/Round.h"
 #include "Motion/Activity.h"
 #include "Motion/Loop.h"
 #include "Ui/Palette.h"
@@ -132,14 +133,14 @@ namespace Ui
             const bool isHorizontal = rect.Width >= rect.Height;
             const float length = static_cast<float>(isHorizontal ? rect.Width : rect.Height);
             const i32 count =
-                std::max(2, static_cast<i32>(std::lround((length + DASH_GAP) / (DASH_LENGTH + DASH_GAP))));
+                std::max(2, Core::RoundToInt((length + DASH_GAP) / (DASH_LENGTH + DASH_GAP)));
             const float gap = (length - static_cast<float>(count) * DASH_LENGTH) / static_cast<float>(count - 1);
 
             for (i32 i = 0; i < count; i++)
             {
                 const float start = static_cast<float>(i) * (DASH_LENGTH + gap);
-                const i32 from = static_cast<i32>(std::lround(start));
-                const i32 to = static_cast<i32>(std::lround(start + DASH_LENGTH));
+                const i32 from = Core::RoundToInt(start);
+                const i32 to = Core::RoundToInt(start + DASH_LENGTH);
 
                 if (isHorizontal)
                 {
@@ -448,8 +449,8 @@ namespace Ui
             const float pointX = centreX + corners[i][0] * angleCos - corners[i][1] * angleSin;
             const float pointY = static_cast<float>(centreY) + corners[i][0] * angleSin + corners[i][1] * angleCos;
 
-            points[i] = {static_cast<i32>(std::lround(pointX * Gs::SUBPIXELS)),
-                         static_cast<i32>(std::lround(pointY * Gs::SUBPIXELS))};
+            points[i] = {Core::RoundToInt(pointX * Gs::SUBPIXELS),
+                         Core::RoundToInt(pointY * Gs::SUBPIXELS)};
         }
 
         list.DrawOutline(points, color);

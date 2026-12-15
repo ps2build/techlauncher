@@ -24,6 +24,9 @@ namespace Ui
         // The pin version that the carousel shows.
         u32 SeenPinVersion = 0;
 
+        // True if the carousel shows the disc entry.
+        bool HasSeenDisc = false;
+
         // The pin that the user holds to move it. The pin list changes when the user drops the pin.
         PinReorder Reorder;
     };
@@ -31,7 +34,8 @@ namespace Ui
     // Starts the name marquee again. Call it if Home becomes the current screen.
     void RestartHomeMarquee(HomeState& state);
 
-    // Moves the focus and the motion of the cubes by one frame. Square picks up the focused pin. While a pin is held,
+    // Moves the focus and the motion of the cubes by one frame. A disc that becomes ready is the first entry, and the
+    // carousel turns to it. Square picks up the focused pin. While a pin is held,
     // Left and Right move it, Square or Cross drops it in its new place, and Circle puts it back. The new order is
     // saved with the pins. Sets `launch` to the path of the pin if the user starts
     // it. Sets `options` to the focused pin if the user asks for its options.

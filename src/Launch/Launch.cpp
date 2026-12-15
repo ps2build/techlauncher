@@ -6,6 +6,7 @@
 #include "Platform/Exec.h"
 #include "Platform/Pad.h"
 #include "Platform/Vblank.h"
+#include "Storage/LaunchCheck.h"
 #include "Storage/Worker.h"
 
 namespace Launch
@@ -17,11 +18,22 @@ namespace Launch
             Platform::StopPad();
             Platform::StopVblankSignal();
             Storage::StopWorker();
-            Gs::ShowBlack(list);
+            Gs::ClearForNextProgram(list);
+        }
+
+        // The disc start resets the IOP, thus there is no way back after `StopServices`.
+        void StartDisc(Gs::DrawList& list)
+        {
+            const DiscBoot boot = Storage::CheckedDiscBoot();
+            Core::Log("Launch: Disc program %s", boot.Program.CStr());
+
+            StopServices(list);
+            Platform::StartDiscProgram(boot.Program.CStr(), boot.Kind == DiscBootKind::PS1);
         }
 
         void RestoreServices(const Services& services)
         {
+            Gs::ResumeOutput();
             Platform::StartVblankSignal();
             if (services.HasPad) Platform::StartPad();
             if (services.IsWorkerUsed) Storage::StartWorker();
@@ -33,6 +45,12 @@ namespace Launch
         Core::Log("Launch: Starting %s", path);
 
         Storage::PauseWorker();
+
+        if (Storage::IsDiscLaunch(path))
+        {
+            StartDisc(list);
+            return;
+        }
 
         LaunchArgs args;
         ReadLaunchArgs(path, args);

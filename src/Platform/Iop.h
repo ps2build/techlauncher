@@ -14,8 +14,20 @@ namespace Platform
     [[nodiscard]] bool LoadControllerModules();
 
     void LoadMemoryCardModules();
+    // The power service switches the network adapter off before the console, and reports the power button.
+    void LoadPowerModule();
+
+    // iomanX loads before the USB and MMCE drivers. With it, the ROM ioman gives every device in its own entry layout.
+    void LoadFileManagerModule();
+
+    // The MMCE driver needs SIO2MAN, MCMAN and iomanX. It shares the SIO2 bus with the pads only through the lock of
+    // a SIO2MAN newer than 1.1, thus the controller and card modules come from the SDK, not from the ROM.
+    void LoadMmceModule();
+
+    void LoadDiscModule();
+
     void LoadUsbModules();
 
-    // The memory card and USB modules must be on the IOP. Returns false if the module did not start.
+    // The memory card, disc and USB modules must be on the IOP. Returns false if the module did not start.
     [[nodiscard]] bool LoadMonitorModule();
 }

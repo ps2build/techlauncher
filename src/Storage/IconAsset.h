@@ -52,9 +52,12 @@ namespace Storage
         float Ambient[3];
 
         // 0 if the triangles do not enclose a volume: the viewer can see both sides of a triangle. Else the model is a
-        // closed solid, and the triangles that face the viewer are the ones for which `Orientation` times twice the
-        // signed area of the triangle on the screen (y down) is positive.
+        // solid, closed except for a few open edges, and the triangles that face the viewer are the ones for which
+        // `Orientation` times twice the signed area of the triangle on the screen (y down) is positive.
         i32 Orientation;
+
+        // The distance of the lowest vertex of all shapes below the centre, from 0 to 1. The y axis points down.
+        float Bottom;
 
         u32 PositionsAt;
         u32 NormalsAt;

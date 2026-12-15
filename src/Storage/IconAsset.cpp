@@ -1,5 +1,7 @@
 #include "Storage/IconAsset.h"
 
+#include "Core/Sort.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -59,6 +61,7 @@ namespace Storage
         {
             float Centre[3] = {};
             float Radius = 0.0f;
+            float Bottom = 0.0f;
         };
 
         // The sphere around the centre of the box of all vertices of all shapes, in file units on the view axes.
@@ -100,6 +103,7 @@ namespace Storage
                 }
             }
 
+            bounds.Bottom = high[1] - bounds.Centre[1];
             return bounds;
         }
 
@@ -145,22 +149,34 @@ namespace Storage
             return count;
         }
 
-        // True if each edge belongs to two triangles that go along it in opposite directions.
-        bool IsClosedSolid(const IcnModel& model)
+        // A solid may have open edges, at most one directed edge in `MAX_OPEN_EDGE_SHARE`.
+        constexpr usize MAX_OPEN_EDGE_SHARE = 24;
+
+        // True if each shared edge belongs to two triangles that go along it in opposite directions, and few edges
+        // are open.
+        bool IsNearlyClosedSolid(const IcnModel& model)
         {
             const std::unique_ptr<Edge[]> edgeStorage(new (std::nothrow) Edge[model.VertexCount]);
             if (!edgeStorage) return false;
 
             Edge* const edges = edgeStorage.get();
             const usize count = CollectEdges(model, edges);
-            std::sort(edges, edges + count, EdgeComesBefore);
+            Core::Sort(edges, count, EdgeComesBefore);
 
+            usize openCount = 0;
             usize at = 0;
             while (at < count)
             {
-                const bool isPair = at + 1 < count && edges[at].Low == edges[at + 1].Low && edges[at].High == edges[at + 1].High &&
-                                    edges[at].Direction != edges[at + 1].Direction;
-                if (!isPair) return false;
+                const bool isShared =
+                    at + 1 < count && edges[at].Low == edges[at + 1].Low && edges[at].High == edges[at + 1].High;
+                if (!isShared)
+                {
+                    openCount++;
+                    at++;
+                    continue;
+                }
+
+                if (edges[at].Direction == edges[at + 1].Direction) return false;
 
                 const bool isTriple = at + 2 < count && edges[at + 2].Low == edges[at].Low && edges[at + 2].High == edges[at].High;
                 if (isTriple) return false;
@@ -168,7 +184,7 @@ namespace Storage
                 at += 2;
             }
 
-            return count > 0;
+            return count > 0 && openCount * MAX_OPEN_EDGE_SHARE <= count;
         }
 
         // Six times the volume of the triangles, in the unit space of the header. The sign tells which way the corners go.
@@ -203,7 +219,7 @@ namespace Storage
 
         i32 OrientationOf(const IcnModel& model, const IconAssetHeader& header)
         {
-            if (!IsClosedSolid(model)) return 0;
+            if (!IsNearlyClosedSolid(model)) return 0;
 
             const float volume = SixVolumes(model, header);
             if (std::fabs(volume) < MIN_SOLID_VOLUME) return 0;
@@ -240,6 +256,7 @@ namespace Storage
             }
 
             header.Orientation = OrientationOf(model, header);
+            header.Bottom = std::clamp(bounds.Bottom * inverseRadius, 0.0f, 1.0f);
 
             header.PositionsAt = static_cast<u32>(layout.PositionsAt);
             header.NormalsAt = static_cast<u32>(layout.NormalsAt);
@@ -351,6 +368,7 @@ namespace Storage
         if (header->ShapeCount == 0 || header->ShapeCount > ICN_MAX_SHAPES) return {};
         if (header->TrackCount > ICN_MAX_FRAMES || header->KeyCount > ICN_MAX_KEYS) return {};
         if (header->Orientation < -1 || header->Orientation > 1) return {};
+        if (!(header->Bottom >= 0.0f && header->Bottom <= 1.0f)) return {};
 
         const bool isInside = IsInside(header->PositionsAt, vertices * header->ShapeCount, sizeof(IconVec), size) &&
                               IsInside(header->NormalsAt, vertices, sizeof(IconVec), size) &&

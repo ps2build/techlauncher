@@ -23,6 +23,9 @@ namespace Storage
     // True if the path is on a memory card. The memory card driver has 3 file handles for both slots.
     [[nodiscard]] bool IsMemoryCardPath(std::string_view path);
 
+    // False if `path` is on a device that cannot be written, for example a disc. A path on no known device is writable.
+    [[nodiscard]] bool IsWritablePath(std::string_view path);
+
     // True if the path starts with a device name and a ':', like "mc0:" or "host:". The name has no '/' or '\'. The
     // device can be any device, also a device that `FindDevice` does not know.
     [[nodiscard]] bool HasDevicePrefix(std::string_view path);

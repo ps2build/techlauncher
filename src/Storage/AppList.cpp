@@ -1,5 +1,6 @@
 #include "Storage/AppList.h"
 
+#include "Core/Sort.h"
 #include "Storage/FileName.h"
 
 #include <algorithm>
@@ -209,7 +210,7 @@ namespace Storage
                    0;
         };
 
-        std::sort(_slots.get(), _slots.get() + _count, comesBefore);
+        Core::Sort(_slots.get(), _count, comesBefore);
     }
 
     void AppList::Clear()

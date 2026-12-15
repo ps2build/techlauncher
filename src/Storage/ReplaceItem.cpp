@@ -2,6 +2,7 @@
 
 #include "Core/Crc32.h"
 #include "Core/Log.h"
+#include "Storage/BlockRead.h"
 #include "Platform/Deadline.h"
 #include "Storage/FileTree.h"
 #include "Storage/ReplaceFlow.h"
@@ -61,7 +62,8 @@ namespace Storage
             if (file < 0) return false;
 
             const bool isRead = lseek(file, static_cast<off_t>(offset), SEEK_SET) == static_cast<off_t>(offset);
-            const int result = isRead ? static_cast<int>(read(file, block, BLOCK_BYTES)) : -1;
+            const usize piece = ReadPieceOf(path.View(), BLOCK_BYTES);
+            const int result = isRead ? ReadPieces(file, block, BLOCK_BYTES, piece) : -1;
 
             close(file);
             count = result > 0 ? static_cast<usize>(result) : 0;

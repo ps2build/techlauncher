@@ -97,6 +97,7 @@ namespace Storage
         FlushConfig();
         Core::Log("Console: Power off");
 
-        if (!Platform::PowerOffConsole()) Core::Log("Console: The power off command failed");
+        Platform::PowerOffConsole();
+        Core::Log("Console: The power off command failed");
     }
 } // namespace Storage

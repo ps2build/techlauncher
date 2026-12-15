@@ -12,14 +12,20 @@ _Static_assert(MONITOR_ERROR_NO_ENTRY == ENOENT, "ENOENT");
 _Static_assert(MONITOR_ERROR_NO_DEVICE_ADDRESS == ENXIO, "ENXIO");
 _Static_assert(MONITOR_ERROR_NO_DEVICE == ENODEV, "ENODEV");
 _Static_assert(MONITOR_ERROR_NO_FORMAT == EFORMAT, "EFORMAT");
-_Static_assert(MONITOR_MODE_USB_TYPE_MASK == FIO_S_IFMT, "FIO_S_IFMT");
-_Static_assert(MONITOR_MODE_USB_DIRECTORY == FIO_S_IFDIR, "FIO_S_IFDIR");
 _Static_assert(MONITOR_MODE_CARD_TYPE_MASK == FIO_SO_IFMT, "FIO_SO_IFMT");
 _Static_assert(MONITOR_MODE_CARD_DIRECTORY == FIO_SO_IFDIR, "FIO_SO_IFDIR");
+_Static_assert(MONITOR_DISC_DETECTING == SCECdDETCT, "SCECdDETCT");
+_Static_assert(MONITOR_DISC_DETECTING_DVD_DUAL == SCECdDETCTDVDD, "SCECdDETCTDVDD");
+_Static_assert(MONITOR_DISC_PS1_CD == SCECdPSCD, "SCECdPSCD");
+_Static_assert(MONITOR_DISC_PS2_DVD == SCECdPS2DVD, "SCECdPS2DVD");
+_Static_assert(MONITOR_DISC_DVD_VIDEO == SCECdDVDV, "SCECdDVDV");
+_Static_assert(MONITOR_MEDIA_MODE_CD == SCECdMmodeCd, "SCECdMmodeCd");
+_Static_assert(MONITOR_MEDIA_MODE_DVD == SCECdMmodeDvd, "SCECdMmodeDvd");
 
 IRX_ID("launcher_monitor", 1, 1);
 
-#define THREAD_PRIORITY 0x28
+// Below the main thread of the pad driver (46), so that the pad gets its data in each frame.
+#define THREAD_PRIORITY 48
 #define STACK_BYTES 0x2000
 #define POLL_MICROSECONDS 250000u
 #define CARD_POLL_TICKS 4u
@@ -36,14 +42,6 @@ struct device
     // Only the card poll thread reads the free space of a card, in the same thread as the presence probe, thus the two
     // never run together.
     struct monitor_size size;
-};
-
-// The card driver fills an `io_dirent_t`. The mass storage driver fills an `iox_dirent_t`, which is larger and has the
-// name at another offset. The ROM ioman passes the buffer to the driver as is.
-union raw_entry
-{
-    io_dirent_t card;
-    iox_dirent_t usb;
 };
 
 struct listed_entry
@@ -69,13 +67,14 @@ struct list_cursor
 struct server
 {
     uint32_t id;
-    int is_usb;
     SifRpcDataQueue_t queue;
     SifRpcServerData_t data;
     struct monitor_request request __attribute__((aligned(64)));
     struct monitor_batch batch __attribute__((aligned(64)));
     struct list_cursor cursor;
-    union raw_entry raw __attribute__((aligned(64)));
+    // iomanX gives the entries of the USB and MMCE drivers to the ROM ioman in its layout. The disc driver uses that
+    // layout.
+    io_dirent_t raw __attribute__((aligned(64)));
     volatile uint32_t operation_start;
     volatile uint32_t operation_device;
 };
@@ -84,17 +83,22 @@ static struct device devices[MONITOR_DEVICE_COUNT] = {
     {{0}, "mc0:/", MONITOR_FREE_UNKNOWN, 0, {0}},
     {{0}, "mc1:/", MONITOR_FREE_UNKNOWN, 0, {0}},
     {{0}, "mass:/", MONITOR_FREE_UNKNOWN, 0, {0}},
+    {{0}, "mmce0:/", MONITOR_FREE_UNKNOWN, 0, {0}},
+    {{0}, "mmce1:/", MONITOR_FREE_UNKNOWN, 0, {0}},
+    {{0}, "cdfs:/", MONITOR_FREE_UNKNOWN, 0, {0}},
 };
 
 static struct server card_server = {.id = MONITOR_SERVER_CARDS, .operation_device = NO_DEVICE};
-static struct server usb_server = {.id = MONITOR_SERVER_USB, .is_usb = 1, .operation_device = NO_DEVICE};
+static struct server usb_server = {.id = MONITOR_SERVER_USB, .operation_device = NO_DEVICE};
 
 static struct monitor_table table_image __attribute__((aligned(64)));
 static volatile uint32_t table_destination = 0;
 static int table_lock = -1;
 static uint32_t table_sequence = 0;
+static volatile uint32_t disc_type = MONITOR_DISC_NONE;
 
 static volatile int usb_connected = 0;
+
 
 static volatile int card_poll_thread_id = 0;
 static volatile int is_card_poll_woken = 0;
@@ -172,14 +176,20 @@ static void fill_slot(const uint32_t index)
     slot->size_token = device->size.token;
 }
 
+// The DMA reads the table from the first word to the last word, and can still read an earlier image. The tail changes
+// before the fields and the head after them, thus a table that the DMA reads during a change has a head that is not
+// the tail.
 static int publish_device(const uint32_t index)
 {
     WaitSema(table_lock);
 
-    fill_slot(index);
     table_sequence++;
-    table_image.sequence_head = table_sequence;
     table_image.sequence_tail = table_sequence;
+    __asm__ volatile("" ::: "memory");
+    fill_slot(index);
+    table_image.disc_type = disc_type;
+    __asm__ volatile("" ::: "memory");
+    table_image.sequence_head = table_sequence;
     const int is_queued = send_table();
 
     SignalSema(table_lock);
@@ -209,6 +219,14 @@ static uint8_t probe_root(const char* const root)
 
 // A status request takes no file handle of the card driver. The driver has 3 handles for both cards, and file
 // operations of the EE can hold all of them.
+static void set_disc_type(const int type)
+{
+    if (type < 0 || disc_type == (uint32_t)type) return;
+
+    disc_type = (uint32_t)type;
+    publish_device(MONITOR_DEVICE_DISC);
+}
+
 static int probe_card(const char* const root)
 {
     io_stat_t details __attribute__((aligned(64)));
@@ -251,6 +269,27 @@ static int poll_card(const uint32_t port, const uint32_t busy_device, const uint
 
     apply_observation(port, probe == MONITOR_PROBE_PRESENT ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_NONE, 0);
     return probe == MONITOR_PROBE_PRESENT;
+}
+
+static int is_online_state(const uint8_t state)
+{
+    return state == MONITOR_STATE_READY || state == MONITOR_STATE_SLOW || state == MONITOR_STATE_UNRESPONSIVE;
+}
+
+// The MMCE driver keeps its port in a global value, thus only one thread may call it. The EE worker, which does the
+// file operations on the MMCE, asks for the probe with `MONITOR_COMMAND_PROBE_MMCE`.
+static void poll_mmce(const uint32_t port, const uint32_t busy_device, const uint32_t age)
+{
+    const uint32_t index = MONITOR_DEVICE_MMCE_1 + port;
+
+    // A probe also makes the MMCE the busy device, but the probe gives the observation itself.
+    if (busy_device == index)
+    {
+        if (is_online_state(devices[index].machine.state)) apply_observation(index, MONITOR_MEDIA_OPENABLE, age);
+        return;
+    }
+
+    if (!is_online_state(devices[port].machine.state)) apply_observation(index, MONITOR_MEDIA_NONE, 0);
 }
 
 // The poll thread calls this function right after the probe of the card. A request that is not open is dropped
@@ -324,6 +363,15 @@ static void card_poll_thread_main(void* const argument)
             if (is_requested) answer_refresh(port, is_present);
         }
 
+        for (uint32_t port = 0; port < 2; port++)
+        {
+            const uint32_t busy_device = card_server.operation_device;
+            const uint32_t age = busy_device == NO_DEVICE ? 0 : operation_age_ms(&card_server);
+
+            if (busy_device == MONITOR_DEVICE_MMCE_1 + port || tick % CARD_POLL_TICKS == 0)
+                poll_mmce(port, busy_device, age);
+        }
+
         tick += sleep_until_tick_or_request();
     }
 }
@@ -346,7 +394,7 @@ static void usb_poll_thread(void* const argument)
 
     for (uint32_t tick = 0;; tick++)
     {
-        const int is_busy = usb_server.operation_device != NO_DEVICE;
+        const int is_busy = usb_server.operation_device == MONITOR_DEVICE_USB;
         const uint32_t age = is_busy ? operation_age_ms(&usb_server) : 0;
         const int is_connecting = devices[MONITOR_DEVICE_USB].machine.state == MONITOR_STATE_MOUNTING;
         const int is_due = tick % USB_PROBE_TICKS == 0 || is_connecting || usb_connected != 0;
@@ -365,37 +413,91 @@ static void usb_poll_thread(void* const argument)
     }
 }
 
+// The disc has its own thread because the driver "cdfs" waits until the drive is ready. The disc listings use the USB
+// server. Only the driver "cdfs" checks the tray: the check clears a flag of the drive that the driver needs.
+static struct monitor_disc_watch disc_watch = {MONITOR_DISC_NONE, 0};
+
+static void poll_disc(void)
+{
+    struct device* const disc = &devices[MONITOR_DEVICE_DISC];
+
+    if (usb_server.operation_device == MONITOR_DEVICE_DISC)
+    {
+        apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_OPENABLE, operation_age_ms(&usb_server));
+        return;
+    }
+
+    const int type = sceCdGetDiskType();
+    if (!monitor_watch_disc(&disc_watch, type)) return;
+
+    set_disc_type(type);
+
+    const enum monitor_disc_class disc_class = monitor_classify_disc(type);
+    if (disc_class == MONITOR_DISC_SPINNING) return;
+
+    if (disc_class != MONITOR_DISC_READABLE)
+    {
+        apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_NONE, 0);
+        return;
+    }
+
+    if (is_online_state(disc->machine.state))
+    {
+        apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_OPENABLE, 0);
+        return;
+    }
+
+    // A disc that does not open after the last attempt becomes absent. It is not probed again until the drive is empty.
+    if (disc->machine.mount_attempts >= MONITOR_MOUNT_ATTEMPT_LIMIT)
+    {
+        const int is_mounting = disc->machine.state == MONITOR_STATE_MOUNTING;
+        if (is_mounting) apply_observation(MONITOR_DEVICE_DISC, MONITOR_MEDIA_DETECTED, 0);
+        return;
+    }
+    if (sceCdDiskReady(1) != SCECdComplete) return;
+
+    sceCdMmode(monitor_disc_media_mode(type));
+    begin_probe(MONITOR_DEVICE_DISC);
+    apply_observation(MONITOR_DEVICE_DISC, probe_root(disc->root) ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_DETECTED, 0);
+}
+
+static void disc_poll_thread(void* const argument)
+{
+    (void)argument;
+
+    for (;;)
+    {
+        poll_disc();
+        DelayThread(POLL_MICROSECONDS);
+    }
+}
+
 // endregion
 
 // region Listing
-
-static const char* name_of(const union raw_entry* const raw, const int is_usb)
-{
-    return is_usb ? raw->usb.name : raw->card.name;
-}
 
 // The mtime layout of both stat structures is the same: byte 2 is the minute, byte 3 is the hour, byte 4 is the day,
 // byte 5 is the month, bytes 6 and 7 are the year. A memory card stores the time of the console clock, which is Japan
 // time. The EE converts it. A mass storage entry has the local time of the volume.
 static void decode_entry(const struct server* const server, struct listed_entry* const entry)
 {
-    const union raw_entry* const raw = &server->raw;
-    const io_stat_t* const card = &raw->card.stat;
-    const iox_stat_t* const usb = &raw->usb.stat;
+    const io_dirent_t* const raw = &server->raw;
 
-    strncpy(entry->name, name_of(raw, server->is_usb), sizeof entry->name - 1);
+    strncpy(entry->name, raw->name, sizeof entry->name - 1);
     entry->name[sizeof entry->name - 1] = 0;
-    entry->size = server->is_usb ? usb->size : card->size;
-    entry->mode = server->is_usb ? usb->mode : card->mode;
-    memcpy(entry->mtime, server->is_usb ? usb->mtime : card->mtime, sizeof entry->mtime);
+    entry->size = raw->stat.size;
+    entry->mode = raw->stat.mode;
+    memcpy(entry->mtime, raw->stat.mtime, sizeof entry->mtime);
+
+    // The driver "cdfs" does not set the time of an entry.
+    if (server->request.device == MONITOR_DEVICE_DISC) memset(entry->mtime, 0, sizeof entry->mtime);
 }
 
-static void fill_fields(const struct server* const server, const struct listed_entry* const entry,
-                        struct monitor_entry_fields* const fields)
+static void fill_fields(const struct listed_entry* const entry, struct monitor_entry_fields* const fields)
 {
     fields->name = entry->name;
     fields->size = entry->size;
-    fields->is_directory = monitor_is_directory_mode(server->is_usb, entry->mode) ? 1 : 0;
+    fields->is_directory = monitor_is_directory_mode(entry->mode) ? 1 : 0;
     fields->day = entry->mtime[4];
     fields->hour = entry->mtime[3];
     fields->minute = entry->mtime[2];
@@ -435,7 +537,7 @@ static int read_next(struct server* const server, struct list_cursor* const curs
     for (;;)
     {
         operation_begin(server, server->request.device);
-        const int result = dread(cursor->fd, &server->raw.card);
+        const int result = dread(cursor->fd, &server->raw);
         operation_end(server);
 
         if (result <= 0) return 0;
@@ -485,7 +587,7 @@ static void fill_batch(struct server* const server, struct list_cursor* const cu
         }
 
         struct monitor_entry_fields fields;
-        fill_fields(server, &item, &fields);
+        fill_fields(&item, &fields);
 
         if (!monitor_batch_add(batch, &fields))
         {
@@ -533,6 +635,25 @@ static void request_refresh(const uint32_t device, const uint32_t token)
     if (card_poll_thread_id > 0) WakeupThread(card_poll_thread_id);
 }
 
+static void probe_mmce(struct server* const server, const uint32_t index)
+{
+    if (index != MONITOR_DEVICE_MMCE_1 && index != MONITOR_DEVICE_MMCE_2) return;
+    if (is_online_state(devices[index].machine.state)) return;
+
+    if (!is_online_state(devices[index - MONITOR_DEVICE_MMCE_1].machine.state))
+    {
+        apply_observation(index, MONITOR_MEDIA_NONE, 0);
+        return;
+    }
+
+    operation_begin(server, index);
+    begin_probe(index);
+    const int is_openable = probe_root(devices[index].root);
+    operation_end(server);
+
+    apply_observation(index, is_openable ? MONITOR_MEDIA_OPENABLE : MONITOR_MEDIA_NONE, 0);
+}
+
 static void* serve(const int command, void* const data, const int size)
 {
     (void)command;
@@ -556,6 +677,12 @@ static void* serve(const int command, void* const data, const int size)
     else if (request->command == MONITOR_COMMAND_REFRESH_SIZE)
     {
         request_refresh(request->device, request->size_token);
+        monitor_batch_begin(&server->batch, 0, 0);
+        server->batch.is_last = 1;
+    }
+    else if (request->command == MONITOR_COMMAND_PROBE_MMCE)
+    {
+        probe_mmce(server, request->device);
         monitor_batch_begin(&server->batch, 0, 0);
         server->batch.is_last = 1;
     }
@@ -629,7 +756,8 @@ int _start(const int argc, char* argv[])
     bdm_RegisterCallback(usb_callback);
 
     const int isStarted = start_thread(rpc_thread, &card_server) && start_thread(rpc_thread, &usb_server) &&
-                          start_thread(card_poll_thread_main, NULL) && start_thread(usb_poll_thread, NULL);
+                          start_thread(card_poll_thread_main, NULL) && start_thread(usb_poll_thread, NULL) &&
+                          start_thread(disc_poll_thread, NULL);
     if (!isStarted) return MODULE_NO_RESIDENT_END;
 
     printf("launcher_monitor: started\n");

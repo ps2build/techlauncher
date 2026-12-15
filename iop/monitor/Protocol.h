@@ -2,11 +2,29 @@
 
 #include <stdint.h>
 
-#define MONITOR_DEVICE_COUNT 3u
+#define MONITOR_DEVICE_COUNT 6u
 
 #define MONITOR_DEVICE_CARD_1 0u
 #define MONITOR_DEVICE_CARD_2 1u
 #define MONITOR_DEVICE_USB 2u
+#define MONITOR_DEVICE_MMCE_1 3u
+#define MONITOR_DEVICE_MMCE_2 4u
+#define MONITOR_DEVICE_DISC 5u
+
+// Values of `disc_type`. They are the values of `sceCdGetDiskType`.
+#define MONITOR_DISC_NONE 0x00u
+#define MONITOR_DISC_DETECTING 0x01u
+#define MONITOR_DISC_DETECTING_DVD_DUAL 0x04u
+#define MONITOR_DISC_PS1_CD 0x10u
+#define MONITOR_DISC_PS1_CD_AUDIO 0x11u
+#define MONITOR_DISC_PS2_CD 0x12u
+#define MONITOR_DISC_PS2_CD_AUDIO 0x13u
+#define MONITOR_DISC_PS2_DVD 0x14u
+#define MONITOR_DISC_DVD_VIDEO 0xFEu
+
+// Values of `sceCdMmode`.
+#define MONITOR_MEDIA_MODE_CD 1
+#define MONITOR_MEDIA_MODE_DVD 2
 
 #define MONITOR_SERVER_CARDS 0x4C500001
 #define MONITOR_SERVER_USB 0x4C500002
@@ -15,6 +33,7 @@
 #define MONITOR_COMMAND_LIST 2u
 #define MONITOR_COMMAND_CLOSE 3u
 #define MONITOR_COMMAND_REFRESH_SIZE 4u
+#define MONITOR_COMMAND_PROBE_MMCE 5u
 
 enum monitor_state
 {
@@ -50,12 +69,14 @@ struct monitor_slot
 };
 
 // The IOP writes the whole table by one DMA. `sequence_head` and `sequence_tail` have the same value in a table that
-// is complete. The table is 64 bytes.
+// is complete. `disc_type` is the last disc type that the drive gave. The table fills whole EE cache lines of 64 bytes:
+// a dirty line that it shares with other data can write old table bytes over the DMA.
 struct monitor_table
 {
     uint32_t sequence_head;
     struct monitor_slot slots[MONITOR_DEVICE_COUNT];
-    uint32_t reserved[2];
+    uint32_t disc_type;
+    uint32_t reserved[5];
     uint32_t sequence_tail;
 };
 
@@ -66,6 +87,7 @@ struct monitor_table
 // once. The IOP shows the token in the slot with the phase `MONITOR_SIZE_STARTED` before it reads the free space, and
 // with the phase `MONITOR_SIZE_DONE` after it. The IOP does not start a request that is older than
 // `MONITOR_REFRESH_WINDOW_MS`. `cursor` is the number of entries that earlier batches of the same listing carried.
+// `device` of `MONITOR_COMMAND_PROBE_MMCE` is an MMCE slot. The command returns after the probe.
 struct monitor_request
 {
     uint32_t command;
@@ -115,7 +137,7 @@ struct monitor_entry
 };
 
 _Static_assert(sizeof(struct monitor_slot) == 16, "slot");
-_Static_assert(sizeof(struct monitor_table) == 64, "table");
+_Static_assert(sizeof(struct monitor_table) == 128, "table");
 _Static_assert(sizeof(struct monitor_request) == 288, "request");
 _Static_assert(sizeof(struct monitor_batch) == MONITOR_BATCH_BYTES, "batch");
 _Static_assert(sizeof(struct monitor_entry) == 12, "entry");

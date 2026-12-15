@@ -1,5 +1,6 @@
 #include "Ui/CubePanels.h"
 
+#include "Core/Round.h"
 #include "Ui/GlassLook.h"
 
 #include <algorithm>
@@ -58,7 +59,9 @@ namespace Ui
         {
             const Vec3 light = Normalized({GlassLook::LIGHT_X, GlassLook::LIGHT_Y, GlassLook::LIGHT_Z});
 
-            return std::pow(std::max(Dot(normal, light), 0.0f), GlassLook::LIGHT_EXPONENT);
+            static_assert(GlassLook::LIGHT_EXPONENT == 3.0f, "LitOf multiplies for an exponent of 3");
+            const float lit = std::max(Dot(normal, light), 0.0f);
+            return lit * lit * lit;
         }
 
         void MakeFaces(const CubeShape& shape, const CubePose& pose, Face (&faces)[FACE_COUNT])
@@ -200,7 +203,7 @@ namespace Ui
                 const float saturated = grey + (value - grey) * GlassLook::SATURATION;
                 const float lit = std::clamp(saturated * brightness, 0.0f, CHANNEL_MAXIMUM);
 
-                return static_cast<u8>(std::lround(Lerp(lit, CHANNEL_MAXIMUM, white)));
+                return static_cast<u8>(Core::RoundToInt(Lerp(lit, CHANNEL_MAXIMUM, white)));
             };
 
             return {channel(red), channel(green), channel(blue)};
@@ -231,7 +234,7 @@ namespace Ui
             const Gs::Color clearTone = Tone(tint, GlassLook::BODY_BRIGHTNESS * boost, white);
             const Gs::Color darkTone = Tone(tint, GlassLook::TOTAL_REFLECTION_BRIGHTNESS * boost, white);
             const auto mixed = [&](const u8 clear, const u8 dark)
-            { return static_cast<u8>(std::lround(Lerp(static_cast<float>(clear), static_cast<float>(dark), blend))); };
+            { return static_cast<u8>(Core::RoundToInt(Lerp(static_cast<float>(clear), static_cast<float>(dark), blend))); };
 
             return {{mixed(clearTone.R, darkTone.R), mixed(clearTone.G, darkTone.G), mixed(clearTone.B, darkTone.B)},
                     Lerp(clearAlpha, darkAlpha, blend) + extra};

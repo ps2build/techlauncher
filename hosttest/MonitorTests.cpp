@@ -324,7 +324,7 @@ namespace
         CHECK(clusters == 0x234 && type == 0x1FC);
 
         clusters = type = 0;
-        CHECK(!monitor_check_card_exports(0x203, table, &clusters, &type));
+        CHECK(!monitor_check_card_exports(0x101, table, &clusters, &type));
         CHECK(!monitor_check_card_exports(0x102, table, &clusters, &type));
         CHECK(!monitor_check_card_exports(0, table, &clusters, &type));
         CHECK(clusters == 0 && type == 0);
@@ -672,7 +672,8 @@ namespace
         CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0x0008 | 0x0007) == EntryKind::OTHER);
         CHECK(Storage::KindOfMode(DriverStyle::BASIC, 0) == EntryKind::OTHER);
 
-        CHECK(Storage::StyleOf(Storage::DeviceId::USB) == DriverStyle::EXTENDED);
+        CHECK(Storage::StyleOf(Storage::DeviceId::USB) == DriverStyle::BASIC);
+        CHECK(Storage::StyleOf(Storage::DeviceId::MMCE_1) == DriverStyle::BASIC);
         CHECK(Storage::StyleOf(Storage::DeviceId::HOST) == DriverStyle::BASIC);
         CHECK(Storage::StyleOf(Storage::DeviceId::MEMORY_CARD_1) == DriverStyle::BASIC);
         CHECK(Storage::StyleOf(Storage::DeviceId::MEMORY_CARD_2) == DriverStyle::BASIC);
@@ -694,18 +695,52 @@ namespace
 
     void TestDirectoryMode()
     {
-        CHECK(monitor_is_directory_mode(1, 0x1000));
-        CHECK(monitor_is_directory_mode(1, 0x1000 | 0x01FF));
-        CHECK(!monitor_is_directory_mode(1, 0x2000 | 0x01FF));
-        CHECK(!monitor_is_directory_mode(1, 0x0020));
-
-        CHECK(monitor_is_directory_mode(0, 0x0020 | 0x0007));
-        CHECK(monitor_is_directory_mode(0, 0x0020 | 0x000F));
-        CHECK(!monitor_is_directory_mode(0, 0x0010 | 0x000F));
-        CHECK(!monitor_is_directory_mode(0, 0x0010 | 0x0007));
+        CHECK(monitor_is_directory_mode(0x0020 | 0x0007));
+        CHECK(monitor_is_directory_mode(0x0020 | 0x000F));
+        CHECK(!monitor_is_directory_mode(0x0010 | 0x000F));
+        CHECK(!monitor_is_directory_mode(0x0010 | 0x0007));
 
         // The attribute 0x1000 of a card entry is the PS1 flag, not a folder.
-        CHECK(!monitor_is_directory_mode(0, 0x1000 | 0x0010));
+        CHECK(!monitor_is_directory_mode(0x1000 | 0x0010));
+    }
+
+    void TestDiscClass()
+    {
+        CHECK(monitor_classify_disc(0x00) == MONITOR_DISC_EMPTY);
+        CHECK(monitor_classify_disc(-1) == MONITOR_DISC_SPINNING);
+
+        for (int type = 0x01; type <= 0x04; type++) CHECK(monitor_classify_disc(type) == MONITOR_DISC_SPINNING);
+        for (int type = 0x10; type <= 0x14; type++) CHECK(monitor_classify_disc(type) == MONITOR_DISC_READABLE);
+
+        CHECK(monitor_classify_disc(0xFE) == MONITOR_DISC_READABLE);
+        CHECK(monitor_classify_disc(0x05) == MONITOR_DISC_OTHER);
+        CHECK(monitor_classify_disc(0x15) == MONITOR_DISC_OTHER);
+        CHECK(monitor_classify_disc(0xFC) == MONITOR_DISC_OTHER);
+        CHECK(monitor_classify_disc(0xFD) == MONITOR_DISC_OTHER);
+        CHECK(monitor_classify_disc(0xFF) == MONITOR_DISC_OTHER);
+
+        CHECK(monitor_disc_media_mode(MONITOR_DISC_PS2_DVD) == MONITOR_MEDIA_MODE_DVD);
+        CHECK(monitor_disc_media_mode(MONITOR_DISC_DVD_VIDEO) == MONITOR_MEDIA_MODE_DVD);
+        CHECK(monitor_disc_media_mode(MONITOR_DISC_PS2_CD) == MONITOR_MEDIA_MODE_CD);
+        CHECK(monitor_disc_media_mode(MONITOR_DISC_PS1_CD_AUDIO) == MONITOR_MEDIA_MODE_CD);
+    }
+
+    void TestDiscWatch()
+    {
+        monitor_disc_watch watch = {MONITOR_DISC_NONE, 0};
+
+        for (unsigned int i = 1; i < MONITOR_DISC_STEADY_POLLS; i++) CHECK(!monitor_watch_disc(&watch, 0x14));
+        CHECK(monitor_watch_disc(&watch, 0x14));
+        CHECK(monitor_watch_disc(&watch, 0x14));
+
+        CHECK(!monitor_watch_disc(&watch, 0x00));
+        CHECK(!monitor_watch_disc(&watch, 0x14));
+        CHECK(!monitor_watch_disc(&watch, -1));
+        for (unsigned int i = 2; i < MONITOR_DISC_STEADY_POLLS; i++) CHECK(!monitor_watch_disc(&watch, 0x14));
+        CHECK(monitor_watch_disc(&watch, 0x14));
+
+        for (unsigned int i = 0; i < 100; i++) (void)monitor_watch_disc(&watch, 0x14);
+        CHECK(watch.repeats == MONITOR_DISC_STEADY_POLLS);
     }
 }
 
@@ -721,6 +756,8 @@ int main()
     TestBatchDamaged();
     TestCardStatus();
     TestDirectoryMode();
+    TestDiscClass();
+    TestDiscWatch();
     TestReadStamp();
     TestAddMinutes();
     TestStampLimits();

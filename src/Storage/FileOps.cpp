@@ -4,6 +4,7 @@
 #include "Platform/Lock.h"
 #include "Storage/AppDiscovery.h"
 #include "Storage/FileTree.h"
+#include "Storage/Monitor.h"
 #include "Storage/OperationPlan.h"
 #include "Storage/TreeSupport.h"
 #include "Storage/ReplaceItem.h"
@@ -273,9 +274,24 @@ namespace Storage
 
         u64 RoomNeededFor(const usize index, const TreeStats& stats)
         {
-            if (!plan.Replaces[index]) return stats.Bytes;
+            const u64 bytes = plan.Replaces[index] ? ReplaceRoomNeeded(stats.Bytes, SizeOfOldFile(index)) : stats.Bytes;
 
-            return ReplaceRoomNeeded(stats.Bytes, SizeOfOldFile(index));
+            return IsMemoryCardPath(job.Destination.View()) ? CardRoomNeeded(bytes, stats) : bytes;
+        }
+
+        // The free space that the monitor reads from a memory card is exact. The file system does not report it.
+        bool FreeRoomOf(const Path& folder, u64& free)
+        {
+            DeviceId device = {};
+            u32 bytes = 0;
+
+            if (FindDevice(folder.View(), device) && FreeBytesOf(device, bytes))
+            {
+                free = bytes;
+                return true;
+            }
+
+            return FreeSpaceOf(folder, free);
         }
 
         // `COMPLETE` means that the item is judged. The item can be skipped.
@@ -316,7 +332,7 @@ namespace Storage
             if (!HasDestination(job.Kind)) return true;
 
             u64 free = 0;
-            const bool isKnown = FreeSpaceOf(job.Destination, free);
+            const bool isKnown = FreeRoomOf(job.Destination, free);
             if (HasRoom(plan.RoomBytes, isKnown, free)) return true;
 
             failReason = IsMemoryCardPath(job.Destination.View()) ? "Card full" : "No room";
@@ -454,9 +470,25 @@ namespace Storage
             return true;
         }
 
+        bool CanChangeDevices()
+        {
+            const bool changesSource = job.Kind == OperationKind::REMOVE || RemovesSource(job.Kind);
+
+            if (HasDestination(job.Kind) && !IsWritablePath(job.Destination.View())) return false;
+
+            return !changesSource || IsWritablePath(job.Items.Folder.View());
+        }
+
         // Measures one item. After the last item, checks the room and starts the run.
         void AdvancePlan()
         {
+            if (planIndex == 0 && !CanChangeDevices())
+            {
+                failReason = "Read only";
+                EndJob(Outcome::FAILED);
+                return;
+            }
+
             if (planIndex < job.Items.Count)
             {
                 const Outcome outcome = PlanItem(planIndex);

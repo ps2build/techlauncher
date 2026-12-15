@@ -22,6 +22,9 @@ namespace Launch
         SEGMENT_OUTSIDE_FILE,
         SEGMENT_OUTSIDE_MEMORY,
         ENTRY_OUTSIDE_SEGMENTS,
+
+        // The disc has no SYSTEM.CNF, or the file names no program.
+        NO_DISC_PROGRAM,
     };
 
     // Reads the file headers and tests that the loader can start the program. Reads no segment data.

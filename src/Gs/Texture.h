@@ -57,22 +57,26 @@ namespace Gs
         Texture Atlas;
     };
 
-    // Copies the glyph atlas to VRAM. The VRAM stays in use until the launcher stops.
+    // Copies the glyph atlas to VRAM. The VRAM stays in use until the launcher stops. `font` must stay valid.
     [[nodiscard]] LoadedFont LoadFont(const Font& font);
 
-    // Copies a 16-bit image to VRAM. The VRAM stays in use until the launcher stops. `pixels` must have 16-byte
-    // alignment, and `width` times `height` must be a multiple of 8. The result is not valid if the VRAM is full or if
-    // the image is too large for one transfer.
+    // Copies a 16-bit image to VRAM. The VRAM stays in use until the launcher stops. `pixels` must stay valid and have
+    // 16-byte alignment, and `width` times `height` must be a multiple of 8. The result is not valid if the VRAM is full
+    // or if the image is too large for one transfer.
     [[nodiscard]] Image LoadImage16(const u16* pixels, u32 width, u32 height);
 
     // Takes VRAM for a 16-bit image without a copy. The VRAM stays in use until the launcher stops. Fill it with
     // `ReloadImage16`. The result is not valid if the VRAM is full.
     [[nodiscard]] Image ReserveImage16(u32 width, u32 height);
 
-    // Copies a map of alpha levels to VRAM. The VRAM stays in use until the launcher stops. `levels` must have 16-byte
-    // alignment. Each value is at most 128. `width` and `height` must be powers of 2, and `width` must be at least 128.
-    // The result is not valid if the VRAM is full.
+    // Copies a map of alpha levels to VRAM. The VRAM stays in use until the launcher stops. `levels` must stay valid and
+    // have 16-byte alignment. Each value is at most 128. `width` and `height` must be powers of 2, and `width` must be
+    // at least 128. The result is not valid if the VRAM is full.
     [[nodiscard]] AlphaMap LoadAlphaMap(const u8* levels, u32 width, u32 height);
+
+    // Copies the fonts, images and alpha maps of the Load functions to VRAM again, with the current content of their
+    // sources. Call it after the VRAM was cleared, when no frame is in the GS. Reserved images are not restored.
+    void RestoreTextures();
 
     // Copies new pixels to the VRAM of `image`. `pixels` has the same size and alignment as in `LoadImage16`. Call it
     // when no frame is in the GS.

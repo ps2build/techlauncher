@@ -1,6 +1,7 @@
 #include "Gs/DrawList.h"
 
 #include "Core/Log.h"
+#include "Core/Round.h"
 #include "Gs/Display.h"
 #include "Gs/GifChannel.h"
 #include "Gs/Vif1Channel.h"
@@ -63,12 +64,12 @@ namespace Gs
 
         i32 ToFine(const float pixels)
         {
-            return static_cast<i32>(std::lround(pixels * static_cast<float>(SUBPIXELS)));
+            return Core::RoundToInt(pixels * static_cast<float>(SUBPIXELS));
         }
 
         u8 ToAlpha(const float alpha)
         {
-            return static_cast<u8>(std::lround(std::clamp(alpha, 0.0f, ALPHA_MAXIMUM)));
+            return static_cast<u8>(Core::RoundToInt(std::clamp(alpha, 0.0f, ALPHA_MAXIMUM)));
         }
 
         // The filter reads one texel beyond the edge of a sprite, and a repeated image would wrap that read to the other
@@ -132,6 +133,20 @@ namespace Gs
     void DrawList::ClearClip()
     {
         SetClip({0, 0, FRAME_WIDTH, FRAME_HEIGHT});
+    }
+
+    void DrawList::ClearMemory()
+    {
+        // 1024 x 1024 pixels of 32 bits fill the 4 MiB of GS memory.
+        constexpr i32 MEMORY_SIDE = 1024;
+        constexpr i32 PIXELS_PER_PAGE_ACROSS = 64;
+
+        Write(GS_REG_FRAME_1, GS_SET_FRAME(0, MEMORY_SIDE / PIXELS_PER_PAGE_ACROSS, GS_PSM_32, 0));
+        Write(GS_REG_SCISSOR_1, GS_SET_SCISSOR(0, MEMORY_SIDE - 1, 0, MEMORY_SIDE - 1));
+        WritePrimitive(Primitive(GS_PRIM_SPRITE, false, false));
+        WriteColor({0, 0, 0});
+        WriteSnappedCorner(0, 0);
+        WriteSnappedCorner(MEMORY_SIDE * SUBPIXELS, MEMORY_SIDE * SUBPIXELS);
     }
 
     void DrawList::FillRect(const Rect rect, const Color color)

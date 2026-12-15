@@ -41,4 +41,8 @@ namespace Ui
     // Call this function one time for each frame, when no frame is in the GS. It takes the icons that the worker read,
     // starts the reads that the screens asked for, and copies textures to the VRAM. Then it forgets all needs.
     void UpdateIconStore();
+
+    // Marks all icon textures as not in the VRAM, so that `UpdateIconStore` copies them again. Call it after the VRAM
+    // was cleared.
+    void ForgetIconTextures();
 }

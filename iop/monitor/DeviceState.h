@@ -20,6 +20,14 @@ enum monitor_media
     MONITOR_MEDIA_OPENABLE
 };
 
+enum monitor_disc_class
+{
+    MONITOR_DISC_EMPTY = 0,
+    MONITOR_DISC_SPINNING,
+    MONITOR_DISC_READABLE,
+    MONITOR_DISC_OTHER
+};
+
 struct monitor_machine
 {
     uint8_t state;
@@ -44,8 +52,6 @@ struct monitor_observation
 
 // The card driver of a real console gives this result for a port that has no card.
 #define MONITOR_ERROR_NO_CARD 11
-#define MONITOR_MODE_USB_TYPE_MASK 0xF000u
-#define MONITOR_MODE_USB_DIRECTORY 0x1000u
 #define MONITOR_MODE_CARD_TYPE_MASK 0x0038u
 #define MONITOR_MODE_CARD_DIRECTORY 0x0020u
 
@@ -62,8 +68,29 @@ enum monitor_probe
 // code, for example "no free handle", does not tell anything about the card.
 int monitor_classify_card_status(int status);
 
-// The mode of a card entry and the mode of a mass storage entry have different layouts.
-int monitor_is_directory_mode(int is_usb, unsigned int mode);
+// The mode of an entry in the layout of the ROM ioman. iomanX gives the entries of its own devices in this layout too.
+int monitor_is_directory_mode(unsigned int mode);
+
+// `type` is a result of `sceCdGetDiskType`. A negative result is a failed request and counts as spinning: the state
+// stays as it is. A readable disc has a file system that the driver "cdfs" can read.
+enum monitor_disc_class monitor_classify_disc(int type);
+
+// The media mode of a readable disc type. The drive refuses reads of a disc that does not match the media mode.
+int monitor_disc_media_mode(int type);
+
+// The drive can report another type for one poll while a disc spins up. The monitor acts on a type only after the
+// same type in this many polls in a row.
+#define MONITOR_DISC_STEADY_POLLS 4u
+
+struct monitor_disc_watch
+{
+    int type;
+    unsigned int repeats;
+};
+
+// Counts the polls in a row that give the same `type`. Returns 1 if the type is steady. A negative type is a failed
+// request and does not change the count.
+int monitor_watch_disc(struct monitor_disc_watch* watch, int type);
 
 // Returns 1 if a request that is `elapsed_ticks` old can still start. The unit is a tick of the system clock.
 int monitor_is_refresh_open(uint64_t elapsed_ticks);

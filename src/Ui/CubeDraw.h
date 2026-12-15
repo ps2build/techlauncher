@@ -3,6 +3,8 @@
 #include "Gs/DrawList.h"
 #include "Ui/CubeView.h"
 
+#include <span>
+
 namespace Ui
 {
     // A glass cube with 34 pixel edges and its centre at (`centreX`, `centreY`). `color` is the colour of the glass.
@@ -21,4 +23,19 @@ namespace Ui
     // the floor at the viewing angle times the fade from the top to the bottom of `area`.
     void DrawCubeReflection(Gs::DrawList& list, const CubeShape& shape, const CubePose& pose, Gs::Color color,
                             float opacity, const ReflectionArea& area);
+
+    // An upright disc of glass with the diameter of the cube edge, in place of a cube. It turns and tilts like a cube
+    // with the same pose. The grooves split the light into colours that change with the angles to the light and the
+    // viewer.
+    void DrawDisc(Gs::DrawList& list, const CubeShape& shape, const CubePose& pose, float opacity);
+
+    // The mirror image of a disc. Use a pose that is mirrored.
+    void DrawDiscReflection(Gs::DrawList& list, const CubeShape& shape, const CubePose& pose, float opacity,
+                            const ReflectionArea& area);
+
+    // The mirror image of opaque textured triangles about the line `floorY`, in pixels, as strong as the reflection
+    // of a glass face of a cube that has `shape` and `pose`. Use a pose that is not mirrored. Changes the positions and the alpha
+    // values of `vertices`.
+    void DrawTexturedReflection(Gs::DrawList& list, const Gs::Image& texture, std::span<Gs::MeshVertex> vertices,
+                                const CubeShape& shape, const CubePose& pose, float floorY, const ReflectionArea& area);
 }

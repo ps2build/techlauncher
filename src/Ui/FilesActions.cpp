@@ -7,6 +7,7 @@
 #include "Storage/Directory.h"
 #include "Storage/FileName.h"
 #include "Storage/FileOps.h"
+#include "Storage/Path.h"
 #include "Storage/Settings.h"
 #include "Storage/TransferRules.h"
 #include "Ui/PinMenu.h"
@@ -109,15 +110,16 @@ namespace Ui
         usize AddRows(const FilesState& state, const Storage::Pin& pin, MenuRow (&rows)[MAX_MENU_ROWS])
         {
             usize count = 0;
-            const bool canQueue = Storage::CanAcceptOperation();
+            const bool isWritable = Storage::IsWritablePath(state.Folder.View());
+            const bool canQueue = Storage::CanAcceptOperation() && isWritable;
 
             const bool hasTargets = menuTargets.Count > 0;
 
             const std::string_view sortValue = SORT_VALUES[static_cast<usize>(FilesSortOf(state))];
             rows[count++] = {MenuAction::VALUE_NEXT, SORT_LABEL, sortValue};
             if (hasTargets) rows[count++] = COPY_ROW;
-            if (hasTargets) rows[count++] = MOVE_ROW;
-            if (CanPaste(state.Folder.View())) rows[count++] = PASTE_ROW;
+            if (hasTargets && isWritable) rows[count++] = MOVE_ROW;
+            if (isWritable && CanPaste(state.Folder.View())) rows[count++] = PASTE_ROW;
             if (canQueue && IsSingleEntry(menuTargets)) rows[count++] = RENAME_ROW;
             if (canQueue && hasTargets) rows[count++] = DELETE_ROW;
             if (canQueue) rows[count++] = NEW_FOLDER_ROW;

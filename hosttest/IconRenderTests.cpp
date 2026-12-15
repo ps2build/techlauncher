@@ -266,9 +266,9 @@ namespace
         CHECK(mesh.TriangleCount == 1 && mesh.Source[0] == 0);
 
         const Gs::MeshVertex* const v = mesh.Vertices.get();
-        CHECK(v[0].Position.X == 7386 && v[0].Position.Y == 4026);
-        CHECK(v[1].Position.X == 7974 && v[1].Position.Y == 4026);
-        CHECK(v[2].Position.X == 7680 && v[2].Position.Y == 4614);
+        CHECK(v[0].Position.X == 7386 && v[0].Position.Y == 3956);
+        CHECK(v[1].Position.X == 7974 && v[1].Position.Y == 3956);
+        CHECK(v[2].Position.X == 7680 && v[2].Position.Y == 4544);
         CHECK(scratch.Z[0] == 0.0f && scratch.Z[1] == 0.0f && scratch.Z[2] == 0.0f);
     }
 
@@ -440,6 +440,79 @@ namespace
         CHECK(withExtra.View.Header->Orientation == 0);
     }
 
+    // A closed grid of quads on a box, with outward winding.
+    IconSpec BoxSpec(const int cells)
+    {
+        IconSpec spec;
+        spec.Shapes.resize(1);
+
+        const auto corner = [cells](const int face, const int u, const int v) {
+            const i16 a = static_cast<i16>(-1000 + 2000 * u / cells);
+            const i16 b = static_cast<i16>(-1000 + 2000 * v / cells);
+            const i16 s = face % 2 == 0 ? 1000 : -1000;
+            const Point3 points[3] = {{s, a, b}, {b, s, a}, {a, b, s}};
+            const Point3 flipped[3] = {{s, b, a}, {a, s, b}, {b, a, s}};
+            return face % 2 == 0 ? points[face / 2] : flipped[face / 2];
+        };
+
+        for (int face = 0; face < 6; face++)
+        {
+            for (int u = 0; u < cells; u++)
+            {
+                for (int v = 0; v < cells; v++)
+                {
+                    const Point3 p00 = corner(face, u, v), p10 = corner(face, u + 1, v);
+                    const Point3 p11 = corner(face, u + 1, v + 1), p01 = corner(face, u, v + 1);
+                    spec.Shapes[0].insert(spec.Shapes[0].end(), {p00, p10, p11, p00, p11, p01});
+                }
+            }
+        }
+
+        return spec;
+    }
+
+    void TestNearlyClosedSolid()
+    {
+        PackedIcon closed;
+        Pack(BoxSpec(4), closed);
+        CHECK(closed.View.Header->Orientation != 0);
+
+        IconSpec holed = BoxSpec(4);
+        holed.Shapes[0].erase(holed.Shapes[0].begin(), holed.Shapes[0].begin() + 3);
+        PackedIcon holedPacked;
+        Pack(holed, holedPacked);
+        CHECK(holedPacked.View.Header->Orientation == closed.View.Header->Orientation);
+
+        IconSpec open = BoxSpec(1);
+        open.Shapes[0].erase(open.Shapes[0].begin(), open.Shapes[0].begin() + 6);
+        PackedIcon openPacked;
+        Pack(open, openPacked);
+        CHECK(openPacked.View.Header->Orientation == 0);
+
+        IconSpec sheet;
+        sheet.Shapes.resize(1);
+        for (int u = 0; u < 16; u++)
+        {
+            for (int v = 0; v < 16; v++)
+            {
+                const auto at = [](const int a, const int b) {
+                    return Point3{static_cast<i16>(-1000 + 125 * a), static_cast<i16>(-1000 + 125 * b), 0};
+                };
+                sheet.Shapes[0].insert(sheet.Shapes[0].end(),
+                                       {at(u, v), at(u + 1, v), at(u + 1, v + 1), at(u, v), at(u + 1, v + 1), at(u, v + 1)});
+            }
+        }
+        PackedIcon sheetPacked;
+        Pack(sheet, sheetPacked);
+        CHECK(sheetPacked.View.Header->Orientation == 0);
+
+        IconSpec mixed = BoxSpec(4);
+        std::swap(mixed.Shapes[0][4], mixed.Shapes[0][5]);
+        PackedIcon mixedPacked;
+        Pack(mixed, mixedPacked);
+        CHECK(mixedPacked.View.Header->Orientation == 0);
+    }
+
     void TestDepthOrder()
     {
         IconSpec spec;
@@ -486,8 +559,8 @@ namespace
         CHECK_NEAR(mesh.Vertices[0].Position.X, 7449, 1);
         CHECK_NEAR(mesh.Vertices[1].Position.X, 7911, 1);
         CHECK_NEAR(mesh.Vertices[2].Position.X, 7680, 1);
-        CHECK_NEAR(mesh.Vertices[0].Position.Y, 4089, 1);
-        CHECK_NEAR(mesh.Vertices[2].Position.Y, 4551, 1);
+        CHECK_NEAR(mesh.Vertices[0].Position.Y, 4082, 1);
+        CHECK_NEAR(mesh.Vertices[2].Position.Y, 4544, 1);
 
         CHECK(Ui::BuildIconMesh(packed.View, PlacementAt(0.0f, 8.0f), scratch, mesh));
         CHECK_NEAR(mesh.Vertices[0].Position.X, 7426, 1);
@@ -579,6 +652,7 @@ int main()
     TestTextureCoordinates();
     TestSolidCulling();
     TestOpenMesh();
+    TestNearlyClosedSolid();
     TestDepthOrder();
     TestAnimation();
     TestOutsideFrame();

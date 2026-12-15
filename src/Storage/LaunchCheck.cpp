@@ -2,7 +2,10 @@
 
 #include "Platform/Lock.h"
 #include "Storage/AppDiscovery.h"
+#include "Storage/Device.h"
+#include "Storage/DiscInfo.h"
 #include "Storage/Path.h"
+#include "Storage/TransferRules.h"
 
 namespace Storage
 {
@@ -13,6 +16,19 @@ namespace Storage
         Path requested;
         LaunchCheckState state = LaunchCheckState::IDLE;
         Launch::ElfCheckResult result = Launch::ElfCheckResult::OK;
+        Launch::DiscBoot discBoot;
+    }
+
+    bool IsDiscLaunch(const std::string_view path)
+    {
+        return IsSamePath(path, Describe(DeviceId::DISC).Root);
+    }
+
+    Launch::DiscBoot CheckedDiscBoot()
+    {
+        const Platform::ScopedLock scope(lock);
+
+        return discBoot;
     }
 
     void RequestLaunchCheck(const std::string_view path)
@@ -62,14 +78,21 @@ namespace Storage
             path = requested;
         }
 
-        const Launch::ElfCheckResult checked = Launch::CheckElf(path.CStr());
-        NoteLaunchCheck(path.View(), checked);
+        const bool isDisc = IsDiscLaunch(path.View());
+        const Launch::DiscBoot boot = isDisc ? ReadDiscBoot() : Launch::DiscBoot();
+        const bool hasDiscProgram = boot.Kind != Launch::DiscBootKind::NONE;
+
+        Launch::ElfCheckResult checked = Launch::ElfCheckResult::OK;
+        if (isDisc && !hasDiscProgram) checked = Launch::ElfCheckResult::NO_DISC_PROGRAM;
+        if (!isDisc) checked = Launch::CheckElf(path.CStr());
+        if (!isDisc) NoteLaunchCheck(path.View(), checked);
 
         const Platform::ScopedLock scope(lock);
 
         // A newer request replaced the path while the check ran. The worker does that request in the next tick.
         if (requested.View() != path.View()) return;
 
+        if (isDisc) discBoot = boot;
         result = checked;
         state = LaunchCheckState::DONE;
     }

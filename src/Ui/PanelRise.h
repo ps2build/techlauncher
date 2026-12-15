@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Round.h"
 #include "Core/Types.h"
 #include "Motion/Tween.h"
 
@@ -31,6 +32,6 @@ namespace Ui
     // The distance in pixels from the place of the panel, now. `pixels` is the distance at the start.
     [[nodiscard]] inline i32 RiseOffset(const Motion::Tween<1>& rise, const i32 pixels)
     {
-        return static_cast<i32>(std::lround(static_cast<float>(pixels) * Motion::ValueOf(rise)[0]));
+        return Core::RoundToInt(static_cast<float>(pixels) * Motion::ValueOf(rise)[0]);
     }
 }

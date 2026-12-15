@@ -45,6 +45,13 @@ namespace Ui
             RowKind Kind;
         };
 
+        // The rail lists each MMCE under the memory card slot that holds it.
+        constexpr Storage::DeviceId RAIL_ORDER[Storage::DEVICE_COUNT] = {
+            Storage::DeviceId::MEMORY_CARD_1, Storage::DeviceId::MMCE_1, Storage::DeviceId::MEMORY_CARD_2,
+            Storage::DeviceId::MMCE_2,        Storage::DeviceId::USB,    Storage::DeviceId::DISC,
+            Storage::DeviceId::HOST,
+        };
+
         bool IsScanned(const Storage::DeviceId id)
         {
             const Storage::AppScanProgress scan = Storage::ProgressOfAppScan();
@@ -150,9 +157,9 @@ namespace Ui
     i32 DeviceRailRowCount()
     {
         i32 count = 0;
-        for (usize i = 0; i < Storage::DEVICE_COUNT; i++)
+        for (const Storage::DeviceId id : RAIL_ORDER)
         {
-            if (Storage::IsListed(static_cast<Storage::DeviceId>(i))) count++;
+            if (Storage::IsListed(id)) count++;
         }
 
         return count;
@@ -161,9 +168,8 @@ namespace Ui
     bool DeviceOfRailRow(const i32 row, Storage::DeviceId& device)
     {
         i32 listedRow = 0;
-        for (usize i = 0; i < Storage::DEVICE_COUNT; i++)
+        for (const Storage::DeviceId id : RAIL_ORDER)
         {
-            const Storage::DeviceId id = static_cast<Storage::DeviceId>(i);
             if (!Storage::IsListed(id)) continue;
 
             if (listedRow++ != row) continue;
@@ -178,9 +184,8 @@ namespace Ui
     i32 RailRowOfDevice(const Storage::DeviceId device)
     {
         i32 listedRow = 0;
-        for (usize i = 0; i < Storage::DEVICE_COUNT; i++)
+        for (const Storage::DeviceId id : RAIL_ORDER)
         {
-            const Storage::DeviceId id = static_cast<Storage::DeviceId>(i);
             if (!Storage::IsListed(id)) continue;
             if (id == device) return listedRow;
 
@@ -202,9 +207,8 @@ namespace Ui
         DrawRowPane(list, PaneOf(pane), hasFocus ? RowLook::FOCUSED : RowLook::SELECTED);
 
         i32 row = 0;
-        for (usize i = 0; i < Storage::DEVICE_COUNT; i++)
+        for (const Storage::DeviceId id : RAIL_ORDER)
         {
-            const Storage::DeviceId id = static_cast<Storage::DeviceId>(i);
             if (!Storage::IsListed(id)) continue;
 
             const RowKind kind = KindOf(id);

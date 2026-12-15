@@ -4,6 +4,7 @@
 #include "Platform/Clock.h"
 #include "Platform/Event.h"
 #include "Platform/Iop.h"
+#include "Platform/Power.h"
 #include "Platform/Thread.h"
 
 #include "Storage/AppCacheStore.h"
@@ -11,6 +12,7 @@
 #include "Storage/Config.h"
 #include "Storage/ConsoleInfo.h"
 #include "Storage/Directory.h"
+#include "Storage/DiscInfo.h"
 #include "Storage/FileOps.h"
 #include "Storage/HexRead.h"
 #include "Storage/IconRead.h"
@@ -43,8 +45,14 @@ namespace Storage
         {
             if (isBooted) return;
 
-            Platform::LoadMemoryCardModules();
+            Platform::LoadPowerModule();
+            Platform::StartPowerService(RequestPowerOff);
 
+            Platform::LoadMemoryCardModules();
+            Platform::LoadFileManagerModule();
+            Platform::LoadMmceModule();
+
+            Platform::LoadDiscModule();
             Platform::LoadUsbModules();
             (void)StartMonitor();
             isBooted = true;
@@ -77,6 +85,7 @@ namespace Storage
                 if (tick % TICKS_PER_CLOCK_READ == 0) Platform::ReadClock();
 
                 ServiceLaunchCheck();
+                ServiceDiscInfo();
                 ServiceConfig();
                 ServiceInputScript();
                 ServiceAppDiscovery();

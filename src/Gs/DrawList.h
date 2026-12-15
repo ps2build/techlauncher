@@ -82,6 +82,9 @@ namespace Gs
         // Makes the whole frame drawable again.
         void ClearClip();
 
+        // Fills all of the GS memory with zero. Call `Begin` again before the next drawing.
+        void ClearMemory();
+
         void FillRect(Rect rect, Color color);
         void FillQuad(Rect rect, Color topLeft, Color topRight, Color bottomLeft, Color bottomRight);
 

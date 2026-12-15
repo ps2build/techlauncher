@@ -1,5 +1,7 @@
 #include "Ui/IconMesh.h"
 
+#include "Core/Round.h"
+
 #include <algorithm>
 #include <cmath>
 #include <new>
@@ -22,11 +24,6 @@ namespace Ui
         float At(const Vec3& vector, const usize axis)
         {
             return axis == 0 ? vector.X : axis == 1 ? vector.Y : vector.Z;
-        }
-
-        i32 RoundToInt(const float value)
-        {
-            return static_cast<i32>(value >= 0.0f ? value + 0.5f : value - 0.5f);
         }
 
         float KeyedWeight(const Storage::IconView& icon, const Storage::IconTrack& track, const float time)
@@ -112,7 +109,8 @@ namespace Ui
             const float fine = static_cast<float>(Gs::SUBPIXELS);
 
             transform.Centre[0] = static_cast<float>(placement.Pose.Centre.X);
-            transform.Centre[1] = static_cast<float>(placement.Pose.Centre.Y);
+            const float rest = placement.Shape.HalfEdge * ICON_REST_PER_HALF_EDGE - header.Bottom * radius;
+            transform.Centre[1] = static_cast<float>(placement.Pose.Centre.Y) + rest * placement.Pose.Scale * fine;
             transform.Scale = placement.Pose.Scale * fine;
             return transform;
         }
@@ -245,7 +243,7 @@ namespace Ui
             const Storage::IcnColour& colour = icon.Colours[v];
             const Storage::IcnUv& uv = icon.Uvs[v];
 
-            out.Position = {RoundToInt(scratch.X[v]), RoundToInt(scratch.Y[v])};
+            out.Position = {Core::RoundToInt(scratch.X[v]), Core::RoundToInt(scratch.Y[v])};
             out.U = ToFineTexel(uv.U);
             out.V = ToFineTexel(uv.V);
             out.Tint = {ToChannel(static_cast<float>(colour.R) * lit[0]), ToChannel(static_cast<float>(colour.G) * lit[1]),

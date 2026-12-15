@@ -375,6 +375,15 @@ namespace Ui
         return true;
     }
 
+    void ForgetIconTextures()
+    {
+        for (Record& record : records)
+        {
+            if (record.VramSlot >= 0) vramPool.Release(record.VramSlot);
+            record.VramSlot = -1;
+        }
+    }
+
     void UpdateIconStore()
     {
         now++;

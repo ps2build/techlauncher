@@ -2,6 +2,7 @@
 
 #include "Core/Log.h"
 #include "Platform/Lock.h"
+#include "Storage/BlockRead.h"
 
 #include <cstdio>
 
@@ -58,7 +59,7 @@ namespace Storage
         {
             data = HexData();
 
-            FILE* const file = std::fopen(path.CStr(), "rb");
+            FILE* const file = OpenStream(path.CStr());
             if (file == nullptr) return false;
 
             u32 size = 0;
@@ -70,7 +71,7 @@ namespace Storage
             isRead = isRead && std::fseek(file, static_cast<long>(data.Offset), SEEK_SET) == 0;
             if (isRead)
             {
-                data.Length = static_cast<u32>(std::fread(data.Bytes, 1, HEX_WINDOW_BYTES, file));
+                data.Length = static_cast<u32>(ReadStream(file, data.Bytes, HEX_WINDOW_BYTES));
                 isRead = std::ferror(file) == 0;
             }
 

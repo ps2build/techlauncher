@@ -76,6 +76,11 @@ namespace Storage
     // deeper than `MAX_TREE_DEPTH`, or a tree that is too wide, is not allowed.
     [[nodiscard]] Verdict JudgeSource(std::string_view itemPath, const TreeStats& stats);
 
+    // The room on a memory card for `bytes` of file data in the tree of `stats`, in bytes. Each file takes whole 1 KiB
+    // clusters. Each file and folder takes a 512-byte entry, and each folder has 2 entries of its own. The destination
+    // folder can need 1 more cluster for the new entries.
+    [[nodiscard]] u64 CardRoomNeeded(u64 bytes, const TreeStats& stats);
+
     // True if a copy wrote the files and bytes that the plan measured. A move removes its source only then.
     [[nodiscard]] bool IsCopyComplete(const TreeStats& planned, u32 copiedFiles, u64 copiedBytes);
 

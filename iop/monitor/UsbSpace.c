@@ -58,6 +58,28 @@ static int add_drv_hook(iop_device_t* const device)
     return original_add_drv(device);
 }
 
+// Sends a command to "mass0:". Returns a negative value if the unit has no volume or if the driver has no `devctl`.
+static int call_unit(const int command, void* const buffer, const unsigned int buffer_bytes)
+{
+    const iop_device_t* const device = mass_device;
+    if (device == NULL || device->ops == NULL || (device->type & DEVICE_TYPE_FSEXT) == 0) return -1;
+
+    const devctl_function devctl = ((const devctl_function*)device->ops)[OPS_INDEX_DEVCTL];
+    if (devctl == NULL) return -1;
+
+    struct usb_file file = {0};
+    file.device = device;
+
+    return devctl(&file, MASS_NAME ":", command, NULL, 0, buffer, buffer_bytes);
+}
+
+// This command reads no sector.
+static int is_unit_mounted(void)
+{
+    uint32_t sector_bytes = 0;
+    return call_unit(USBMASS_DEVCTL_GET_SECTOR_SIZE, &sector_bytes, sizeof sector_bytes) >= 0;
+}
+
 static int inspect_volume(struct block_device* const bd)
 {
     if (bd->sectorSize != MONITOR_SECTOR_BYTES) return 0;
@@ -66,12 +88,12 @@ static int inspect_volume(struct block_device* const bd)
     return monitor_is_free_space_quick(boot_sector, info_sector);
 }
 
-// The unit 0 can lose its volume while the driver mounts this one. Then this volume can have the unit 0, and no thread
-// read it before the mount, thus its free space stays unknown.
+// The unit 0 can lose its volume while the driver mounts this one. If this volume then has the unit 0, its free space
+// stays unknown, because nothing read its sectors before the mount. Only the thread of this function mounts volumes.
 static int connect_other_volume(struct block_device* const bd)
 {
     const int result = original_connect_bd(bd);
-    if (result == 0 && unit_device == NULL) unit_device = bd;
+    if (result == 0 && unit_device == NULL && is_unit_mounted()) unit_device = bd;
 
     return result;
 }
@@ -166,17 +188,8 @@ uint32_t usb_space_read(void)
 {
     if (!is_free_space_quick) return MONITOR_FREE_UNKNOWN;
 
-    const iop_device_t* const device = mass_device;
-    if (device == NULL || device->ops == NULL || (device->type & DEVICE_TYPE_FSEXT) == 0) return MONITOR_FREE_UNKNOWN;
-
-    const devctl_function devctl = ((const devctl_function*)device->ops)[OPS_INDEX_DEVCTL];
-    if (devctl == NULL) return MONITOR_FREE_UNKNOWN;
-
-    struct usb_file file = {0};
-    file.device = device;
-
     uint64_t bytes = 0;
-    const int result = devctl(&file, MASS_NAME ":", USBMASS_DEVCTL_GET_FREE_SIZE, NULL, 0, &bytes, sizeof bytes);
+    const int result = call_unit(USBMASS_DEVCTL_GET_FREE_SIZE, &bytes, sizeof bytes);
 
     return monitor_kib_of_bytes(result, bytes);
 }
